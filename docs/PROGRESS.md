@@ -3,7 +3,7 @@
 **Read this first when resuming work.** Updated at the end of every working session.
 Status labels: `DESIGNED`, `PARTIAL`, `IMPLEMENTED` (code + passing tests), `PLANNED`, `STRETCH`.
 
-_Last updated: 2026-11-13. Phase 2 complete; waiting for the owner's review and commit decision (D5)._
+_Last updated: 2026-11-13. Phase 2 complete and committed (`954c083`, branch `phase-2-backend-foundation`)._
 
 ## Resume here
 
@@ -15,7 +15,7 @@ make check                   # ruff + mypy --strict + 172 tests (rebuilds the te
 make run-api                 # http://localhost:8000/docs
 ```
 
-**Next:** once the owner has reviewed and D5 is settled, start **Phase 3: deterministic business workflows
+**Next:** start **Phase 3: deterministic business workflows
 and Config A** (`docs/architecture/08-implementation-plan.md`). First steps: the `services/`
 transition tables, then the `ToolExecutor` + hash-chained `audit/`, since every write path
 goes through them.
@@ -25,7 +25,7 @@ goes through them.
 | Phase | Status | Gate evidence |
 |---|---|---|
 | 1 Requirements and architecture | **Done**, committed `f924d2d` | `docs/architecture/01–08`, ADRs, handbook outline |
-| 2 Backend and database foundation | **Done, not yet committed** | all exit criteria in `08` §Phase 2 pass; see below |
+| 2 Backend and database foundation | **Done**, committed `954c083` | all exit criteria in `08` §Phase 2 pass; see below |
 | 3–10 | Not started | — |
 
 ### Phase 2 exit criteria: evidence
@@ -67,7 +67,7 @@ Also verified by hand on 2026-11-13: the real server (uvicorn, app role, dev DB)
 | D2 | micromamba + uv local stack | **Resolved** |
 | D3 | LLM: open-source models, no paid API by default. Dev: small quantized model via Ollama (RTX 3050, 4 GB). Benchmark: stronger open model in a Kaggle GPU notebook. LoRA/QLoRA of `understand` = post-MVP `STRETCH`. Paid API optional for comparison. Now written into `07` E3, ADR-0004 note, handbook ch. 32 | **Resolved in principle**; model chosen in Phase 4 |
 | D4 | Commit Phase 1 | **Done** (`f924d2d`) |
-| D5 | Commit Phase 2. Everything since `f924d2d` is uncommitted | **Open: ask the owner** |
+| D5 | Commit Phase 2 | **Done** (`954c083` on branch `phase-2-backend-foundation`; `main` is still at `f924d2d` until the owner merges) |
 
 ## Docs written back on 2026-11-13 (code had moved ahead of the docs)
 

@@ -142,4 +142,4 @@ on the already-seeded dev DB: "nothing to do".
 samples, not one violation per constraint. uvicorn's access log is not yet JSON. No benchmark
 has been run; nothing here says anything about LLM behaviour.
 
-**Open.** D5: commit Phase 2 (nothing since `f924d2d` is committed).
+**Committed** as `954c083` on branch `phase-2-backend-foundation` (owner approved, D5).
