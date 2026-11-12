@@ -244,8 +244,8 @@ stateDiagram-v2
   state "Payment status" as PS {
     [*] --> issued : generate_invoice
     issued --> partially_paid : allocation, outstanding > 0
-    issued --> paid : allocation, outstanding = 0
-    partially_paid --> paid : allocation, outstanding = 0
+    issued --> paid : allocation or credit, outstanding = 0
+    partially_paid --> paid : allocation or credit, outstanding = 0
     issued --> void : voided (only if nothing paid)
   }
 ```
@@ -262,7 +262,10 @@ stateDiagram-v2
 ```
 
 `paid`/`partially_paid` is computed from amounts after every allocation, credit or refund,
-inside the same transaction. It is never set directly.
+inside the same transaction. It is never set directly. `paid` means **settled**: outstanding is
+zero, whether by payment, credit note, or both. The database CHECK
+`ck_invoices_status_matches_amounts` (`02-data-model.md` §3.4) rejects any row whose status
+disagrees with its amounts, so a service bug cannot persist an inconsistent invoice.
 
 ### 3.6 Payment
 

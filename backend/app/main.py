@@ -1,0 +1,34 @@
+"""Application factory.
+
+``create_app(settings)`` builds a fresh FastAPI instance. A factory (instead of a module-level
+global) lets tests create apps with different settings, e.g. ``env="prod"`` to verify that
+development-only endpoints disappear.
+"""
+
+from fastapi import FastAPI
+
+from app.api.errors import register_error_handlers
+from app.api.routes import auth, health
+from app.core.config import Settings, get_settings
+from app.observability.logging import configure_logging
+
+API_PREFIX = "/api/v1"
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    configure_logging()
+    app = FastAPI(
+        title="FlowOps AI",
+        version="0.1.0",
+        description="AI-assisted business workflow orchestration (Sales, Support, Finance).",
+        # Interactive docs are a development convenience; they are not served in production.
+        docs_url=None if settings.env == "prod" else "/docs",
+        redoc_url=None,
+    )
+    app.state.settings = settings
+    app.dependency_overrides[get_settings] = lambda: settings
+    register_error_handlers(app)
+    app.include_router(health.router)
+    app.include_router(auth.router, prefix=API_PREFIX)
+    return app

@@ -440,9 +440,11 @@ and it needs no extra infrastructure.
 
 Each business write, and each blocked or failed attempt, produces an `audit_logs` row: actor,
 run, tool execution, action, entity, redacted before/after, policy result and refs, approval
-requirement and id, outcome, timestamp. Rows are append-only (a trigger rejects
-`UPDATE`/`DELETE`) and **hash-chained**: `row_hash = sha256(prev_hash ‖ canonical row)`,
-serialized with a transaction-scoped advisory lock. `GET /audit-logs/verify` recomputes the
+requirement and id, outcome, timestamp. Rows are append-only and **hash-chained**. Append-only
+is enforced twice: the application connects as a role with only `INSERT`/`SELECT` on
+`audit_logs` (and no `DELETE` on any table), and a trigger rejects `UPDATE`, `DELETE` and
+`TRUNCATE` even for the owner role that runs migrations (ADR-0014). The chain is
+`row_hash = sha256(prev_hash ‖ canonical row)`, serialized with a transaction-scoped advisory lock. `GET /audit-logs/verify` recomputes the
 chain. This gives **tamper evidence, not tamper proofing**: a database superuser could rewrite
 the whole chain. Anchoring periodic chain heads outside the database is the production
 next step (`STRETCH`).

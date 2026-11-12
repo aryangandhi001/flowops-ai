@@ -1,0 +1,83 @@
+"""Typed application configuration.
+
+Values come from environment variables prefixed ``FLOWOPS_`` (and, for local development, the
+repository's ``.env`` file). Secrets are ``SecretStr`` so they never appear in ``repr()`` or logs.
+Database URLs are *built* from parts with SQLAlchemy's ``URL.create`` instead of string
+formatting, which handles escaping of special characters in passwords.
+"""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
+Environment = Literal["dev", "test", "prod"]
+DbRole = Literal["app", "owner"]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="FLOWOPS_",
+        env_file=REPO_ROOT / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    env: Environment = "dev"
+
+    # Database: two roles (see docs/architecture/05-security-approvals.md)
+    db_host: str = "localhost"
+    db_port: int = 5433
+    db_name: str = "flowops"
+    db_test_name: str = "flowops_test"
+    db_owner_user: str = "flowops"
+    db_owner_password: SecretStr = SecretStr("")
+    db_app_user: str = "flowops_app"
+    db_app_password: SecretStr = SecretStr("")
+
+    # Development authentication
+    jwt_secret: SecretStr = SecretStr("")
+    jwt_ttl_minutes: int = Field(default=480, gt=0, le=24 * 60)
+    jwt_algorithm: Literal["HS256"] = "HS256"
+    jwt_issuer: str = "flowops-dev"
+
+    # LLM (Phase 4)
+    llm_provider: Literal["none", "scripted", "openai_compatible", "anthropic"] = "none"
+    llm_model: str = ""
+    llm_base_url: str = ""
+    llm_api_key: SecretStr = SecretStr("")
+    llm_timeout_seconds: float = Field(default=30.0, gt=0)
+    llm_max_retries: int = Field(default=2, ge=0, le=5)
+
+    @field_validator("jwt_secret")
+    @classmethod
+    def _jwt_secret_strength(cls, value: SecretStr) -> SecretStr:
+        # HS256 keys shorter than 32 bytes are brute-forceable; refuse to start with one.
+        if len(value.get_secret_value()) < 32:
+            raise ValueError("FLOWOPS_JWT_SECRET must be at least 32 characters")
+        return value
+
+    def database_url(self, *, role: DbRole = "app", test: bool = False) -> URL:
+        user, password = (
+            (self.db_app_user, self.db_app_password)
+            if role == "app"
+            else (self.db_owner_user, self.db_owner_password)
+        )
+        return URL.create(
+            "postgresql+psycopg",
+            username=user,
+            password=password.get_secret_value(),
+            host=self.db_host,
+            port=self.db_port,
+            database=self.db_test_name if test else self.db_name,
+        )
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()

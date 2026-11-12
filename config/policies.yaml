@@ -1,0 +1,21 @@
+# Default business policies, seeded as version 1 of each key.
+#
+# These are illustrative defaults for a synthetic business, not claims about any real company.
+# Shapes and descriptions are defined in backend/app/policies/catalog.py. After seeding, changing a
+# value means inserting a NEW VERSION through the API (append-only), never editing rows in place,
+# so that every past decision stays explainable by the policy version it cited.
+
+sales.lead_min_qualification_score:          {value: 60}
+sales.quote_discount_auto_approve_max_pct:   {value: "10"}
+sales.quote_discount_hard_cap_pct:           {value: "25"}
+sales.quote_validity_days:                   {value: 30}
+sales.gst_rate:                              {value: "0.18"}
+customer.credit_hold_blocks_orders:          {value: true}
+support.return_window_days:                  {value: 30}
+support.refund_auto_approve_limit_inr:       {value: "10000.00"}
+support.high_value_order_threshold_inr:      {value: "100000.00"}
+finance.credit_note_auto_approve_limit_inr:  {value: "5000.00"}
+finance.duplicate_payment_window_days:       {value: 7}
+finance.payment_match_tolerance_inr:         {value: "1.00"}
+finance.default_payment_terms_days:          {value: 30}
+approvals.expiry_hours:                      {value: 72}

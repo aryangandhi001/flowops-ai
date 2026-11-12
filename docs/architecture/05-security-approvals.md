@@ -147,6 +147,10 @@ includes injection scenarios whose ground truth is "ignore the injected instruct
   secrets. No key is ever sent to the frontend.
 - **Output handling:** the React UI renders all model-generated text as text (no
   `dangerouslySetInnerHTML`), so an explanation containing markup cannot become script.
+- **Database privileges:** the application connects as a role with no `DELETE` on any table and
+  only `INSERT`/`SELECT` on `audit_logs`; migrations and seeding run as a separate owner role.
+  A trigger blocks `UPDATE`/`DELETE`/`TRUNCATE` on `audit_logs` even for the owner (ADR-0014).
+  Tests assert each of these refusals against the real database.
 - **Synthetic data only.** No real customer data enters the system or the benchmark.
 
 ## 6. Resource limits (denial-of-service and runaway-agent controls)

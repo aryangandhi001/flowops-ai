@@ -1,45 +1,90 @@
 # FlowOps AI — Progress Tracker
 
-**Read this first when resuming work.** It is updated at the end of every working session.
+**Read this first when resuming work.** Updated at the end of every working session.
 Status labels: `DESIGNED`, `PARTIAL`, `IMPLEMENTED` (code + passing tests), `PLANNED`, `STRETCH`.
 
-_Last updated: 2026-11-12 (end of Phase 1)._
+_Last updated: 2026-11-13. Phase 2 complete; waiting for the owner's review and commit decision (D5)._
+
+## Resume here
+
+```bash
+cd ~/flowops-ai
+source scripts/env.sh        # Python 3.12, PostgreSQL, uv on PATH; unsets ROS PYTHONPATH
+make db-up                   # start PostgreSQL (port 5433)
+make check                   # ruff + mypy --strict + 172 tests (rebuilds the test DB itself)
+make run-api                 # http://localhost:8000/docs
+```
+
+**Next:** once the owner has reviewed and D5 is settled, start **Phase 3: deterministic business workflows
+and Config A** (`docs/architecture/08-implementation-plan.md`). First steps: the `services/`
+transition tables, then the `ToolExecutor` + hash-chained `audit/`, since every write path
+goes through them.
 
 ## Phase status
 
 | Phase | Status | Gate evidence |
 |---|---|---|
-| 1 Requirements and architecture | **Done** (awaiting owner review) | `docs/architecture/01–08`, `docs/decisions/` (13 ADRs), `docs/handbook/OUTLINE.md` |
-| 2 Backend and database foundation | Not started; **blocked on decisions D1–D2 below** | — |
-| 3 Deterministic workflows + Config A | Not started | — |
-| 4 LLM integration + retrieval | Not started; live LLM work blocked on D3 | — |
-| 5 Orchestration (Configs B, C) | Not started | — |
-| 6 FlowOps-Bench | Not started | — |
-| 7 Reliability/security hardening | Not started | — |
-| 8 Frontend | Not started | — |
-| 9 Deployment and CI | Not started | — |
-| 10 Final review + handbook | Not started | — |
+| 1 Requirements and architecture | **Done**, committed `f924d2d` | `docs/architecture/01–08`, ADRs, handbook outline |
+| 2 Backend and database foundation | **Done, not yet committed** | all exit criteria in `08` §Phase 2 pass; see below |
+| 3–10 | Not started | — |
+
+### Phase 2 exit criteria: evidence
+
+| Criterion (`08` §Phase 2) | Test |
+|---|---|
+| upgrade → downgrade base → upgrade on an empty DB | `test_migrations.py::test_upgrade_downgrade_upgrade` (scratch DB, also checks nothing is left behind after downgrade) |
+| Every CHECK and partial unique index has a violation test | `test_constraints.py`. 69 non-enum CHECKs each have a case asserting the exact constraint name; the 38 enum CHECKs are verified by comparing each definition with its Python enum, plus 3 raw-SQL violation samples; `test_every_check_and_partial_unique_has_a_case` fails if a new constraint has no case |
+| Seed loads idempotently | `test_seed.py` (second run creates 0 rows; next invoice is `INV-1009`; unseeded sequences start at 1001). Also on the dev DB: `make seed` → "nothing to do" |
+| Auth: 200 / 401 / dev-token 404 in prod | `test_api.py` (also: expired token, wrong key, `alg: none`, deactivated user rejected immediately, role read from DB, 403 via `require_permission`, 500 hides internals) |
+| *(extra)* Models and migration do not drift | `test_migrations.py::test_models_and_migrations_do_not_drift` (Alembic autogenerate diff is empty) |
+| *(extra)* Privileges | `test_privileges.py` (app role: no DELETE/TRUNCATE on any of 29 tables, no UPDATE on audit, no setval; trigger blocks the owner too) |
+| *(extra)* RBAC doc/code parity | `test_rbac_parity.py` parses `05` §2 |
+
+Also verified by hand on 2026-11-13: the real server (uvicorn, app role, dev DB) answers
+`/healthz`, `/readyz` (revision 0001), dev-token → `/me`, and 401 without a token.
 
 ## Component status
 
-| Component | Status |
-|---|---|
-| Architecture, data model, state machines, API contracts, security boundaries | `DESIGNED` |
-| Benchmark design (metrics pre-registered) | `DESIGNED` |
-| Code (backend, frontend, benchmark) | none yet |
-| Benchmark results | **none; nothing has been run** |
-| Handbook | outline only |
+| Component | Status | Evidence |
+|---|---|---|
+| Local environment on D: (`/mnt/d/flowops-ai-store`), PostgreSQL data on ext4 (`.pgdata`, port 5433) | Working | `scripts/env.sh`, `scripts/db.sh` |
+| `pyproject.toml` + `uv.lock`; `Makefile` (`help db-up db-down migrate migrate-test seed seed-test test lint typecheck check run-api`) | Working | `make check` |
+| `core/` config, errors, money, clock, security, text | `IMPLEMENTED` | `test_unit.py`, `test_api.py` |
+| `database/`, `models/` (29 tables), migration `0001` | `IMPLEMENTED` | `test_constraints.py`, `test_migrations.py`, `test_privileges.py` |
+| `policies/catalog.py` + `config/policies.yaml` (catalog only; the policy *engine* is Phase 3) | `IMPLEMENTED` | `test_unit.py` |
+| Seed loader (`python -m app.seed [--test]`) + `base_world_v1.yaml` | `IMPLEMENTED` | `test_seed.py`; dev DB seeded |
+| API skeleton: `create_app`, deps, problem+json errors, `/healthz`, `/readyz`, dev-token, `/me` | `IMPLEMENTED` | `test_api.py` |
+| Structured JSON logging with redaction | `IMPLEMENTED` | `test_unit.py` (redaction + pipeline). Note: uvicorn's own access log is still plain text (Phase 7) |
+| Lint / types | ruff clean; `mypy --strict backend/app` clean (35 files) | `make lint typecheck` |
+| Benchmark results | **None. Nothing has been run.** | — |
+| Handbook | Outline only | — |
 
-## Open decisions for the owner
+## Decisions
 
-| # | Decision | Blocks | Recommendation |
-|---|---|---|---|
-| D1 | Disk space: `/home` has 1.9 GB free. Full stack needs ~1 GB (Python env ~400 MB, PostgreSQL ~150 MB, node_modules ~250 MB, embedding model ~100 MB) | Phase 2 installs | Free ≥ 3 GB before Phase 2, or approve installing within the current budget with caches cleaned and a hard stop at 500 MB free |
-| D2 | Confirm local stack: micromamba (Python 3.12 + PostgreSQL 16 + pgvector, user space) + uv | Phase 2 | Approve (ADR-0012) |
-| D3 | LLM provider, model and benchmark budget | Phase 4 live tests; Phase 6 B/C results | See phase summary in DEVLOG |
-| D4 | Commit Phase 1 to git? (repo initialised, nothing committed) | — | Yes, after your review |
+| # | Decision | Status |
+|---|---|---|
+| D1 | Disk: large artifacts on Windows D: (`/mnt/d`, NTFS via ntfs3); DB data on ext4 | **Resolved** (2026-11-12) |
+| D2 | micromamba + uv local stack | **Resolved** |
+| D3 | LLM: open-source models, no paid API by default. Dev: small quantized model via Ollama (RTX 3050, 4 GB). Benchmark: stronger open model in a Kaggle GPU notebook. LoRA/QLoRA of `understand` = post-MVP `STRETCH`. Paid API optional for comparison. Now written into `07` E3, ADR-0004 note, handbook ch. 32 | **Resolved in principle**; model chosen in Phase 4 |
+| D4 | Commit Phase 1 | **Done** (`f924d2d`) |
+| D5 | Commit Phase 2. Everything since `f924d2d` is uncommitted | **Open: ask the owner** |
 
-## Resume commands
+## Docs written back on 2026-11-13 (code had moved ahead of the docs)
 
-None yet (no code). From Phase 2 on, this section will list `make` targets. Tests must run
-with `env -u PYTHONPATH` because the shell sources ROS Humble.
+Business numbers `INV-1001` style in all docs (`02`, `04`, `06`); two DB roles (`01` §11, `02` §1,
+`05` §5, new **ADR-0014**); invoice `status_matches_amounts` / "paid = settled" (`02` §3.4,
+`03` §3.5); payment `status_matches_allocation`, `products.is_physical`, `currency` columns
+(`02` §3); text `entity_id` on audit/escalations (`02`); benchmark resets via template DB, not
+TRUNCATE (`06` §7 rule 1); LLM plan D3 (`07` E3, ADR-0004, handbook ch. 32); `08` dev-token
+wording ("404 in prod").
+
+## Warnings
+
+- `/home` has **~0.9 GB free** (was 1.3 GB at session start). The project is not the cause
+  (`.pgdata` is 80 MB): a Claude Code auto-update added 346 MB. Old Claude Code versions in
+  `~/.local/share/claude/versions/` (2.1.312, .316, .322) hold ~920 MB and could be removed by
+  the owner.
+- D: has ~13 GB free. If Windows **Fast Startup/hibernation** is on, writing to D: from Linux
+  can corrupt data: disable Fast Startup in Windows.
+- Tests must run with ROS's `PYTHONPATH` unset (`scripts/env.sh` and the Makefile do this).
+- Secrets live in `.env` (git-ignored, mode 600). Never print or commit them.

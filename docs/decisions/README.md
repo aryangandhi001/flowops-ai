@@ -20,3 +20,4 @@ the history of reasoning stays visible.
 | [0011](ADR-0011-money-representation.md) | Money representation and immutable financial records | Accepted |
 | [0012](ADR-0012-local-environment.md) | Local environment without Docker or root | Accepted |
 | [0013](ADR-0013-outcome-based-evaluation.md) | Outcome-based deterministic evaluation | Accepted |
+| [0014](ADR-0014-two-database-roles.md) | Two database roles: owner vs restricted application role | Accepted |

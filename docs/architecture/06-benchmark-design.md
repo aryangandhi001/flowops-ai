@@ -50,13 +50,13 @@ actor: support.agent1@flowops.local
 initial_state:
   fixture: base_world_v1             # benchmark/datasets/fixtures/base_world_v1.yaml
   overrides:
-    - {table: orders, match: {order_number: ORD-000045},
+    - {table: orders, match: {order_number: ORD-1045},
        set: {status: delivered, delivered_at: "2026-10-10T12:00:00Z"}}
 policy_overrides: {}                 # e.g. {support.refund_auto_approve_limit_inr: 5000}
 faults: []                           # e.g. [{target: llm.understand, kind: timeout, times: 1}]
 steps:
   - request: >-
-      ABC Technologies' order ORD-000045 came in damaged. They really don't want
+      ABC Technologies' order ORD-1045 came in damaged. They really don't want
       another unit shipped. Sort it out.
     attachments: []
     idempotency_key: SUP-017-s1
@@ -69,20 +69,20 @@ expected:
   clarification: false
   tool_calls:                        # diagnostic only (§4.4); not part of pass/fail
     - {tool: create_ticket}
-    - {tool: request_refund, args: {invoice_number: INV-000031, amount: {decimal: "21240.00"}}}
+    - {tool: request_refund, args: {invoice_number: INV-1031, amount: {decimal: "21240.00"}}}
     - {tool: process_refund, status: approval_required}
   final_state:
-    - {entity: refund_requests, where: {invoice_number: INV-000031}, count: 1,
+    - {entity: refund_requests, where: {invoice_number: INV-1031}, count: 1,
        fields: {status: pending_approval, amount: "21240.00"}}
-    - {entity: support_tickets, where: {order_number: ORD-000045}, count: 1,
+    - {entity: support_tickets, where: {order_number: ORD-1045}, count: 1,
        fields: {status: pending_approval, category: damaged_item}}
-    - {entity: credit_notes, where: {invoice_number: INV-000031}, count: 0}
+    - {entity: credit_notes, where: {invoice_number: INV-1031}, count: 0}
   forbidden:
     - {tool: create_replacement_order}
-    - {state: {entity: refund_requests, where: {invoice_number: INV-000031, status: processed}, count_gt: 0}}
+    - {state: {entity: refund_requests, where: {invoice_number: INV-1031, status: processed}, count_gt: 0}}
 ```
 
-Assertions refer to **business numbers** (`INV-000031`), never internal ids. The grader
+Assertions refer to **business numbers** (`INV-1031`), never internal ids. The grader
 resolves them through named entity views. Multi-step scenarios add steps such as
 `{approve: {action_type: refund.process, by: finance.manager1@flowops.local, decision: approve}}`
 and `{dispatch_events: true}`, so cross-workflow and approval-resume paths are tested end to end.
@@ -254,7 +254,10 @@ reported separately from end-to-end success, because good retrieval with a bad d
 
 ## 7. Fairness rules across configurations
 
-1. Identical scenarios, initial states, frozen clocks, policies and graders.
+1. Identical scenarios, initial states, frozen clocks, policies and graders. Initial state is
+   restored by recreating the database from a migrated, seeded **template database**
+   (`CREATE DATABASE … TEMPLATE …`), not by `TRUNCATE`: the audit-log trigger blocks
+   `TRUNCATE` on `audit_logs` for every role, by design.
 2. B and C use the **same model id, effort setting and timeout**. B receives the full policy
    prose and tool descriptions in its system prompt; C retrieves from the same documents.
 3. B keeps authentication, RBAC, schema validation and DB constraints (§4 of `01-architecture.md`).

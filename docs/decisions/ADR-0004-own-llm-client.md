@@ -30,3 +30,9 @@ but the application does not depend on its chat-model layer.
 ## Revisit when
 We need many providers or LangChain-ecosystem features (tracing integrations, many retrievers)
 that would cost more to reimplement than to adopt.
+
+## Note (2026-11-12, does not change this decision)
+The owner chose open-weight models over a paid API by default (decision D3 in
+`docs/PROGRESS.md`). This raises the value of this ADR: the OpenAI-compatible adapter serves
+Ollama locally and vLLM/llama.cpp servers on Kaggle without new code, and the Anthropic adapter
+remains available for an optional comparison run.

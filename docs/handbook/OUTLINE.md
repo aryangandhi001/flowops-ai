@@ -210,7 +210,9 @@ defense in depth: model-level guardrails vs backend-enforced controls.
 **32. Extension Path (beyond the MVP)** `[F]`
 Fine-tuning vs RAG · SFT · LoRA and QLoRA · quantization · open-weight model deployment ·
 inference optimization and serving · MCP · external integrations · multi-agent coordination ·
-production monitoring. Clearly marked: studied, not implemented.
+production monitoring. Clearly marked: studied, not implemented, with one possible exception:
+a LoRA/QLoRA fine-tune of the `understand` step on Kaggle GPUs, a post-MVP `STRETCH`
+experiment trained only on dev-family scenarios (leakage control, `06` §6).
 
 **33. LLM and Agentic AI Technical Interview Preparation** `[F][I]`
 ≥40 additional questions with detailed answers and follow-ups, focused on Part II topics.

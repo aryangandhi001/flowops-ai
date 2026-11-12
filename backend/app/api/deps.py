@@ -1,0 +1,70 @@
+"""FastAPI dependencies: settings, clock, database session, current user, permission checks.
+
+Dependencies are how the API layer receives its collaborators. Tests replace them through
+``app.dependency_overrides`` (a frozen clock, a session bound to a rolled-back transaction),
+without patching any module.
+"""
+
+from collections.abc import Callable, Iterator
+from typing import Annotated
+
+from fastapi import Depends, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.orm import Session
+
+from app.core.clock import Clock, SystemClock
+from app.core.config import Settings, get_settings
+from app.core.errors import ForbiddenError, UnauthenticatedError
+from app.core.security import Permission, decode_access_token, has_permission
+from app.database.session import get_engine, make_session_factory
+from app.models import User
+
+_bearer = HTTPBearer(auto_error=False)   # we raise our own 401 in problem+json form
+
+
+def get_clock() -> Clock:
+    return SystemClock()
+
+
+def get_session(request: Request) -> Iterator[Session]:
+    """One session and one transaction per request: commit on success, roll back on error."""
+    settings: Settings = request.app.state.settings
+    session = make_session_factory(get_engine("app", test=settings.env == "test"))()
+    try:
+        with session.begin():
+            yield session
+    finally:
+        session.close()
+
+
+SettingsDep = Annotated[Settings, Depends(get_settings)]
+SessionDep = Annotated[Session, Depends(get_session)]
+ClockDep = Annotated[Clock, Depends(get_clock)]
+
+
+def get_current_user(
+    session: SessionDep,
+    settings: SettingsDep,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+) -> User:
+    if credentials is None:
+        raise UnauthenticatedError("missing bearer token")
+    user_id = decode_access_token(credentials.credentials, settings=settings)
+    # The user row, not the token, is the authority: deactivation and role changes apply
+    # immediately instead of when the token expires.
+    user = session.get(User, user_id)
+    if user is None or not user.is_active:
+        raise UnauthenticatedError("user is unknown or inactive")
+    return user
+
+
+CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def require_permission(permission: Permission) -> Callable[[User], User]:
+    def _check(user: CurrentUser) -> User:
+        if not has_permission(user.role, permission):
+            raise ForbiddenError(f"role '{user.role.value}' lacks permission '{permission.value}'")
+        return user
+
+    return _check

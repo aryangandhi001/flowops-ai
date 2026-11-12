@@ -1,0 +1,47 @@
+"""Importing this package registers every table on ``Base.metadata`` (needed by Alembic)."""
+
+from app.models.execution import (
+    AuditLog,
+    DomainEvent,
+    LlmCall,
+    ToolExecution,
+    WorkflowRun,
+    WorkflowStep,
+)
+from app.models.finance import (
+    CreditNote,
+    Invoice,
+    Payment,
+    PaymentAllocation,
+    RefundRequest,
+    SimGatewayPayout,
+)
+from app.models.governance import (
+    ApprovalRequest,
+    BusinessPolicy,
+    Escalation,
+    PolicyChunk,
+    PolicyDocument,
+)
+from app.models.identity import User
+from app.models.sales import (
+    Company,
+    Contact,
+    Customer,
+    Lead,
+    Opportunity,
+    Order,
+    OrderLine,
+    Product,
+    Quote,
+    QuoteLine,
+)
+from app.models.support import SupportTicket
+
+__all__ = [
+    "ApprovalRequest", "AuditLog", "BusinessPolicy", "Company", "Contact", "CreditNote",
+    "Customer", "DomainEvent", "Escalation", "Invoice", "Lead", "LlmCall", "Opportunity",
+    "Order", "OrderLine", "Payment", "PaymentAllocation", "PolicyChunk", "PolicyDocument",
+    "Product", "Quote", "QuoteLine", "RefundRequest", "SimGatewayPayout", "SupportTicket",
+    "ToolExecution", "User", "WorkflowRun", "WorkflowStep",
+]

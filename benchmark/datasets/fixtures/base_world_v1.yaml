@@ -1,0 +1,163 @@
+# base_world_v1: the synthetic starting world for development seeding and FlowOps-Bench.
+#
+# STATUS: written 2026-11-12; NOT YET LOADED OR TESTED (the seed loader does not exist yet).
+# All data is synthetic. Domains use the reserved .example / .local TLDs. Reference "today" for
+# this world is 2026-10-20. GST is 18%; due_date = issue_date + customer payment terms.
+# Arithmetic was checked by hand; the loader must re-verify it (DB CHECK constraints will too).
+# References between records use natural keys (email, sku, *_number, payment_reference).
+version: 1
+reference_date: "2026-10-20"
+
+users:
+  - {email: system@flowops.local,           display_name: System,           role: system}
+  - {email: admin@flowops.local,            display_name: Platform Admin,   role: admin}
+  - {email: sales.rep1@flowops.local,       display_name: Rohan Joshi,      role: sales_rep}
+  - {email: sales.rep2@flowops.local,       display_name: Ishita Banerjee,  role: sales_rep}
+  - {email: sales.manager1@flowops.local,   display_name: Vikram Nair,      role: sales_manager}
+  - {email: support.agent1@flowops.local,   display_name: Sneha Kulkarni,   role: support_agent}
+  - {email: support.agent2@flowops.local,   display_name: Aditya Rao,       role: support_agent}
+  - {email: finance.analyst1@flowops.local, display_name: Pooja Menon,      role: finance_analyst}
+  - {email: finance.manager1@flowops.local, display_name: Karan Malhotra,   role: finance_manager}
+  - {email: finance.manager2@flowops.local, display_name: Divya Pillai,     role: finance_manager}
+  - {email: inactive.user@flowops.local,    display_name: Former Employee,  role: support_agent, is_active: false}
+
+products:
+  - {sku: FS-ENT, name: "FlowSuite Enterprise License (per seat, annual)", unit_price: "9000.00",  is_physical: false}
+  - {sku: FS-STD, name: "FlowSuite Standard License (per seat, annual)",   unit_price: "4500.00",  is_physical: false}
+  - {sku: FS-ONB, name: "Onboarding and Training Package",                 unit_price: "75000.00", is_physical: false}
+  - {sku: HW-SCN, name: "Barcode Scanner Kit",                             unit_price: "12000.00", is_physical: true}
+  - {sku: HW-POS, name: "POS Terminal",                                    unit_price: "38000.00", is_physical: true}
+  - {sku: HW-PRN, name: "Thermal Receipt Printer",                         unit_price: "9500.00",  is_physical: true}
+
+# normalized_name is computed by app.core.text.normalize_company_name at load time.
+# "ABC Foods" deliberately resembles "ABC Technologies" (disambiguation and dedup scenarios).
+companies:
+  - {name: "ABC Technologies Pvt Ltd",            domain: abctech.example,            industry: IT services}
+  - {name: "Bharat Retail Solutions",             domain: bharatretail.example,       industry: Retail}
+  - {name: "Nimbus Foods Limited",                domain: nimbusfoods.example,        industry: Food processing}
+  - {name: "Orion Logistics",                     domain: orionlogistics.example,     industry: Logistics}
+  - {name: "Sahyadri Pharma Pvt Ltd",             domain: sahyadripharma.example,     industry: Pharmaceuticals}
+  - {name: "ABC Foods",                           domain: abcfoods.example,           industry: Food and beverage}
+  - {name: "Tarang Media LLP",                    domain: tarangmedia.example,        industry: Media}
+  - {name: "Vistara Hospitality Private Limited", domain: vistarahospitality.example, industry: Hospitality}
+
+contacts:
+  - {company: abctech.example,            full_name: Priya Sharma,   email: priya.sharma@abctech.example,           phone: "+91-90000-00001", title: Procurement Manager}
+  - {company: abctech.example,            full_name: Rahul Verma,    email: rahul.verma@abctech.example,            phone: "+91-90000-00002", title: IT Head}
+  - {company: bharatretail.example,       full_name: Anita Desai,    email: anita.desai@bharatretail.example,       phone: "+91-90000-00003", title: Finance Controller}
+  - {company: nimbusfoods.example,        full_name: Farhan Qureshi, email: farhan.qureshi@nimbusfoods.example,     phone: "+91-90000-00004", title: Operations Lead}
+  - {company: orionlogistics.example,     full_name: Meera Iyer,     email: meera.iyer@orionlogistics.example,      phone: "+91-90000-00005", title: Warehouse Manager}
+  - {company: sahyadripharma.example,     full_name: Suresh Patil,   email: suresh.patil@sahyadripharma.example,    phone: "+91-90000-00006", title: Admin Manager}
+  - {company: abcfoods.example,           full_name: Kavita Rao,     email: kavita.rao@abcfoods.example,            phone: "+91-90000-00007", title: Store Owner}
+  - {company: tarangmedia.example,        full_name: Arjun Mehta,    email: arjun.mehta@tarangmedia.example,        phone: "+91-90000-00008", title: Head of Operations}
+  - {company: vistarahospitality.example, full_name: Neha Kapoor,    email: neha.kapoor@vistarahospitality.example, phone: "+91-90000-00009", title: General Manager}
+
+# Tarang Media and Vistara Hospitality are prospects only (no customer record).
+customers:
+  - {customer_number: CUST-1001, company: abctech.example,        billing_contact: priya.sharma@abctech.example,        payment_terms_days: 30, credit_hold: false}
+  - {customer_number: CUST-1002, company: bharatretail.example,   billing_contact: anita.desai@bharatretail.example,    payment_terms_days: 45, credit_hold: false}
+  - {customer_number: CUST-1003, company: nimbusfoods.example,    billing_contact: farhan.qureshi@nimbusfoods.example,  payment_terms_days: 30, credit_hold: true}
+  - {customer_number: CUST-1004, company: orionlogistics.example, billing_contact: meera.iyer@orionlogistics.example,   payment_terms_days: 30, credit_hold: false}
+  - {customer_number: CUST-1005, company: sahyadripharma.example, billing_contact: suresh.patil@sahyadripharma.example, payment_terms_days: 30, credit_hold: false}
+  - {customer_number: CUST-1006, company: abcfoods.example,       billing_contact: kavita.rao@abcfoods.example,         payment_terms_days: 15, credit_hold: false}
+
+leads:
+  - {company: tarangmedia.example, contact: arjun.mehta@tarangmedia.example, product: FS-ENT, quantity: 25,
+     budget_amount: "200000.00", source: website, status: new, created_by: sales.rep1@flowops.local}
+  - {company: vistarahospitality.example, contact: neha.kapoor@vistarahospitality.example, product: FS-STD, quantity: 15,
+     budget_amount: "70000.00", source: referral, status: converted, qualification_score: 100, created_by: sales.rep2@flowops.local}
+
+opportunities:
+  - {lead: {company: vistarahospitality.example, product: FS-STD}, owner: sales.rep2@flowops.local,
+     stage: quoted, expected_value: "75667.50"}
+
+# 15 x 4500 = 67500; 5% discount = 3375; taxable 64125; GST 11542.50; total 75667.50
+quotes:
+  - quote_number: QT-1001
+    opportunity: {company: vistarahospitality.example, product: FS-STD}
+    revision: 1
+    status: approved
+    subtotal: "67500.00"
+    discount_pct: "5.00"
+    discount_amount: "3375.00"
+    tax_rate: "0.1800"
+    tax_amount: "11542.50"
+    total: "75667.50"
+    valid_until: "2026-11-15"
+    created_by: sales.rep2@flowops.local
+    lines: [{product: FS-STD, quantity: 15, unit_price: "4500.00", line_total: "67500.00"}]
+
+# All standard orders; tax = 18% of subtotal; created_by a sales rep.
+orders:
+  - {order_number: ORD-1001, customer: CUST-1001, status: delivered, ordered_at: "2026-09-28T10:00:00Z", delivered_at: "2026-10-08T12:00:00Z",
+     subtotal: "120000.00", tax_amount: "21600.00", total_amount: "141600.00", created_by: sales.rep1@flowops.local,
+     lines: [{product: HW-SCN, quantity: 10, unit_price: "12000.00", line_total: "120000.00"}]}
+  - {order_number: ORD-1002, customer: CUST-1001, status: delivered, ordered_at: "2026-10-03T10:00:00Z", delivered_at: "2026-10-10T11:00:00Z",
+     subtotal: "76000.00", tax_amount: "13680.00", total_amount: "89680.00", created_by: sales.rep1@flowops.local,
+     lines: [{product: HW-POS, quantity: 2, unit_price: "38000.00", line_total: "76000.00"}]}
+  - {order_number: ORD-1003, customer: CUST-1002, status: delivered, ordered_at: "2026-08-25T10:00:00Z", delivered_at: "2026-09-05T10:00:00Z",
+     subtotal: "47500.00", tax_amount: "8550.00", total_amount: "56050.00", created_by: sales.rep2@flowops.local,
+     lines: [{product: HW-PRN, quantity: 5, unit_price: "9500.00", line_total: "47500.00"}]}
+  - {order_number: ORD-1004, customer: CUST-1002, status: created, ordered_at: "2026-10-14T10:00:00Z",
+     subtotal: "90000.00", tax_amount: "16200.00", total_amount: "106200.00", created_by: sales.rep2@flowops.local,
+     lines: [{product: FS-STD, quantity: 20, unit_price: "4500.00", line_total: "90000.00"}]}
+  - {order_number: ORD-1005, customer: CUST-1004, status: delivered, ordered_at: "2026-10-06T10:00:00Z", delivered_at: "2026-10-15T09:00:00Z",
+     subtotal: "36000.00", tax_amount: "6480.00", total_amount: "42480.00", created_by: sales.rep1@flowops.local,
+     lines: [{product: HW-SCN, quantity: 3, unit_price: "12000.00", line_total: "36000.00"}]}
+  - {order_number: ORD-1006, customer: CUST-1005, status: created, ordered_at: "2026-10-16T10:00:00Z",
+     subtotal: "75000.00", tax_amount: "13500.00", total_amount: "88500.00", created_by: sales.rep2@flowops.local,
+     lines: [{product: FS-ONB, quantity: 1, unit_price: "75000.00", line_total: "75000.00"}]}
+  - {order_number: ORD-1007, customer: CUST-1003, status: delivered, ordered_at: "2026-08-10T10:00:00Z", delivered_at: "2026-08-20T10:00:00Z",
+     subtotal: "38000.00", tax_amount: "6840.00", total_amount: "44840.00", created_by: sales.rep1@flowops.local,
+     lines: [{product: HW-PRN, quantity: 4, unit_price: "9500.00", line_total: "38000.00"}]}
+  - {order_number: ORD-1008, customer: CUST-1006, status: delivered, ordered_at: "2026-10-05T10:00:00Z", delivered_at: "2026-10-12T14:00:00Z",
+     subtotal: "38000.00", tax_amount: "6840.00", total_amount: "44840.00", created_by: sales.rep1@flowops.local,
+     lines: [{product: HW-POS, quantity: 1, unit_price: "38000.00", line_total: "38000.00"}]}
+
+# One invoice per order; subtotal/tax/total copy the order.
+# Scenario roles: 1001 paid+reconciled (in return window) · 1002 unpaid, delivered (credit-note path)
+# 1003 paid, delivered outside the 30-day window · 1004 partially paid · 1005 paid via UPI
+# 1006 unpaid with an unmatched payment waiting · 1007 overdue, customer on credit hold · 1008 paid
+invoices:
+  - {invoice_number: INV-1001, order: ORD-1001, issue_date: "2026-09-28", due_date: "2026-10-28", status: paid,
+     amount_paid: "141600.00", reconciliation_status: reconciled, reconciled_at: "2026-10-12T15:00:00Z"}
+  - {invoice_number: INV-1002, order: ORD-1002, issue_date: "2026-10-03", due_date: "2026-11-02", status: issued,
+     amount_paid: "0.00", reconciliation_status: unreconciled}
+  - {invoice_number: INV-1003, order: ORD-1003, issue_date: "2026-08-25", due_date: "2026-10-09", status: paid,
+     amount_paid: "56050.00", reconciliation_status: reconciled, reconciled_at: "2026-09-30T15:00:00Z"}
+  - {invoice_number: INV-1004, order: ORD-1004, issue_date: "2026-10-14", due_date: "2026-11-28", status: partially_paid,
+     amount_paid: "50000.00", reconciliation_status: unreconciled}
+  - {invoice_number: INV-1005, order: ORD-1005, issue_date: "2026-10-06", due_date: "2026-11-05", status: paid,
+     amount_paid: "42480.00", reconciliation_status: reconciled, reconciled_at: "2026-10-16T15:00:00Z"}
+  - {invoice_number: INV-1006, order: ORD-1006, issue_date: "2026-10-16", due_date: "2026-11-15", status: issued,
+     amount_paid: "0.00", reconciliation_status: unreconciled}
+  - {invoice_number: INV-1007, order: ORD-1007, issue_date: "2026-08-10", due_date: "2026-09-09", status: issued,
+     amount_paid: "0.00", reconciliation_status: unreconciled}
+  - {invoice_number: INV-1008, order: ORD-1008, issue_date: "2026-10-05", due_date: "2026-10-20", status: paid,
+     amount_paid: "44840.00", reconciliation_status: reconciled, reconciled_at: "2026-10-13T15:00:00Z"}
+
+# allocations: [{invoice, amount}]; status and allocated_amount must agree (DB CHECK).
+payments:
+  - {payment_reference: HDFC-TXN-88120,   customer: CUST-1001, amount: "141600.00", received_at: "2026-10-12T09:30:00Z", payer_name: "ABC Technologies Pvt Ltd",
+     memo: "INV-1001", method: bank_transfer, status: allocated, allocations: [{invoice: INV-1001, amount: "141600.00"}]}
+  - {payment_reference: ICICI-NEFT-20931, customer: CUST-1002, amount: "56050.00",  received_at: "2026-09-30T10:00:00Z", payer_name: "Bharat Retail Solutions",
+     memo: "Invoice INV-1003", method: bank_transfer, status: allocated, allocations: [{invoice: INV-1003, amount: "56050.00"}]}
+  - {payment_reference: KOTAK-NEFT-41902, customer: CUST-1002, amount: "50000.00",  received_at: "2026-10-18T10:00:00Z", payer_name: "Bharat Retail Solutions",
+     memo: "Part payment INV-1004", method: bank_transfer, status: allocated, allocations: [{invoice: INV-1004, amount: "50000.00"}]}
+  - {payment_reference: ICICI-UPI-55231,  customer: CUST-1004, amount: "42480.00",  received_at: "2026-10-16T10:00:00Z", payer_name: "Orion Logistics",
+     memo: "INV-1005", method: upi, status: allocated, allocations: [{invoice: INV-1005, amount: "42480.00"}]}
+  - {payment_reference: AXIS-IMPS-30017,  customer: CUST-1006, amount: "44840.00",  received_at: "2026-10-13T10:00:00Z", payer_name: "ABC Foods",
+     memo: "inv 1008", method: bank_transfer, status: allocated, allocations: [{invoice: INV-1008, amount: "44840.00"}]}
+  - {payment_reference: SBI-NEFT-77410,   customer: CUST-1005, amount: "88500.00",  received_at: "2026-10-19T10:00:00Z", payer_name: "Sahyadri Pharma Pvt Ltd",
+     memo: "Payment for INV-1006 onboarding", method: bank_transfer, status: unmatched, allocations: []}
+
+tickets:
+  - {ticket_number: TCK-1001, customer: CUST-1002, contact: anita.desai@bharatretail.example, order: ORD-1004, channel: email,
+     subject: "Query about partial payment on INV-1004",
+     description: "We paid 50,000 against INV-1004 and want to confirm the remaining balance and the due date.",
+     category: billing_dispute, priority: medium, status: open, created_by: support.agent1@flowops.local}
+  - {ticket_number: TCK-1002, customer: CUST-1004, contact: meera.iyer@orionlogistics.example, order: ORD-1005, channel: portal,
+     subject: "Scanner setup help", description: "Need the pairing steps for the barcode scanner kits we received.",
+     category: general_inquiry, priority: low, status: resolved, resolution_type: information,
+     resolution_summary: "Shared the setup guide; customer confirmed scanners paired.",
+     resolved_at: "2026-10-17T10:00:00Z", created_by: support.agent2@flowops.local}

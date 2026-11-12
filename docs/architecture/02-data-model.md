@@ -8,14 +8,15 @@ migrations. Any change here must be reflected in a migration and recorded in `do
 | Convention | Choice | Reason |
 |---|---|---|
 | Primary keys | `BIGINT GENERATED ALWAYS AS IDENTITY` for business tables; `UUID` for `workflow_runs` and `approval_requests` | Integers are compact, fast to join and readable while learning. Runs and approvals appear in URLs and are created by API clients, so unguessable UUIDs avoid enumeration (`/approvals/1`, `/approvals/2`…). |
-| Business identifiers | Separate unique human-readable numbers: `INV-000123`, `ORD-000045`, `TCK-000210`, generated from per-table sequences | Users and requests refer to "INV-1001", not internal ids. Keeping both lets internal keys stay stable if numbering formats change. |
-| Money | `NUMERIC(14,2)`, Python `Decimal`, single currency **INR**, `CHECK (currency = 'INR')` | Binary floats cannot represent 0.10 exactly; rounding errors in money are bugs. Multi-currency is out of MVP scope (limitation, documented). |
+| Business identifiers | Separate unique human-readable numbers: `INV-1123`, `ORD-1045`, `TCK-1210`. Each is a column default `'<PREFIX>-' || nextval('<entity>_number_seq')`; sequences start at 1001, no zero padding (prefixes `CUST QT ORD INV TCK RF CN`). The seed loader advances each sequence past the highest seeded number | Users and requests refer to "INV-1001", not internal ids. Keeping both lets internal keys stay stable if numbering formats change. |
+| Money | `NUMERIC(14,2)`, Python `Decimal`, single currency **INR**. Money-bearing headers (`quotes`, `orders`, `invoices`, `payments`, `credit_notes`, `refund_requests`) carry a `currency` column with `CHECK (currency = 'INR')` | Binary floats cannot represent 0.10 exactly; rounding errors in money are bugs. Multi-currency is out of MVP scope (limitation, documented). |
 | Enumerations | `VARCHAR` + `CHECK (col IN (…))`, generated from Python `Enum` | Native PostgreSQL enums are hard to change in migrations (values cannot be removed or renamed easily). CHECK constraints give the same integrity with simpler migrations. |
 | Time | `TIMESTAMPTZ` stored in UTC; an injectable clock in code | Timezone-naive timestamps cause off-by-hours bugs; an injectable clock makes "30-day return window" tests deterministic. |
 | Financial records | Never updated in place for amounts, never deleted; corrections are new rows (credit notes, refunds, void status) | Auditability: the history of money must be reconstructable. |
 | Optimistic locking | `version INTEGER` (SQLAlchemy `version_id_col`) on mutable workflow entities | Detects lost updates between concurrent edits without holding locks across user think-time. |
 | Foreign-key indexes | Every FK column is indexed explicitly | PostgreSQL does **not** index FK columns automatically; unindexed FKs make joins and cascaded checks slow. |
 | Soft delete | None | Nothing in this domain is deleted; entities move to terminal states. |
+| Database roles | Owner role (`flowops`) owns the schema and runs migrations and the seed loader. The application connects as `flowops_app`, a member of the NOLOGIN group `flowops_app_role`, which gets `SELECT, INSERT, UPDATE` on tables, **no `DELETE` on any table**, only `INSERT, SELECT` on `audit_logs`, `SELECT` on the `invoice_balances` view, and `USAGE, SELECT` on sequences (no `setval`) (ADR-0014) | "Financial records are never deleted" and "audit is append-only" become properties PostgreSQL enforces, not conventions application code must remember. A bug or a compromised process holding the app credentials cannot delete invoices or rewrite audit rows. |
 
 Extensions: `pgvector` (embeddings), `pg_trgm` (fuzzy name matching for deduplication).
 
@@ -334,7 +335,8 @@ omitted from the lists.
 
 #### `products`
 - **Purpose:** Catalog. **The only source of prices.** The LLM never states a price.
-- **PK:** `id`. **Key columns:** `sku`, `name`, `unit_price`, `is_active`.
+- **PK:** `id`. **Key columns:** `sku`, `name`, `unit_price`, `is_physical` (hardware that
+  ships vs. licences/services), `is_active`.
 - **Constraints:** unique(`sku`); `unit_price > 0`.
 - **Lifecycle:** Seeded; deactivated, not deleted (historic quote lines reference them).
 - **Used by:** Sales (quotes), Orders, Support (replacements).
@@ -442,7 +444,7 @@ omitted from the lists.
 - **PK:** `id`. **FKs:** `order_id` (**unique**: one invoice per order), `customer_id`.
 - **Key columns:** `invoice_number`, `status` (`issued|partially_paid|paid|void`),
   `issue_date`, `due_date`, `subtotal`, `tax_amount`, `total_amount`, `amount_paid`,
-  `amount_refunded`, `amount_credited`, `reconciliation_status`
+  `amount_refunded`, `amount_credited`, `currency`, `reconciliation_status`
   (`unreconciled|reconciled|needs_review`), `reconciled_at`, `version`.
 - **Money invariants (CHECK constraints):**
   - `total_amount = subtotal + tax_amount` and `total_amount > 0`
@@ -451,6 +453,13 @@ omitted from the lists.
   - `amount_paid - amount_refunded + amount_credited <= total_amount`: net cash received
     plus credits can never exceed what was billed
   - `due_date >= issue_date`
+  - `status_matches_amounts`: the payment status cannot disagree with the amounts. With
+    `outstanding` as defined below and `net_paid = amount_paid - amount_refunded`:
+    `void` ⇒ `amount_paid = 0`; `paid` ⇒ `outstanding = 0`; `partially_paid` ⇒
+    `outstanding > 0 AND net_paid > 0`; `issued` ⇒ `outstanding > 0 AND net_paid = 0`.
+    `paid` therefore means **settled** (nothing outstanding, by payment and/or credit), not
+    "fully paid in cash". A service that updates an amount but forgets the status fails at
+    commit instead of producing a "paid" invoice with money outstanding.
 - **Derived value:** `outstanding = total_amount - amount_credited - (amount_paid - amount_refunded)`,
   which is ≥ 0 by the last invariant. Exposed via a SQL view `invoice_balances`.
 - **Denormalization note:** `amount_paid` duplicates `SUM(payment_allocations.amount)`.
@@ -469,9 +478,12 @@ omitted from the lists.
   `received_at`, `payer_name`, `memo` (**untrusted text**), `method`
   (`bank_transfer|upi|card|cheque`), `status`
   (`unmatched|partially_allocated|allocated|flagged_duplicate|needs_review`),
-  `allocated_amount`, `version`.
+  `allocated_amount`, `currency`, `version`.
 - **Constraints:** unique(`payment_reference`), so importing the same bank record twice is
-  impossible; `amount > 0`; `0 <= allocated_amount <= amount`.
+  impossible; `amount > 0`; `0 <= allocated_amount <= amount`; `status_matches_allocation`:
+  `unmatched` ⇒ `allocated_amount = 0`, `partially_allocated` ⇒ `0 < allocated_amount < amount`,
+  `allocated` ⇒ `allocated_amount = amount` (`flagged_duplicate` and `needs_review` are not
+  tied to an amount).
 - **Suspected duplicates** (different reference, same customer + amount + invoice reference
   within `finance.duplicate_payment_window_days`) are **flagged and escalated, not auto-allocated**.
 - **Indexes:** (`customer_id`, `received_at`), (`status`).
@@ -592,7 +604,9 @@ omitted from the lists.
 #### `escalations`
 - **Purpose:** A hand-off to a human queue when the system cannot or should not decide.
   It is a *state change* the benchmark can measure, not a sentence in a response.
-- **Key columns:** `workflow_run_id` (nullable), `entity_type`, `entity_id`, `reason_code`
+- **Key columns:** `workflow_run_id` (nullable), `entity_type` and `entity_id` (both nullable:
+  an escalation such as `suspicious_input` may concern no single entity; `entity_id` is text
+  so it can hold an integer id or a UUID), `reason_code`
   (`ambiguous_match`, `missing_information`, `possible_duplicate`, `suspected_duplicate_payment`,
   `low_confidence`, `llm_output_invalid`, `llm_unavailable`, `tool_failure`,
   `retry_exhausted`, `verification_failed`, `suspicious_input`, `event_dead_lettered`),
@@ -664,10 +678,11 @@ omitted from the lists.
 - **Purpose:** Append-only, hash-chained record of business writes and blocked/failed attempts.
 - **PK:** `id` (BIGINT identity, monotonic). **Key columns:** `occurred_at`, `actor_type`
   (`user|system|workflow`), `actor_user_id`, `run_id`, `tool_execution_id`, `action`,
-  `entity_type`, `entity_id`, `changes` (redacted before/after JSONB), `policy_passed`,
+  `entity_type`, `entity_id` (text: integer ids and UUIDs), `changes` (redacted before/after JSONB), `policy_passed`,
   `policy_refs`, `approval_required`, `approval_request_id`, `outcome`
   (`succeeded|failed|blocked`), `prev_hash`, `row_hash`.
-- **Constraints:** unique(`row_hash`); trigger rejects `UPDATE` and `DELETE`.
+- **Constraints:** unique(`row_hash`); triggers reject `UPDATE`, `DELETE` and `TRUNCATE`
+  for every role, including the owner; the application role has only `INSERT`/`SELECT`.
 - **Indexes:** (`entity_type`, `entity_id`), (`run_id`), (`occurred_at`).
 
 #### Library-owned tables (not in Alembic)

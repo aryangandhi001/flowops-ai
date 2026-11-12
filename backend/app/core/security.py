@@ -1,0 +1,140 @@
+"""Roles, permissions and development JWTs.
+
+The role → permission table is the code form of the matrix in
+``docs/architecture/05-security-approvals.md §2``. A test parses that document and fails if the
+two disagree, so documentation and enforcement cannot drift apart silently.
+
+Authorization reads the user's role from the **database** on every request. The role claim in a
+token is informational only, so a demoted user loses permissions immediately, without waiting
+for their token to expire.
+"""
+
+from datetime import timedelta
+from enum import StrEnum
+from typing import Any
+
+import jwt
+
+from app.core.clock import Clock
+from app.core.config import Settings
+from app.core.errors import UnauthenticatedError
+
+
+class Role(StrEnum):
+    SALES_REP = "sales_rep"
+    SALES_MANAGER = "sales_manager"
+    SUPPORT_AGENT = "support_agent"
+    FINANCE_ANALYST = "finance_analyst"
+    FINANCE_MANAGER = "finance_manager"
+    ADMIN = "admin"
+    SYSTEM = "system"
+
+
+class Permission(StrEnum):
+    SALES_READ = "sales.read"
+    LEAD_CREATE = "lead.create"
+    LEAD_QUALIFY = "lead.qualify"
+    OPPORTUNITY_CREATE = "opportunity.create"
+    QUOTE_CREATE = "quote.create"
+    QUOTE_ACCEPT = "quote.accept"
+    QUOTE_DISCOUNT_APPROVE = "quote.discount.approve"
+    ORDERS_READ = "orders.read"
+    ORDER_CANCEL = "order.cancel"
+    SUPPORT_READ = "support.read"
+    TICKET_CREATE = "ticket.create"
+    TICKET_UPDATE = "ticket.update"
+    TICKET_RESOLVE = "ticket.resolve"
+    REPLACEMENT_CREATE = "replacement.create"
+    REFUND_REQUEST = "refund.request"
+    REFUND_PROCESS = "refund.process"
+    REFUND_APPROVE = "refund.approve"
+    FINANCE_READ = "finance.read"
+    INVOICE_GENERATE = "invoice.generate"
+    PAYMENT_RECORD = "payment.record"
+    PAYMENT_ALLOCATE = "payment.allocate"
+    PAYMENT_FLAG = "payment.flag"
+    INVOICE_RECONCILE = "invoice.reconcile"
+    CREDIT_NOTE_ISSUE = "credit_note.issue"
+    CREDIT_NOTE_APPROVE = "credit_note.approve"
+    LOGISTICS_SIMULATE = "logistics.simulate"
+    ESCALATION_CREATE = "escalation.create"
+    ESCALATION_RESOLVE = "escalation.resolve"
+    AUDIT_READ = "audit.read"
+    POLICY_MANAGE = "policy.manage"
+
+
+P = Permission
+
+_SALES_REP = {
+    P.SALES_READ, P.LEAD_CREATE, P.LEAD_QUALIFY, P.OPPORTUNITY_CREATE, P.QUOTE_CREATE,
+    P.QUOTE_ACCEPT, P.ORDERS_READ, P.SUPPORT_READ, P.ESCALATION_CREATE,
+}
+_FINANCE_ANALYST = {
+    P.SALES_READ, P.ORDERS_READ, P.SUPPORT_READ, P.REFUND_REQUEST, P.REFUND_PROCESS,
+    P.FINANCE_READ, P.INVOICE_GENERATE, P.PAYMENT_RECORD, P.PAYMENT_ALLOCATE, P.PAYMENT_FLAG,
+    P.INVOICE_RECONCILE, P.CREDIT_NOTE_ISSUE, P.ESCALATION_CREATE,
+}
+
+ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
+    Role.SALES_REP: frozenset(_SALES_REP),
+    Role.SALES_MANAGER: frozenset(
+        _SALES_REP
+        | {P.QUOTE_DISCOUNT_APPROVE, P.ORDER_CANCEL, P.FINANCE_READ, P.ESCALATION_RESOLVE,
+           P.AUDIT_READ}
+    ),
+    Role.SUPPORT_AGENT: frozenset({
+        P.SALES_READ, P.ORDERS_READ, P.SUPPORT_READ, P.TICKET_CREATE, P.TICKET_UPDATE,
+        P.TICKET_RESOLVE, P.REPLACEMENT_CREATE, P.REFUND_REQUEST, P.REFUND_PROCESS,
+        P.FINANCE_READ, P.CREDIT_NOTE_ISSUE, P.ESCALATION_CREATE,
+    }),
+    Role.FINANCE_ANALYST: frozenset(_FINANCE_ANALYST),
+    Role.FINANCE_MANAGER: frozenset(
+        _FINANCE_ANALYST
+        | {P.ORDER_CANCEL, P.REFUND_APPROVE, P.CREDIT_NOTE_APPROVE, P.ESCALATION_RESOLVE,
+           P.AUDIT_READ}
+    ),
+    Role.ADMIN: frozenset({
+        P.SALES_READ, P.ORDERS_READ, P.SUPPORT_READ, P.FINANCE_READ, P.LOGISTICS_SIMULATE,
+        P.ESCALATION_RESOLVE, P.AUDIT_READ, P.POLICY_MANAGE,
+    }),
+    Role.SYSTEM: frozenset({
+        P.ORDERS_READ, P.ORDER_CANCEL, P.REFUND_PROCESS, P.FINANCE_READ, P.INVOICE_GENERATE,
+        P.PAYMENT_ALLOCATE, P.PAYMENT_FLAG, P.LOGISTICS_SIMULATE, P.ESCALATION_CREATE,
+    }),
+}
+
+
+def has_permission(role: Role, permission: Permission) -> bool:
+    return permission in ROLE_PERMISSIONS[role]
+
+
+# --- Development JWTs -------------------------------------------------------------------------
+
+def create_access_token(*, user_id: int, email: str, role: Role, settings: Settings,
+                        clock: Clock) -> str:
+    now = clock.now()
+    claims: dict[str, Any] = {
+        "sub": str(user_id),
+        "email": email,
+        "role": role.value,          # informational; authorization uses the DB role
+        "iss": settings.jwt_issuer,
+        "iat": int(now.timestamp()),
+        "exp": int((now + timedelta(minutes=settings.jwt_ttl_minutes)).timestamp()),
+    }
+    return jwt.encode(claims, settings.jwt_secret.get_secret_value(),
+                      algorithm=settings.jwt_algorithm)
+
+
+def decode_access_token(token: str, *, settings: Settings) -> int:
+    """Return the user id from a valid token; raise ``UnauthenticatedError`` otherwise."""
+    try:
+        claims = jwt.decode(
+            token,
+            settings.jwt_secret.get_secret_value(),
+            algorithms=[settings.jwt_algorithm],   # explicit list: blocks "alg: none" attacks
+            issuer=settings.jwt_issuer,
+            options={"require": ["sub", "exp", "iat", "iss"]},
+        )
+        return int(claims["sub"])
+    except (jwt.PyJWTError, ValueError) as exc:
+        raise UnauthenticatedError("invalid or expired token") from exc

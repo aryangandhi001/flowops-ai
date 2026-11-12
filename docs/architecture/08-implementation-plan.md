@@ -40,7 +40,7 @@ problem+json handler).
 - **Every** CHECK constraint and partial unique index has a test that tries to violate it
   and asserts `IntegrityError`.
 - Seed loads idempotently (running twice changes nothing).
-- Auth: valid token → 200; missing/invalid → 401; dev-token endpoint 404 outside dev.
+- Auth: valid token → 200; missing/invalid → 401; dev-token endpoint 404 in prod (available in dev and test, which the tests need).
 
 **Explain-it:** Why is the FK `orders.source_ticket_id` created with `use_alter`? What does
 `NUMERIC(14,2)` protect against that `float` does not? Why does a partial unique index stop

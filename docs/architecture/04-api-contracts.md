@@ -41,7 +41,7 @@ POST /api/v1/workflow-runs
 Idempotency-Key: 6f1c2a1e-6c8e-4c1b-9f57-0b7d2b0c9a11
 
 {
-  "request_text": "Customer ABC Technologies says order ORD-000045 arrived damaged. Please resolve it.",
+  "request_text": "Customer ABC Technologies says order ORD-1045 arrived damaged. Please resolve it.",
   "attachments": [
     {"kind": "customer_message", "content": "The box was crushed and two units are cracked..."}
   ],
@@ -66,12 +66,12 @@ Response (`201`, or `200` with `Idempotent-Replayed: true` for a replay):
     {"seq": 2, "node": "understand", "status": "succeeded", "duration_ms": 1830,
      "output_summary": {"category": "damaged_item", "customer_preference": "refund", "source": "llm"}},
     {"seq": 3, "node": "resolve_context", "status": "succeeded",
-     "output_summary": {"customer": "CUST-0007", "order": "ORD-000045", "invoice": "INV-000031",
+     "output_summary": {"customer": "CUST-1007", "order": "ORD-1045", "invoice": "INV-1031",
                         "policies": ["support.return_window_days@1", "support.refund_auto_approve_limit_inr@1"],
                         "policy_chunks": ["damaged-goods-policy#3"]}}
   ],
   "tool_executions": [
-    {"tool": "request_refund", "status": "succeeded", "result": {"refund_number": "RF-000012", "amount": "18000.00"}},
+    {"tool": "request_refund", "status": "succeeded", "result": {"refund_number": "RF-1012", "amount": "18000.00"}},
     {"tool": "process_refund", "status": "approval_required", "approval_request_id": "c03d…"}
   ],
   "pending_approval": {"id": "c03d…", "action_type": "refund.process", "amount": "18000.00",
