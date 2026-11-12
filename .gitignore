@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Local services and data
+.pgdata/
+.micromamba/
+*.log
+
+# Frontend
+node_modules/
+frontend/dist/
+
+# Generated docs build outputs (sources are committed)
+docs/handbook/build/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store

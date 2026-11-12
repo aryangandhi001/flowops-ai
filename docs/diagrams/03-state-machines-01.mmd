@@ -1,0 +1,18 @@
+stateDiagram-v2
+  [*] --> received
+  received --> running : input valid
+  received --> rejected : input invalid or over limits
+  running --> awaiting_approval : approval-gated action blocked
+  awaiting_approval --> running : decision recorded, run resumed
+  awaiting_approval --> cancelled : approval expired or cancelled
+  running --> completed : verified outcome
+  running --> needs_clarification : missing or ambiguous information
+  running --> escalated : handed to a human queue
+  running --> rejected : policy denied or approval rejected
+  running --> failed : unrecoverable error or verification failed
+  completed --> [*]
+  needs_clarification --> [*]
+  escalated --> [*]
+  rejected --> [*]
+  failed --> [*]
+  cancelled --> [*]

@@ -1,0 +1,22 @@
+flowchart LR
+  subgraph Untrusted["Untrusted inputs"]
+    B["Browser / API client"]
+    CM["Customer-authored text: ticket bodies, payment memos"]
+    LO["LLM output"]
+    RD["Retrieved policy prose"]
+  end
+  subgraph Trusted["Trusted, enforced in backend code and the database"]
+    AUTH["AuthN: JWT verification"]
+    RBAC["AuthZ: role permissions"]
+    PE["Policy engine"]
+    AG["Approval guard"]
+    EX["ToolExecutor"]
+    DB[("PostgreSQL constraints and triggers")]
+  end
+  B --> AUTH --> RBAC --> EX
+  CM --> LO
+  RD --> LO
+  LO -->|"validated proposal only"| EX
+  EX --> PE
+  EX --> AG
+  EX --> DB

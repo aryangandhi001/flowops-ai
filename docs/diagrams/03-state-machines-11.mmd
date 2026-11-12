@@ -1,0 +1,13 @@
+stateDiagram-v2
+  [*] --> requested : request_refund
+  requested --> approved : within auto-approve limit
+  requested --> pending_approval : above limit
+  requested --> rejected : policy denied
+  pending_approval --> approved : finance_manager approves
+  pending_approval --> rejected : finance_manager rejects or expiry
+  approved --> processing : before gateway call (committed)
+  processing --> processed : gateway confirmed (same idempotency key on retry)
+  processing --> failed : gateway definitively failed
+  processed --> [*]
+  rejected --> [*]
+  failed --> [*]

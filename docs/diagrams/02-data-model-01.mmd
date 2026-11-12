@@ -1,0 +1,77 @@
+erDiagram
+  companies ||--o{ contacts : employs
+  companies ||--o{ leads : "subject of"
+  companies ||--o| customers : "becomes"
+  contacts |o--o{ leads : "point of contact"
+  products ||--o{ leads : "interest in"
+  leads ||--o| opportunities : "converts to"
+  opportunities ||--o{ quotes : "priced by"
+  quotes ||--|{ quote_lines : contains
+  products ||--o{ quote_lines : "priced as"
+  quotes |o--o| orders : "accepted as"
+  customers ||--o{ orders : places
+  orders ||--|{ order_lines : contains
+  products ||--o{ order_lines : "ordered as"
+  orders |o--o{ orders : "replaced by"
+  users ||--o{ leads : creates
+  users ||--o{ opportunities : owns
+
+  companies {
+    bigint id PK
+    varchar name
+    varchar normalized_name UK
+    varchar domain UK "nullable, lowercase"
+  }
+  contacts {
+    bigint id PK
+    bigint company_id FK
+    varchar email UK "lowercase"
+  }
+  products {
+    bigint id PK
+    varchar sku UK
+    numeric unit_price "> 0"
+  }
+  leads {
+    bigint id PK
+    bigint company_id FK
+    bigint product_id FK
+    varchar status "new|qualified|disqualified|converted"
+  }
+  opportunities {
+    bigint id PK
+    bigint lead_id FK,UK
+    varchar stage "prospecting|quoted|won|lost"
+  }
+  quotes {
+    bigint id PK
+    varchar quote_number UK
+    bigint opportunity_id FK
+    numeric total "= subtotal - discount + tax"
+    varchar status
+  }
+  quote_lines {
+    bigint id PK
+    bigint quote_id FK
+    bigint product_id FK
+  }
+  customers {
+    bigint id PK
+    bigint company_id FK,UK
+    varchar customer_number UK
+    boolean credit_hold
+  }
+  orders {
+    bigint id PK
+    varchar order_number UK
+    bigint customer_id FK
+    bigint quote_id FK "unique when not null"
+    varchar order_type "standard|replacement"
+    bigint parent_order_id FK
+    bigint source_ticket_id FK
+  }
+  order_lines {
+    bigint id PK
+    bigint order_id FK
+    bigint product_id FK
+  }

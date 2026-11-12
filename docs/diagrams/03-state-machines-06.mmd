@@ -1,0 +1,7 @@
+stateDiagram-v2
+  [*] --> created : accept_quote or create_replacement_order
+  created --> shipped : simulated logistics
+  shipped --> delivered : simulated logistics, sets delivered_at
+  created --> cancelled : cancellation or compensation
+  delivered --> [*]
+  cancelled --> [*]

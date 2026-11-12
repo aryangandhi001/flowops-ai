@@ -1,0 +1,13 @@
+stateDiagram-v2
+  [*] --> open : create_ticket
+  open --> in_progress : classified and context resolved
+  in_progress --> pending_approval : remedy needs approval
+  pending_approval --> in_progress : approval rejected
+  pending_approval --> resolved : approved remedy executed and verified
+  in_progress --> resolved : remedy executed and verified
+  open --> escalated
+  in_progress --> escalated
+  pending_approval --> escalated : approval expired
+  resolved --> closed : closure after confirmation period
+  escalated --> in_progress : human takes over and resumes
+  closed --> [*]

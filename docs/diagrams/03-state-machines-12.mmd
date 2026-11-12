@@ -1,0 +1,12 @@
+stateDiagram-v2
+  [*] --> pending : executor blocks an action
+  pending --> approved : authorized human, not the requester, before expiry
+  pending --> rejected : authorized human
+  pending --> expired : expires_at passed
+  pending --> cancelled : underlying entity no longer valid
+  approved --> executed : action executed with matching payload hash (same txn)
+  approved --> expired : not executed before expiry
+  executed --> [*]
+  rejected --> [*]
+  expired --> [*]
+  cancelled --> [*]

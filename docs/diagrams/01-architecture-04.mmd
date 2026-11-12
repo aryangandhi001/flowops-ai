@@ -1,0 +1,19 @@
+flowchart TD
+  A["Tool call: name, raw args, actor, run, step"] --> B{"Registered tool, and allowed in this config and playbook step?"}
+  B -- no --> X1["REJECTED: unknown_or_disallowed_tool"]
+  B -- yes --> C{"Args validate against the Pydantic input schema?"}
+  C -- no --> X2["REJECTED: validation_failed"]
+  C -- yes --> D{"Actor holds the tool's permission? The workflow acts with the invoking user's permissions"}
+  D -- no --> X3["REJECTED: unauthorized"]
+  D -- yes --> E{"Policy engine decision"}
+  E -- denied --> X4["REJECTED: policy_denied, with policy refs"]
+  E -- requires approval --> F{"Approved approval exists for the same action and payload hash, unused and unexpired?"}
+  F -- no --> X5["BLOCKED: approval_required; create or reuse a pending approval_request"]
+  F -- yes --> G
+  E -- allowed --> G{"Succeeded execution already recorded under this idempotency key?"}
+  G -- yes --> R["Return stored result (idempotent replay)"]
+  G -- no --> H["BEGIN; lock rows; run domain service; check invariants; insert tool_execution, audit row, outbox events; mark approval executed; COMMIT"]
+  H -- "error, or invariant violated" --> X6["ROLLBACK, then record failure in a separate transaction"]
+  H -- committed --> V{"Postconditions hold on read-back?"}
+  V -- no --> X7["verification_failed: escalate, never report success"]
+  V -- yes --> OK["SUCCEEDED (verified)"]

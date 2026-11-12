@@ -1,0 +1,32 @@
+flowchart TB
+  api["api: routers, auth dependencies, problem+json errors"]
+  wf["workflows: run lifecycle, playbooks, LangGraph graph for Config C"]
+  ag["agents: LLM-backed components (understand, select, explain)"]
+  llm["llm: provider-independent client and adapters"]
+  ret["retrieval: policy-document RAG (full-text + pgvector)"]
+  tools["tools: registry and ToolExecutor, the single write path"]
+  pol["policies: deterministic policy engine"]
+  appr["approvals: approval lifecycle and guard"]
+  svc["services: sales, support, finance domain logic"]
+  db["database + models: engine, sessions, ORM"]
+  audit["audit: append-only, hash-chained log"]
+  obs["observability: structured logs, traces, token and cost accounting"]
+  ev["evaluation: FlowOps-Bench runner, graders, metrics"]
+  api --> wf
+  api --> tools
+  api --> appr
+  wf --> ag
+  wf --> ret
+  wf --> tools
+  ag --> llm
+  tools --> pol
+  tools --> appr
+  tools --> svc
+  tools --> audit
+  svc --> db
+  pol --> db
+  appr --> db
+  audit --> db
+  ret --> db
+  ev --> wf
+  ev --> tools

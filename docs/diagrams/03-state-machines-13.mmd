@@ -1,0 +1,9 @@
+stateDiagram-v2
+  [*] --> pending : written in the business transaction
+  pending --> processing : claimed with FOR UPDATE SKIP LOCKED
+  processing --> processed : handler succeeded
+  processing --> failed : handler error, attempts < 5
+  failed --> processing : retry after backoff (available_at)
+  failed --> dead : attempts = 5, escalation opened
+  processed --> [*]
+  dead --> [*]

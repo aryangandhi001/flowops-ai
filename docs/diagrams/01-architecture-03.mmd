@@ -1,0 +1,32 @@
+sequenceDiagram
+  autonumber
+  actor Agent as Support agent
+  participant API
+  participant Graph as Orchestrator (LangGraph)
+  participant LLM
+  participant Exec as ToolExecutor
+  participant DB as PostgreSQL
+  actor Mgr as Finance manager
+  Agent->>API: POST /workflow-runs (Idempotency-Key, request text)
+  API->>DB: insert workflow_run (unique actor + key)
+  API->>Graph: start(thread_id = run_id)
+  Graph->>LLM: understand(request, untrusted ticket text)
+  LLM-->>Graph: JSON intent, entities, preference
+  Graph->>DB: resolve customer, order, invoice, policies, policy chunks
+  Graph->>Graph: plan: eligible actions, then choose
+  Graph->>Exec: request_refund(ticket, invoice, amount)
+  Exec->>DB: txn: refund_request + tool_execution + audit
+  Graph->>Exec: process_refund(refund)
+  Exec->>DB: policy requires approval, so create approval_request
+  Exec-->>Graph: BLOCKED_PENDING_APPROVAL
+  Graph->>DB: run.status = awaiting_approval (checkpoint saved)
+  API-->>Agent: 201 run awaiting approval
+  Mgr->>API: POST /approvals/{id}/decision approve
+  API->>DB: verify role, not requester, pending, not expired, then approve
+  API->>Graph: resume(thread_id = run_id)
+  Graph->>Exec: process_refund(refund) again
+  Exec->>DB: approval approved, payload hash matches, unused
+  Exec->>DB: gateway payout (own txn, idempotency key)
+  Exec->>DB: txn: refund processed, credit note, invoice amounts, approval executed, audit
+  Graph->>DB: verify: refund processed, invoice consistent, ticket resolved
+  Graph->>DB: run.status = completed

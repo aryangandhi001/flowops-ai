@@ -1,0 +1,14 @@
+stateDiagram-v2
+  [*] --> draft : create_quote
+  draft --> approved : issue_quote, discount within auto-approve limit
+  draft --> pending_approval : issue_quote blocked, approval requested
+  pending_approval --> approved : issue_quote re-run after sales_manager approval
+  pending_approval --> rejected : sales_manager rejects
+  approved --> accepted : accept_quote (creates order atomically)
+  approved --> expired : past valid_until
+  draft --> superseded : new revision
+  approved --> superseded : new revision
+  accepted --> [*]
+  rejected --> [*]
+  expired --> [*]
+  superseded --> [*]

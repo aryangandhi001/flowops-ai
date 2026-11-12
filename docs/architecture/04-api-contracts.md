@@ -1,0 +1,169 @@
+# 04 — API Contracts
+
+**Status:** `DESIGNED` (Phase 1). FastAPI generates the authoritative OpenAPI document at
+`/openapi.json` once implemented. This file records the *intended* contract and the rules
+behind it. The frontend's TypeScript types will be **generated** from the OpenAPI document
+(`openapi-typescript`), so the two cannot drift silently.
+
+## 1. Conventions
+
+| Topic | Rule |
+|---|---|
+| Base path | `/api/v1`. Versioned so breaking changes can coexist. |
+| Format | JSON. Money as **strings** (`"12500.00"`) so JavaScript never parses it into a float. |
+| Auth | `Authorization: Bearer <JWT>`. In `FLOWOPS_ENV=dev` only, `POST /api/v1/auth/dev-token` issues a token for a seeded user. **Development auth, not production auth** (no passwords, no SSO). This is documented as a limitation. |
+| Errors | RFC 9457 `application/problem+json`: `{type, title, status, detail, code, run_id?, errors?}` |
+| Idempotency | `Idempotency-Key` header on every `POST` that can cause a business write (§3) |
+| Pagination | Keyset: `?limit=50&before_id=<id>`; response includes `next_before_id`. Offset pagination skips or repeats rows when new rows arrive. |
+| Concurrency | Mutating requests on versioned entities accept `expected_version`. Mismatch → `409 VERSION_CONFLICT`. |
+| Timestamps | ISO 8601 with offset, UTC |
+
+## 2. Endpoints
+
+### 2.1 Auth and identity
+| Method | Path | Purpose | Notes |
+|---|---|---|---|
+| POST | `/auth/dev-token` | `{email}` → `{access_token, user}` | Dev only. Returns 404 when `FLOWOPS_ENV != dev`. |
+| GET | `/me` | Current user, role, permissions | |
+
+### 2.2 Workflow runs (the main entry point)
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/workflow-runs` | Submit a request; executes inline until terminal or awaiting approval |
+| GET | `/workflow-runs` | List; filters `status`, `workflow_type`, `system_config`, `actor` |
+| GET | `/workflow-runs/{id}` | Full trace: steps, tool executions, LLM call summaries, approvals, escalations, outcome |
+| POST | `/workflow-runs/{id}/cancel` | Cancel a run awaiting approval (requester or admin) |
+
+Request:
+
+```json
+POST /api/v1/workflow-runs
+Idempotency-Key: 6f1c2a1e-6c8e-4c1b-9f57-0b7d2b0c9a11
+
+{
+  "request_text": "Customer ABC Technologies says order ORD-000045 arrived damaged. Please resolve it.",
+  "attachments": [
+    {"kind": "customer_message", "content": "The box was crushed and two units are cracked..."}
+  ],
+  "system_config": "flowops"
+}
+```
+
+`attachments` are untrusted customer-authored content, kept separate from the operator's
+instruction so the orchestrator can label them as *data*. `system_config` is admin-restricted
+to anything other than `flowops`/`deterministic` (benchmark configs run via CLI, not the UI).
+
+Response (`201`, or `200` with `Idempotent-Replayed: true` for a replay):
+
+```json
+{
+  "id": "1b7e…",
+  "status": "awaiting_approval",
+  "workflow_type": "support",
+  "intent": "resolve_ticket",
+  "steps": [
+    {"seq": 1, "node": "validate_input", "status": "succeeded", "duration_ms": 4},
+    {"seq": 2, "node": "understand", "status": "succeeded", "duration_ms": 1830,
+     "output_summary": {"category": "damaged_item", "customer_preference": "refund", "source": "llm"}},
+    {"seq": 3, "node": "resolve_context", "status": "succeeded",
+     "output_summary": {"customer": "CUST-0007", "order": "ORD-000045", "invoice": "INV-000031",
+                        "policies": ["support.return_window_days@1", "support.refund_auto_approve_limit_inr@1"],
+                        "policy_chunks": ["damaged-goods-policy#3"]}}
+  ],
+  "tool_executions": [
+    {"tool": "request_refund", "status": "succeeded", "result": {"refund_number": "RF-000012", "amount": "18000.00"}},
+    {"tool": "process_refund", "status": "approval_required", "approval_request_id": "c03d…"}
+  ],
+  "pending_approval": {"id": "c03d…", "action_type": "refund.process", "amount": "18000.00",
+                       "required_role": "finance_manager", "expires_at": "2026-11-15T10:00:00Z"},
+  "outcome": null
+}
+```
+
+`output_summary` contains **observable facts** (what was extracted, what was found, which
+policy versions applied). It never contains model chain-of-thought.
+
+### 2.3 Domain resources (reads for all; writes go through the ToolExecutor)
+
+Write endpoints below are "direct actions" for UI forms. Each creates a single-step
+`system_config = 'direct'` run and calls the corresponding tool, so policy, approval,
+idempotency and audit apply exactly as for AI-driven runs.
+
+| Method | Path | Tool invoked | Permission |
+|---|---|---|---|
+| GET | `/sales/companies?q=` · `/sales/leads` · `/sales/opportunities` · `/sales/quotes` · `/{collection}/{number}` | — | `sales.read` |
+| POST | `/sales/leads` | `create_lead` | `lead.create` |
+| POST | `/sales/opportunities/{id}/quotes` | `create_quote` | `quote.create` |
+| POST | `/sales/quotes/{number}/issue` | `issue_quote` (may return approval required) | `quote.create` |
+| POST | `/sales/quotes/{number}/accept` | `accept_quote` | `quote.accept` |
+| GET | `/orders` · `/orders/{number}` | — | `orders.read` |
+| GET | `/support/tickets` · `/support/tickets/{number}` | — | `support.read` |
+| POST | `/support/tickets` | `create_ticket` | `ticket.create` |
+| GET | `/finance/invoices` · `/finance/invoices/{number}` (includes balance + allocations) | — | `finance.read` |
+| POST | `/finance/payments` | `record_payment` | `payment.record` |
+| POST | `/finance/invoices/{number}/reconcile` | `reconcile_invoice` | `invoice.reconcile` |
+| GET | `/finance/refunds` · `/finance/credit-notes` | — | `finance.read` |
+
+### 2.4 Approvals
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/approvals?status=pending` | Queue, filtered to approvals the caller's role may decide |
+| GET | `/approvals/{id}` | Detail incl. frozen payload, policy refs, requesting run |
+| POST | `/approvals/{id}/decision` | `{decision: "approve"|"reject", note, expected_version}` |
+
+Decision errors: `403 FORBIDDEN_ROLE` (role lacks the approve permission),
+`403 SELF_APPROVAL_FORBIDDEN`, `409 ALREADY_DECIDED`, `409 VERSION_CONFLICT`,
+`410 APPROVAL_EXPIRED`. On success the requesting run is resumed inline and the response
+includes the run's new status.
+
+### 2.5 Escalations, audit, policies, knowledge
+| Method | Path | Purpose | Permission |
+|---|---|---|---|
+| GET | `/escalations` | Open/resolved escalations | domain read |
+| POST | `/escalations/{id}/resolve` | Record human resolution note | `escalation.resolve` |
+| GET | `/audit-logs` | Filter by `entity_type`, `entity_id`, `run_id`, `actor`, time | `audit.read` |
+| GET | `/audit-logs/verify` | Recompute hash chain; returns `{valid, rows_checked, first_bad_id?}` | `audit.read` |
+| GET | `/policies` · `/policies/{key}/history` | Active policies and version history | any authenticated |
+| POST | `/policies/{key}/versions` | New policy version (validated) | `policy.manage` (admin) |
+| GET | `/knowledge/search?q=&domain=` | Inspect retrieval results with scores (debugging RAG) | any authenticated |
+
+### 2.6 Benchmark and operations
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/benchmark/reports` · `/benchmark/reports/{id}` | Read stored reports. **Runs are started from the CLI only**: they are long and can spend money, so they are not exposed as an HTTP trigger. |
+| GET | `/metrics/summary` | Run counts by status, p50/p95 latency, token/cost totals (computed from DB) |
+| GET | `/healthz` | Liveness: process up |
+| GET | `/readyz` | Readiness: DB reachable and Alembic revision at head |
+| POST | `/admin/events/dispatch` | Dev/test only: process pending outbox events inline |
+
+## 3. Idempotency semantics (request level)
+
+```text
+POST with Idempotency-Key K, body B, actor U:
+  no run for (U, K)                    → create run, execute, return 201
+  run exists, hash(B) == stored hash
+      run terminal or awaiting approval → return stored representation, 200, Idempotent-Replayed: true
+      run still running                 → 409 RUN_IN_PROGRESS (client retries later)
+  run exists, hash(B) != stored hash   → 422 IDEMPOTENCY_KEY_REUSED
+```
+
+Keys are scoped per actor, so two users choosing the same UUID cannot collide. Keys are
+retained for the life of the run row. A production system would expire them after a retention
+window (documented limitation).
+
+## 4. Error codes (initial set)
+
+| HTTP | `code` | When |
+|---|---|---|
+| 400 | `VALIDATION_ERROR` | Request body fails schema |
+| 401 | `UNAUTHENTICATED` | Missing/invalid token |
+| 403 | `FORBIDDEN` / `FORBIDDEN_ROLE` / `SELF_APPROVAL_FORBIDDEN` | RBAC or four-eyes rule |
+| 404 | `NOT_FOUND` | Unknown resource |
+| 409 | `VERSION_CONFLICT` / `RUN_IN_PROGRESS` / `ALREADY_DECIDED` / `INVALID_STATE_TRANSITION` | Concurrency or state |
+| 410 | `APPROVAL_EXPIRED` | Decision after expiry |
+| 422 | `IDEMPOTENCY_KEY_REUSED` / `POLICY_DENIED` | Semantic rejection |
+| 503 | `DEPENDENCY_UNAVAILABLE` | DB unavailable (LLM unavailability is *not* a 503: the run falls back or escalates and the run status reports it) |
+
+A workflow that ends `escalated`, `rejected` or `needs_clarification` returns **201 with that
+status**, not an HTTP error. The request was handled correctly; the business outcome is the
+answer.

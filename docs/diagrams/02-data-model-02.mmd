@@ -1,0 +1,71 @@
+erDiagram
+  customers ||--o{ support_tickets : raises
+  orders |o--o{ support_tickets : "concerns"
+  orders ||--o| invoices : "billed by"
+  customers ||--o{ invoices : owes
+  customers |o--o{ payments : pays
+  payments ||--o{ payment_allocations : "split into"
+  invoices ||--o{ payment_allocations : "settled by"
+  invoices ||--o{ credit_notes : "adjusted by"
+  invoices ||--o{ refund_requests : "refunded against"
+  support_tickets |o--o{ refund_requests : "originates"
+  refund_requests |o--o| credit_notes : "paired with"
+  support_tickets |o--o| orders : "replacement order"
+
+  support_tickets {
+    bigint id PK
+    varchar ticket_number UK
+    bigint customer_id FK
+    bigint order_id FK
+    varchar category
+    varchar priority
+    varchar status
+    varchar resolution_type
+  }
+  invoices {
+    bigint id PK
+    varchar invoice_number UK
+    bigint order_id FK,UK
+    numeric total_amount
+    numeric amount_paid
+    numeric amount_refunded
+    numeric amount_credited
+    varchar status
+    varchar reconciliation_status
+  }
+  payments {
+    bigint id PK
+    varchar payment_reference UK
+    bigint customer_id FK
+    numeric amount
+    numeric allocated_amount
+    varchar status
+  }
+  payment_allocations {
+    bigint id PK
+    bigint payment_id FK
+    bigint invoice_id FK
+    numeric amount "> 0"
+  }
+  credit_notes {
+    bigint id PK
+    varchar credit_note_number UK
+    bigint invoice_id FK
+    bigint refund_request_id FK "unique when not null"
+    numeric amount
+  }
+  refund_requests {
+    bigint id PK
+    varchar refund_number UK
+    bigint invoice_id FK
+    bigint ticket_id FK
+    numeric amount
+    varchar status
+    varchar gateway_reference
+  }
+  sim_gateway_payouts {
+    bigint id PK
+    varchar idempotency_key UK
+    varchar gateway_reference UK
+    numeric amount
+  }

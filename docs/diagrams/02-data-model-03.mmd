@@ -1,0 +1,94 @@
+erDiagram
+  users ||--o{ workflow_runs : initiates
+  workflow_runs ||--o{ workflow_steps : "consists of"
+  workflow_runs ||--o{ tool_executions : performs
+  workflow_steps |o--o{ tool_executions : "during"
+  workflow_runs ||--o{ llm_calls : makes
+  workflow_runs |o--o{ workflow_runs : "parent of"
+  workflow_runs |o--o{ approval_requests : requests
+  users ||--o{ approval_requests : "requests / decides"
+  approval_requests |o--o| tool_executions : "executed by"
+  tool_executions ||--o{ audit_logs : "recorded in"
+  tool_executions |o--o{ domain_events : emits
+  domain_events |o--o{ workflow_runs : triggers
+  workflow_runs |o--o{ escalations : raises
+  policy_documents ||--|{ policy_chunks : "split into"
+
+  workflow_runs {
+    uuid id PK
+    varchar idempotency_key "unique per actor"
+    bigint actor_user_id FK
+    varchar system_config "deterministic|basic_llm|flowops|direct"
+    varchar status
+  }
+  workflow_steps {
+    bigint id PK
+    uuid run_id FK
+    int seq "unique per run"
+    varchar node
+  }
+  tool_executions {
+    bigint id PK
+    uuid run_id FK
+    varchar tool_name
+    varchar idempotency_key "unique where succeeded"
+    varchar status
+  }
+  llm_calls {
+    bigint id PK
+    uuid run_id FK
+    varchar model
+    int input_tokens
+    int output_tokens
+  }
+  approval_requests {
+    uuid id PK
+    varchar action_type
+    char payload_hash
+    bigint requested_by_user_id FK
+    bigint decided_by_user_id FK "<> requester"
+    varchar status
+  }
+  business_policies {
+    bigint id PK
+    varchar policy_key
+    int version
+    jsonb parameters
+    boolean is_active
+  }
+  policy_documents {
+    bigint id PK
+    varchar slug
+    int version
+    varchar trust_level
+  }
+  policy_chunks {
+    bigint id PK
+    bigint document_id FK
+    tsvector tsv
+    vector embedding
+  }
+  domain_events {
+    bigint id PK
+    varchar event_type
+    varchar status
+    int attempts
+  }
+  escalations {
+    bigint id PK
+    varchar entity_type
+    bigint entity_id
+    varchar reason_code
+    varchar status
+  }
+  audit_logs {
+    bigint id PK
+    varchar action
+    char prev_hash
+    char row_hash UK
+  }
+  users {
+    bigint id PK
+    varchar email UK
+    varchar role
+  }

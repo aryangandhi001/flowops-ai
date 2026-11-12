@@ -1,0 +1,8 @@
+stateDiagram-v2
+  [*] --> new : create_lead (after dedup)
+  new --> qualified : score >= sales.lead_min_qualification_score
+  new --> disqualified : score below minimum or invalid
+  qualified --> converted : create_opportunity
+  qualified --> disqualified : manual disqualification
+  converted --> [*]
+  disqualified --> [*]

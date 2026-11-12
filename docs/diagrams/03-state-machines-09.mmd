@@ -1,0 +1,8 @@
+stateDiagram-v2
+  state "Reconciliation status" as RS {
+    [*] --> unreconciled
+    unreconciled --> reconciled : allocations equal amount_paid and payments unambiguous
+    unreconciled --> needs_review : ambiguous match or suspected duplicate
+    needs_review --> reconciled : human resolves
+    reconciled --> needs_review : new conflicting evidence
+  }

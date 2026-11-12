@@ -1,0 +1,35 @@
+flowchart TD
+  S(["start"]) --> V["validate_input"]
+  V -- "invalid" --> RJ["reject"]
+  V -- "ok" --> U["understand (LLM, validated)"]
+  U -- "LLM failed after retry and repair" --> FB["rule-parser fallback"]
+  FB -- "parsed" --> RC
+  FB -- "unparseable" --> ES["escalate"]
+  U -- "out of scope or too ambiguous" --> CL["clarify"]
+  U -- "ok" --> RC["resolve_context (DB reads + retrieval)"]
+  RC -- "required record missing" --> CL
+  RC -- "several candidates" --> DS["disambiguate (LLM picks from listed candidates)"]
+  DS -- "picked" --> P
+  DS -- "still ambiguous" --> ES
+  RC -- "unique" --> P["plan (playbook: eligible actions; LLM chooses only if 2+ eligible)"]
+  P -- "nothing eligible" --> ES
+  P --> CP["check_policy"]
+  CP -- "denied, replans < 1" --> P
+  CP -- "denied, no replans left" --> RJ
+  CP -- "allowed" --> EX["execute (ToolExecutor, per planned action)"]
+  CP -- "approval required" --> EX
+  EX -- "blocked: approval required" --> AW["await_approval (interrupt + checkpoint)"]
+  AW -- "approved" --> EX
+  AW -- "rejected" --> RJ
+  AW -- "expired" --> CX["cancel"]
+  EX -- "transient failure, attempts < 3" --> EX
+  EX -- "permanent failure or retries exhausted" --> ES
+  EX -- "all actions done" --> VF["verify (independent read-back)"]
+  VF -- "mismatch" --> FL["fail + escalate"]
+  VF -- "ok" --> FN["finalize (template + optional LLM explanation, fact-checked)"]
+  FN --> E(["end: completed"])
+  CL --> E2(["end: needs_clarification"])
+  ES --> E3(["end: escalated"])
+  RJ --> E4(["end: rejected"])
+  FL --> E5(["end: failed"])
+  CX --> E6(["end: cancelled"])

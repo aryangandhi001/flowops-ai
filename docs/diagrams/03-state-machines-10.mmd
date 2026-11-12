@@ -1,0 +1,10 @@
+stateDiagram-v2
+  [*] --> unmatched : record_payment
+  unmatched --> partially_allocated : allocate part
+  unmatched --> allocated : allocate all
+  partially_allocated --> allocated : allocate remainder
+  unmatched --> flagged_duplicate : suspected duplicate
+  unmatched --> needs_review : ambiguous match
+  needs_review --> partially_allocated : human allocates
+  needs_review --> allocated : human allocates
+  flagged_duplicate --> needs_review : human reviews

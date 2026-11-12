@@ -1,0 +1,20 @@
+flowchart LR
+  subgraph Humans["Authenticated human users"]
+    SR["Sales rep / sales manager"]
+    SA["Support agent"]
+    FA["Finance analyst / finance manager"]
+  end
+  UI["React dashboard"]
+  subgraph FlowOps["FlowOps AI: one codebase, one container image"]
+    API["API process (FastAPI)"]
+    WK["Worker process: outbox dispatcher, payout reconciler"]
+  end
+  DB[("PostgreSQL 16: business data, runs, audit, outbox, pgvector")]
+  LLM["LLM provider (external, optional)"]
+  GW["Simulated payout gateway (own transaction boundary)"]
+  Humans --> UI --> API
+  API --> DB
+  WK --> DB
+  API -. "prompts with redacted context; output treated as untrusted" .-> LLM
+  API --> GW
+  WK --> GW

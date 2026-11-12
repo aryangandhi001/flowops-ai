@@ -1,0 +1,8 @@
+stateDiagram-v2
+  state Opportunity {
+    [*] --> prospecting
+    prospecting --> quoted : first quote created
+    quoted --> won : quote accepted
+    quoted --> lost : marked lost
+    prospecting --> lost
+  }
