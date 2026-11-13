@@ -124,3 +124,13 @@ def violates(session: Session, constraint: str) -> Iterator[None]:
         session.flush()
     actual = caught.value.orig.diag.constraint_name  # type: ignore[union-attr]
     assert actual == constraint, f"rejected by {actual!r}, expected {constraint!r}"
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """``live_llm`` tests call a real model: run them only when selected with ``-m live_llm``."""
+    if "live_llm" in (config.getoption("markexpr", "") or ""):
+        return
+    skip = pytest.mark.skip(reason="calls a real LLM; select with -m live_llm")
+    for item in items:
+        if "live_llm" in item.keywords:
+            item.add_marker(skip)

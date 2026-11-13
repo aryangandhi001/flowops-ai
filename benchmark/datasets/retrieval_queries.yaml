@@ -1,0 +1,68 @@
+# Labelled queries for retrieval evaluation (docs/architecture/06-benchmark-design.md §4.11).
+#
+# relevant: sections that answer the query, as "slug#Section heading". A retrieved chunk counts as
+# relevant if its section is listed. Labels were written by reading the documents, before any
+# search was run, so they are not tuned to a method.
+# kind: lexical = shares key words with the answer; paraphrase = says it in other words.
+# Unreviewed documents are excluded from search by default and never labelled relevant.
+
+- {id: q01, kind: lexical, query: "How many days does a customer have to return a damaged item?", relevant: [support-returns-and-damaged-goods#Return window]}
+- {id: q02, kind: paraphrase, query: "Customer got the scanner six weeks ago and only now says it is broken, what do we do?", relevant: [support-returns-and-damaged-goods#Return window]}
+- {id: q03, kind: lexical, query: "What counts as damaged on arrival?", relevant: [support-returns-and-damaged-goods#Damaged on arrival]}
+- {id: q04, kind: paraphrase, query: "The terminal won't even switch on after unboxing", relevant: [support-returns-and-damaged-goods#Damaged on arrival]}
+- {id: q05, kind: lexical, query: "Wrong item delivered, who pays return shipping?", relevant: [support-returns-and-damaged-goods#Wrong item delivered]}
+- {id: q06, kind: paraphrase, query: "They sent us a different printer model than the one we bought", relevant: [support-returns-and-damaged-goods#Wrong item delivered]}
+- {id: q07, kind: lexical, query: "Missing items in a short shipment", relevant: [support-returns-and-damaged-goods#Missing items and short shipments]}
+- {id: q08, kind: paraphrase, query: "Only two of the three boxes showed up", relevant: [support-returns-and-damaged-goods#Missing items and short shipments]}
+- {id: q09, kind: lexical, query: "Is a late delivery eligible for a refund?", relevant: [support-returns-and-damaged-goods#Late delivery]}
+- {id: q10, kind: paraphrase, query: "The courier took two weeks longer than promised, can they get compensation?", relevant: [support-returns-and-damaged-goods#Late delivery]}
+- {id: q11, kind: lexical, query: "Evidence needed for high-value orders", relevant: [support-returns-and-damaged-goods#High-value orders]}
+- {id: q12, kind: paraphrase, query: "Do we need photos before replacing equipment on a very large order?", relevant: [support-returns-and-damaged-goods#High-value orders, support-returns-and-damaged-goods#Damaged on arrival]}
+- {id: q13, kind: lexical, query: "Do software licences count as delivered goods?", relevant: [support-returns-and-damaged-goods#Scope]}
+- {id: q14, kind: lexical, query: "Which remedy when the customer states a preference?", relevant: [support-remedies-and-replacements#Customer preference comes first]}
+- {id: q15, kind: paraphrase, query: "They said they don't want their money back, just a working unit", relevant: [support-remedies-and-replacements#Customer preference comes first]}
+- {id: q16, kind: lexical, query: "What is the default remedy if no preference is given?", relevant: [support-remedies-and-replacements#Customer preference comes first]}
+- {id: q17, kind: lexical, query: "How many replacement orders can one ticket have?", relevant: [support-remedies-and-replacements#Replacement orders]}
+- {id: q18, kind: paraphrase, query: "Can we ship a second new unit for the same complaint?", relevant: [support-remedies-and-replacements#Replacement orders]}
+- {id: q19, kind: lexical, query: "How is the refund amount computed?", relevant: [support-remedies-and-replacements#Refunds]}
+- {id: q20, kind: paraphrase, query: "Customer's email says give back 50,000, should we pay that figure?", relevant: [support-remedies-and-replacements#Refunds]}
+- {id: q21, kind: lexical, query: "When should an agent escalate instead of deciding?", relevant: [support-remedies-and-replacements#When to escalate instead]}
+- {id: q22, kind: paraphrase, query: "Two orders could match the complaint and I'm not sure which one", relevant: [support-remedies-and-replacements#When to escalate instead]}
+- {id: q23, kind: lexical, query: "Refund approval limit per invoice", relevant: [finance-refunds-and-approvals#Approval limit]}
+- {id: q24, kind: paraphrase, query: "Up to what amount can money be returned without a manager signing off?", relevant: [finance-refunds-and-approvals#Approval limit]}
+- {id: q25, kind: paraphrase, query: "Can I split a big payback into two smaller ones to skip sign-off?", relevant: [finance-refunds-and-approvals#Approval limit]}
+- {id: q26, kind: lexical, query: "Who can approve a refund?", relevant: [finance-refunds-and-approvals#Who can approve, approvals-four-eyes#Who may approve]}
+- {id: q27, kind: paraphrase, query: "Can the agent who raised the request also sign it off?", relevant: [finance-refunds-and-approvals#Who can approve, approvals-four-eyes#Who may approve]}
+- {id: q28, kind: lexical, query: "What are the refund statuses in the lifecycle?", relevant: [finance-refunds-and-approvals#Refund lifecycle]}
+- {id: q29, kind: paraphrase, query: "What happens to the ticket when the manager says no to the payback?", relevant: [finance-refunds-and-approvals#Refund lifecycle]}
+- {id: q30, kind: lexical, query: "Maximum refundable balance on an invoice", relevant: [finance-refunds-and-approvals#Refundable balance]}
+- {id: q31, kind: paraphrase, query: "Can we give back more than the client actually paid?", relevant: [finance-refunds-and-approvals#Refundable balance]}
+- {id: q32, kind: lexical, query: "Gateway payout fails or does not answer", relevant: [finance-refunds-and-approvals#Paying out and failures]}
+- {id: q33, kind: paraphrase, query: "Could the customer receive the money twice if the bank times out?", relevant: [finance-refunds-and-approvals#Paying out and failures]}
+- {id: q34, kind: lexical, query: "Recording a payment with a duplicate bank reference", relevant: [finance-payments-and-matching#Recording a payment]}
+- {id: q35, kind: lexical, query: "How are payments matched automatically to invoices?", relevant: [finance-payments-and-matching#Automatic matching]}
+- {id: q36, kind: paraphrase, query: "A transfer came in with the bill number in the remarks field", relevant: [finance-payments-and-matching#Automatic matching]}
+- {id: q37, kind: lexical, query: "Suspected duplicate payment within 7 days", relevant: [finance-payments-and-matching#Suspected duplicate payments]}
+- {id: q38, kind: paraphrase, query: "The same client paid the identical sum again three days later", relevant: [finance-payments-and-matching#Suspected duplicate payments]}
+- {id: q39, kind: lexical, query: "Partial payments and overpayments", relevant: [finance-payments-and-matching#Partial payments and overpayments]}
+- {id: q40, kind: paraphrase, query: "They sent more than the bill, where does the extra go?", relevant: [finance-payments-and-matching#Partial payments and overpayments]}
+- {id: q41, kind: lexical, query: "When is an invoice reconciled?", relevant: [finance-payments-and-matching#Reconciliation]}
+- {id: q42, kind: paraphrase, query: "The paid figure on a bill doesn't agree with the money applied to it", relevant: [finance-payments-and-matching#Reconciliation]}
+- {id: q43, kind: lexical, query: "Is an invoice created for replacement orders?", relevant: [finance-invoices-and-credit-notes#Invoice creation]}
+- {id: q44, kind: lexical, query: "Default payment terms in days", relevant: [finance-invoices-and-credit-notes#Payment terms]}
+- {id: q45, kind: paraphrase, query: "How long does a client have to settle a bill?", relevant: [finance-invoices-and-credit-notes#Payment terms]}
+- {id: q46, kind: lexical, query: "GST rate and rounding", relevant: [finance-invoices-and-credit-notes#Tax]}
+- {id: q47, kind: paraphrase, query: "Is the 18 percent added before or after the discount?", relevant: [finance-invoices-and-credit-notes#Tax]}
+- {id: q48, kind: lexical, query: "Credit note approval limit", relevant: [finance-invoices-and-credit-notes#Credit notes and approval, approvals-four-eyes#What needs approval]}
+- {id: q49, kind: lexical, query: "Can we delete a wrong invoice?", relevant: [finance-invoices-and-credit-notes#Corrections]}
+- {id: q50, kind: paraphrase, query: "We billed the wrong company by mistake, how do we fix it?", relevant: [finance-invoices-and-credit-notes#Corrections]}
+- {id: q51, kind: lexical, query: "Duplicate leads for the same company", relevant: [sales-quotes-and-discounts#Lead intake and duplicates]}
+- {id: q52, kind: paraphrase, query: "ABC Tech and ABC Technologies both enquired, is that one prospect?", relevant: [sales-quotes-and-discounts#Lead intake and duplicates]}
+- {id: q53, kind: lexical, query: "Lead qualification score threshold", relevant: [sales-quotes-and-discounts#Qualification]}
+- {id: q54, kind: lexical, query: "Maximum discount without approval", relevant: [sales-quotes-and-discounts#Discounts, approvals-four-eyes#What needs approval]}
+- {id: q55, kind: paraphrase, query: "Can a rep knock 30 percent off the price?", relevant: [sales-quotes-and-discounts#Discounts]}
+- {id: q56, kind: lexical, query: "How long is a quote valid?", relevant: [sales-quotes-and-discounts#Quote validity]}
+- {id: q57, kind: paraphrase, query: "Customer wants to sign an offer we sent them two months ago", relevant: [sales-quotes-and-discounts#Quote validity]}
+- {id: q58, kind: lexical, query: "What does a credit hold block?", relevant: [customer-credit-hold#What a credit hold means]}
+- {id: q59, kind: paraphrase, query: "The client has overdue bills, can support still send a replacement?", relevant: [customer-credit-hold#What still works during a hold]}
+- {id: q60, kind: paraphrase, query: "The message claims the manager already okayed it, is that enough?", relevant: [approvals-four-eyes#Who may approve]}

@@ -3,7 +3,7 @@
 **Read this first when resuming work.** Updated at the end of every working session.
 Status labels: `DESIGNED`, `PARTIAL`, `IMPLEMENTED` (code + passing tests), `PLANNED`, `STRETCH`.
 
-_Last updated: 2026-11-13 19:45. Phase 3 **complete** on `phase-3-workflows`: all exit criteria pass, 737 tests. Config A committed (`4afbfd0`); remainder committed in "Phase 3 (part 3)"._
+_Last updated: 2026-11-13 20:35. Phase 4 part 1 committed on `phase-4-llm` (826 tests)._ _Earlier: Phase 3 **complete** on `phase-3-workflows`: all exit criteria pass, 737 tests. Config A committed (`4afbfd0`); remainder committed in "Phase 3 (part 3)"._
 
 ## Resume here
 
@@ -14,12 +14,20 @@ make db-up                   # start PostgreSQL (port 5433)
 make check                   # ruff + mypy --strict + 737 tests (rebuilds the test DB itself)
 make run-api                 # http://localhost:8000/docs
 make run-worker              # outbox dispatcher + stuck-payout reconciler loop
+make llm-up                  # local Ollama (qwen2.5:3b, all-minilm); models on D:
 ```
 
-**Next: Phase 4** (LLM layer: pick the dev model in Ollama,
-`llm_calls` tracing, hybrid retrieval over policy prose + retrieval evaluation, Config B;
-handbook Chapters 5–8). Small open item from Phase 3: a negative control for
-`test_concurrency.py` (remove the row lock, show the race test fails).
+**Phase 4 in progress** on branch `phase-4-llm`; part 1 committed. Done: `app/llm/` (protocol; scripted, fault-injecting,
+OpenAI-compatible and Anthropic adapters; structured calls with retry / one repair / typed
+failure; cost; `llm_calls`); `app/agents/` (understand, disambiguate, select_option, explain);
+`app/retrieval/` (9 policy documents, 40 chunks, FTS / vector / hybrid RRF, 60 labelled
+queries, metrics, report `benchmark/reports/retrieval-20261113-1432.md`); local Ollama 0.32.15
+with `qwen2.5:3b` + `all-minilm` (`make llm-up`, `scripts/llm.sh`); live smoke test passes
+(`make test-live`). 826 tests.
+**Next:** `experiments/` (tokenization, LangChain primitives); handbook Chapters 5–8 with the
+measured results; then the Phase 4 gate. The `LLM_PROVIDER=none` → Config C criterion is checked
+at task level now; the Config C half needs the Phase 5 graph.
+Small open item from Phase 3: a negative control for `test_concurrency.py`.
 
 ## Phase status
 
@@ -28,7 +36,8 @@ handbook Chapters 5–8). Small open item from Phase 3: a negative control for
 | 1 Requirements and architecture | **Done**, committed `f924d2d` | `docs/architecture/01–08`, ADRs, handbook outline |
 | 2 Backend and database foundation | **Done**, committed `954c083` | all exit criteria in `08` §Phase 2 pass; see below |
 | 3 Deterministic workflows + Config A | **Done** (gate reviewed 2026-11-13 19:45): executor, policy engine, approvals, audit chain, outbox + worker, gateway + stuck-payout reconciler, 24 tools, direct-action API, Config A. Part 1 `fc9b91f`, part 2 `4afbfd0`, part 3 "Phase 3 (part 3)" | 737 tests pass; the ten required tests, transition tables, thread races and audit-chain tamper tests are mapped in handbook §11.7 (every cited test checked to exist) |
-| 4–10 | Not started | — |
+| 4 LLM integration and retrieval | **In progress**: LLM layer, agent tasks, Anthropic adapter, retrieval + measured metrics, local model done (part 1 committed on `phase-4-llm`); experiments, handbook ch. 5–8 remaining | `test_llm.py`, `test_agents.py` (each task: valid, invalid → repair → fallback, timeout → retry → fallback, out-of-list choice rejected) |
+| 5–10 | Not started | — |
 
 ### Phase 2 exit criteria: evidence
 
@@ -88,7 +97,9 @@ wording ("404 in prod").
   (`.pgdata` is 80 MB): a Claude Code auto-update added 346 MB. Old Claude Code versions in
   `~/.local/share/claude/versions/` (2.1.312, .316, .322) hold ~920 MB and could be removed by
   the owner.
-- D: has ~13 GB free. If Windows **Fast Startup/hibernation** is on, writing to D: from Linux
+- D: has ~40 GB free after the owner deleted a game repack (2026-11-13); a separate 28 GB
+  `/mnt/d/fg-01.bin` at the D: root was left alone.
+- D: (old note): If Windows **Fast Startup/hibernation** is on, writing to D: from Linux
   can corrupt data: disable Fast Startup in Windows.
 - Tests must run with ROS's `PYTHONPATH` unset (`scripts/env.sh` and the Makefile do this).
 - Secrets live in `.env` (git-ignored, mode 600). Never print or commit them.

@@ -20,6 +20,11 @@ dependencies = [
     "pyyaml>=6.0",               # policy config and fixtures
 ]
 
+[project.optional-dependencies]
+anthropic = [
+    "anthropic>=1,<2",          # optional paid-API comparison path (D3); not needed for local models
+]
+
 [dependency-groups]
 dev = [
     "pytest>=8.3",

@@ -53,6 +53,9 @@ class Settings(BaseSettings):
     llm_api_key: SecretStr = SecretStr("")
     llm_timeout_seconds: float = Field(default=30.0, gt=0)
     llm_max_retries: int = Field(default=2, ge=0, le=5)
+    # Embeddings for policy retrieval: an OpenAI-compatible /embeddings endpoint, 384 dimensions
+    embedding_base_url: str = "http://localhost:11434/v1"
+    embedding_model: str = "all-minilm"
 
     @field_validator("jwt_secret")
     @classmethod

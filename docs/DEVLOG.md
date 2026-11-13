@@ -278,3 +278,79 @@ with full jitter, single-use approvals by conditional update, `SKIP LOCKED` clai
 advisory-locked audit chain and its verification; four new mistakes; interview questions 11–15.
 
 **Open.** No negative control yet for the race tests (remove the lock, show the test fails).
+
+---
+
+## 2026-11-13 (night) — Phase 4 begins: the LLM layer and the agent tasks
+
+**Built (no model needed).**
+- `app/llm/base.py`: `LlmClient` protocol, `LlmRequest`/`LlmResponse`/`Usage`, typed errors with
+  a `transient` flag. Adapters translate; they never retry, repair or validate.
+- `app/llm/scripted.py`: `ScriptedClient` (replies, raw text, exceptions or functions, in order)
+  and `FaultInjectingClient` (timeout, 429, 503, refusal, garbage on chosen calls).
+- `app/llm/openai_compat.py`: Chat Completions over `urllib` (no new dependency); covers Ollama,
+  llama.cpp, vLLM, LM Studio, OpenAI. 429 → rate limited; 5xx/unreachable → transient; 4xx →
+  permanent; empty content or `refusal` → refused. `response_format` json_schema / json_object /
+  none.
+- `app/llm/structured.py`: the single policy for every provider: transient errors retried up to
+  `max_retries` with full jitter, invalid output (not JSON / schema / semantic check) gets one
+  repair with the error list, then a typed `Failure` (`llm_disabled`, `llm_unavailable`,
+  `llm_output_invalid`). Every call becomes a `CallRecord`; validation messages are produced with
+  `include_input=False` so they never echo the model's (possibly personal) output.
+- `app/llm/pricing.py` (empty price table; unknown paid model → cost 0 *flagged*; local = 0),
+  `app/llm/recorder.py` (`llm_calls` rows + run cost), `client_from_settings`.
+- `app/agents/`: prompts in `prompts/*.md` with a `version` front matter; schemas with closed enums
+  and `extra="forbid"`; `understand` (fallback: Config A rule parser; output converted to the
+  parser's `Parsed`, so the same playbooks consume it), `disambiguate` and `select_option`
+  (choice must be in the offered list; null = human / standard rule), `explain` (fact check:
+  every record number and amount must be in the outcome; fallback: template).
+- Grounding (`agents/factcheck.py`): extracted ids, references, emails and company names must
+  occur in the request; untrusted text is fenced and cannot close its own fence.
+
+**Verified (20:35).** ruff, `mypy --strict`, **793 tests** (`test_llm.py` 22 incl. the HTTP adapter
+against a local fake server; `test_agents.py` 34).
+
+**Blocked.** D: is at 2.9 GB free (13 GB yesterday) and `/home` at 1.5 GB: no room for Ollama,
+a model, or an embedding model yet.
+
+---
+
+## 2026-11-13 (late) — Phase 4: local model, Anthropic adapter, retrieval with measured numbers
+
+**Disk.** The owner deleted a 40 GB game repack on D: (free space 2.9 → 42 GB).
+
+**Local model.** GitHub release downloads ran at ~10 KB/s on this connection, so Ollama came from
+conda-forge instead (0.32.15, CUDA 13 build, own micromamba env, 915 MB, ~5 MB/s). Models on D:
+(`OLLAMA_MODELS`): `qwen2.5:3b` (1.9 GB, dev chat model) and `all-minilm` (45 MB, 384-dim
+embeddings, matching `vector(384)`). `scripts/llm.sh` + `make llm-up / llm-down`.
+
+**Anthropic adapter** (`app/llm/anthropic_adapter.py`, optional extra `anthropic`, SDK 1.17.0):
+beta Messages endpoint, native structured outputs, `effort: low`, no sampling parameters, refusal
+fallbacks on (`fallbacks="default"`, beta `server-side-fallback-2026-07-01`), SDK retries off so
+the retry policy stays in `structured.py`. Tested against a local fake server with the real SDK
+(no network, no cost). Price entry for `claude-opus-5-5` ($4 / $20 / $0.20 cache read per MTok).
+
+**Retrieval** (`app/retrieval/`): 9 synthetic policy documents (one `unreviewed`, containing a
+prompt injection, excluded from search by default), 40 heading-based chunks with heading-path
+prefixes, ingestion append-only by (slug, version) with content hash, FTS (OR of words,
+`ts_rank_cd`), vector (cosine), hybrid RRF (k = 60). 60 labelled queries (32 lexical,
+28 paraphrase). A test checks that every number in the prose equals the active structured policy.
+
+**Measured (2026-11-13 14:32 UTC, all-minilm, 40 chunks).** Recall@5 / MRR: FTS 0.767 / 0.691,
+vector 0.867 / 0.789, hybrid 0.900 / 0.734. On paraphrases, hybrid Recall@1 (0.214) was below
+both FTS (0.286) and vector (0.375): RRF promotes chunks both lists rank moderately over a chunk
+one list ranks first. Small set; not tuned. Report: `benchmark/reports/retrieval-20261113-1432.md`.
+
+**Live smoke test findings (qwen2.5:3b, local).**
+1. *Bug found:* Ollama's grammar converter failed on regex escapes (`\d`) in our JSON Schema
+   `pattern`s → HTTP 400. Fix: the *sent* schema drops constraint keywords (`app/llm/schema.py`);
+   validation keeps them. Same helper serves the Anthropic adapter.
+2. *Bug found:* `disambiguate` got the string `"null"` for an open string-or-null field. Fix: the
+   sent schema is an `enum` of the ids actually offered (constrain at the source, validate always).
+3. *Accuracy, recorded not fixed:* the 3B model missed the negated preference ("don't send our
+   money back, we just need a unit that works" → no preference; the rule parser says
+   replacement) and labelled a faulty printer `billing_dispute`. After fixes 1–2, all four live
+   calls validated on the first try, 0.9–1.8 s each.
+
+**Verified.** ruff, `mypy --strict`, 826 tests passing, 4 live tests skipped by default and
+passing with `-m live_llm`.

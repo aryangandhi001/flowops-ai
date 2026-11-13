@@ -4,7 +4,7 @@ SHELL := /bin/bash
 .SHELLFLAGS := -euo pipefail -c
 ENV := source scripts/env.sh &&
 
-.PHONY: help db-up db-down migrate migrate-test seed seed-test test lint typecheck check run-api run-worker handbook
+.PHONY: help db-up db-down migrate migrate-test seed seed-test test lint typecheck check run-api run-worker llm-up llm-down ingest-policies eval-retrieval test-live handbook
 
 help:  ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-13s %s\n", $$1, $$2}'
@@ -43,6 +43,21 @@ run-api:  ## Dev server with reload on http://localhost:8000 (docs at /docs)
 
 run-worker:  ## Outbox dispatcher + stuck-payout reconciler loop
 	@$(ENV) cd backend && python -m app.worker
+
+llm-up:  ## Start the local Ollama server (127.0.0.1:11434)
+	@scripts/llm.sh start
+
+llm-down:  ## Stop the local Ollama server
+	@scripts/llm.sh stop
+
+ingest-policies:  ## Load policy prose into the dev DB and embed it (needs llm-up)
+	@$(ENV) cd backend && python -m app.retrieval.ingest --embed
+
+eval-retrieval:  ## Retrieval metrics (FTS / vector / hybrid) on the labelled set; writes a report
+	@$(ENV) cd backend && python -m app.retrieval.evaluate --write
+
+test-live:  ## Budgeted live LLM smoke test (local model by default)
+	@$(ENV) cd backend && python -m pytest tests/test_live_llm.py -m live_llm -s -q
 
 handbook:  ## Regenerate reference appendices and build the handbook (PDF, DOCX, MD)
 	@$(ENV) python scripts/handbook/generate_reference.py && python scripts/handbook/build.py
