@@ -155,7 +155,32 @@ flowchart TD
 *Figure 13.1 — Failure recovery decision flow (**Planned** design). A failed step is never reported
 as a successful business action (required test #8 of Phase 3).*
 
-## 13.10 Interview questions for this chapter
+## 13.10 What Phase 3 implemented: the ToolExecutor as the reliability core
+
+**Status: Implemented · Tested** (`backend/app/tools/executor.py`; Chapter 11 shows it in use).
+
+| Mechanism | Where | Test |
+|---|---|---|
+| One transaction per tool call: business write + `tool_executions` row + audit row + outbox events | `ToolExecutor._run` (savepoint, then commit) | `test_crashing_handler_leaves_no_partial_writes` |
+| Every stopped call recorded (unknown tool, invalid args, unauthorized, policy denied, approval required, failed, verification failed) | `ToolExecutor._blocked` | `test_invalid_arguments_are_rejected_and_audited`, `test_unknown_tool_is_rejected_and_recorded` |
+| Operation idempotency: replay of a succeeded operation returns the stored result | operation key = SHA-256 of run, plan step, tool and **exact** arguments | `test_replayed_call_does_not_duplicate` |
+| Postconditions read back before commit; failure rolls back and is never success | `ToolSpec.postconditions` | `test_failed_postconditions_roll_back_and_are_not_success` |
+| Transient database errors (`40001`, `40P01`) retried ≤ 3 times with full jitter | `_run` retry loop | (no fault-injection test yet: Phase 7) |
+| Outbox retries with exponential backoff (30 s × 2ⁿ), dead-letter + escalation after 5 attempts | `outbox/dispatcher.py` | `test_failing_handler_backs_off_then_dead_letters` |
+| External side effect between two commits, idempotent by key; stuck-payout reconciler | `gateway/simulated.py`, `outbox/reconciler.py` | `test_lost_gateway_response_is_recovered_without_paying_twice`, `test_stuck_payout_is_completed_without_paying_twice` |
+| Pessimistic locks with a fixed order (payment, then invoice) and fresh reads (`populate_existing`) | `services/finance/payments.py`, all `*_by_number(lock=True)` | `test_concurrency.py` (two threads, one invoice) |
+| Single-use approvals by conditional UPDATE | `ToolExecutor._consume_approval` | `test_one_approval_cannot_be_executed_twice_concurrently` |
+| Compensation as a new fact | `cancel_order` (refused when the invoice is paid) | `test_logistics.py` |
+| Worker process | `python -m app.worker` (`make run-worker`), graceful stop on SIGTERM | `test_worker_tick_with_nothing_to_do` |
+
+**Two clocks, one lesson.** Columns written by the database (`now()`) and the application's
+injected clock must not be compared with each other. The first Phase 3 test run had 20 failures
+from exactly this: outbox events were "not due" because their `available_at` came from the
+database (real November) while the system ran on a frozen October clock. The executor now writes
+`available_at` from its clock, and the payout reconciler judges staleness entirely in database
+time.
+
+## 13.11 Interview questions for this chapter
 
 1. *Why add jitter to exponential backoff?* Clients that failed at the same moment would otherwise
    retry at the same moments, synchronizing load spikes. Randomizing spreads them out.

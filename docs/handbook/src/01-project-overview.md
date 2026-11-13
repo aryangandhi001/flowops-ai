@@ -1,9 +1,9 @@
 # 1. Project Overview
 
-> **Chapter status.** Written for Phases 1–2. The *design* described here is complete (Phase 1).
-> The data foundation is **Implemented · Tested** (Phase 2). The workflows, the LLM components,
-> the benchmark runs and the dashboard are **Planned**. §1.7 lists every capability with its
-> current status.
+> **Chapter status.** Written for Phases 1–3. The design is complete (Phase 1), the data
+> foundation (Phase 2) and the deterministic workflows with Config A (Phase 3) are
+> **Implemented · Tested**. The LLM components, the benchmark runs and the dashboard are
+> **Planned**. §1.7 lists every capability with its current status.
 
 ## 1.1 What FlowOps AI is
 
@@ -187,11 +187,12 @@ horizontal scaling; real customer data.
 | Development JWT authentication; RBAC permission matrix read from the DB role | **Implemented · Tested** | `core/security.py`, `api/deps.py`; `test_api.py`, `test_rbac_parity.py` |
 | Structured JSON logging with redaction | **Implemented · Tested** | `observability/logging.py`; `test_unit.py` |
 | Money arithmetic with `Decimal`, injectable clock, company-name normalization | **Implemented · Tested** | `core/money.py`, `core/clock.py`, `core/text.py`; `test_unit.py` |
-| Domain services with transition tables (sales, support, finance) | **Planned** (Phase 3) | design: `03` |
-| ToolExecutor, policy engine, approvals, hash-chained audit writer | **Planned** (Phase 3) | design: `01` §7, `05` |
-| Transactional outbox, worker, `order.created` / `payment.recorded` handlers | **Planned** (Phase 3) | design: `01` §9 |
-| Simulated payout gateway and stuck-payout reconciler | **Planned** (Phase 3/7) | table exists (`sim_gateway_payouts`); client not written |
-| Config A rule parser and playbooks | **Planned** (Phase 3) | design: `01` §4 |
+| Domain services with transition tables (sales, support, finance) | **Implemented · Tested** | `backend/app/services/`; `test_state_machines.py` (every transition pair, parity with `03`) |
+| ToolExecutor, policy engine, approvals, hash-chained audit writer | **Implemented · Tested** | `tools/executor.py`, `policies/engine.py`, `approvals/service.py`, `audit/chain.py`; `test_executor_refunds.py`, `test_policy_engine.py`, `test_audit_chain.py`, `test_concurrency.py` |
+| Transactional outbox, worker, `order.created` / `payment.recorded` handlers | **Implemented · Tested** | `outbox/dispatcher.py`, `worker.py`; `test_outbox.py`, `test_payments.py` |
+| Simulated payout gateway and stuck-payout reconciler | **Implemented · Tested** | `gateway/simulated.py`, `outbox/reconciler.py`; `test_reconciliation.py`. Systematic fault injection at every crash point is Phase 7 |
+| Config A rule parser and playbooks; workflow runs with step trace; approval resume | **Implemented · Tested** | `workflows/`; `test_config_a.py`, `test_config_a_parser.py` |
+| Direct-action, approval, audit-verification and workflow-run API endpoints | **Implemented · Tested** | `api/routes/`; `test_api_actions.py` |
 | LLM client, agents (understand, select, explain), retrieval | **Planned** (Phase 4) | design: `01` §5, ADR-0004; tables `llm_calls`, `policy_chunks` exist |
 | LangGraph orchestration (Config C) and basic tool loop (Config B) | **Planned** (Phase 5) | design: `03` §2, ADR-0003 |
 | FlowOps-Bench: scenarios, graders, oracles, reports | **Planned** (Phase 6) | design: `06` (pre-registered) |

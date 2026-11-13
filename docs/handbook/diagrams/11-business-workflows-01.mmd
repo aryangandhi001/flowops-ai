@@ -1,0 +1,16 @@
+flowchart LR
+  R["Request: API form, or text through Config A"] --> RUN["workflow_runs row (persisted first)"]
+  RUN --> X["ToolExecutor.execute(tool, args, actor)"]
+  X --> G1{"registered, valid, permitted?"}
+  G1 -- no --> B["blocked: recorded + audited"]
+  G1 -- yes --> RP{"same operation already succeeded?"}
+  RP -- yes --> RE["return stored result (replay)"]
+  RP -- no --> P{"policy"}
+  P -- denied --> B
+  P -- needs approval --> A{"approved approval for this exact payload?"}
+  A -- no --> AR["approval_requests row + record moves to pending_approval"]
+  A -- yes --> T
+  P -- allowed --> T["one transaction: domain service + tool_execution + audit + outbox"]
+  T --> V{"postconditions read back"}
+  V -- fail --> RB["rolled back, verification_failed, never success"]
+  V -- ok --> C["COMMIT: succeeded"]

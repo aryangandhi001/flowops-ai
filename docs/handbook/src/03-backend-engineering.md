@@ -650,9 +650,9 @@ password=hunter2")` and asserts that neither `hunter2` nor `RuntimeError` reache
 they are called from an HTTP request, the outbox worker or the benchmark runner. Only the HTTP
 edge knows what a status code is.
 
-## 3.14 Service and repository layers (Planned, Phase 3)
+## 3.14 Service and repository layers (Implemented · Tested, Phase 3)
 
-The service layer does not exist yet. Its design (`01` §3, `03`):
+The service layer is implemented in `backend/app/services/` (Chapter 11 walks through each domain). Its rules (`01` §3, `03`):
 
 - `services/<domain>/` (sales, support, finance) holds domain operations: `create_lead`,
   `generate_invoice`, `process_refund`, and so on. Each runs **inside a transaction owned by the
@@ -661,10 +661,12 @@ The service layer does not exist yet. Its design (`01` §3, `03`):
   `REFUND_TRANSITIONS[RefundStatus.APPROVED] == {RefundStatus.PROCESSING}`, and a single
   `transition(entity, new_status)` function that raises `InvalidStateTransitionError` for an
   illegal move. A CHECK constraint can validate a status *value*, but not a *move*:
-  `processed → requested` writes a perfectly legal value. A parametrized test will walk every
-  (from, to) pair.
-- Services take row locks (`FOR UPDATE`) on money rows and rely on versioned optimistic locking
-  for the rest.
+  `processed → requested` writes a perfectly legal value. `test_state_machines.py` walks every
+  (from, to) pair of every machine and parses the diagrams in `03` so code and document cannot drift.
+- Services take row locks (`FOR UPDATE`) on money rows, always with `populate_existing=True`:
+  re-reading a row after another transaction changed it otherwise leaves SQLAlchemy's stale copy
+  in the identity map (a real bug found by the concurrency tests). Versioned optimistic locking
+  covers the rest.
 - Services never import `llm`, `agents` or `workflows`.
 
 **No separate repository layer is planned.** A *repository* abstracts persistence behind an

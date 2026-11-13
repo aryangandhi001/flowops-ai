@@ -6,9 +6,9 @@ PDF, DOCX and Markdown are rebuilt. A chapter whose evidence does not exist yet 
 invented content. It contains a status box that says what the chapter will cover, which phase
 supplies the evidence, and what (if anything) already exists.
 
-**Edition of this build:** Phases 1 (architecture) and 2 (backend and database foundation) are
-complete. Phase 3 (deterministic business workflows) has not started. No LLM is integrated yet,
-no benchmark has been run, and there is no frontend. Every statement below is meant to be true
+**Edition of this build:** Phases 1 (architecture), 2 (backend and database foundation) and 3
+(deterministic business workflows and Config A) are complete: 737 automated tests pass against
+real PostgreSQL. No LLM is integrated yet, no benchmark has been run, and there is no frontend. Every statement below is meant to be true
 of the repository at the commit this edition was built from.
 
 ## The four implementation statuses
@@ -39,7 +39,7 @@ MVP claim.
 |---|---|
 | Chapters 1–4 | The project, its architecture, the backend and the database: **written for Phases 1–2** |
 | Chapters 5–10 | LLM fundamentals, practical LLM engineering, RAG, LangChain, LangGraph, agentic AI: concept chapters, written when the phase that uses them (4–5) is built |
-| Chapter 11 | The three business workflows: written in Phase 3 |
+| Chapter 11 | The three business workflows and Config A: **written for Phase 3** |
 | Chapters 12–14 | Evaluation, reliability, security: methodology and the parts that exist are written now; results and the rest follow Phases 3–7 |
 | Chapter 15 | Frontend: Phase 8 |
 | Chapters 16–18 | Technology choices, deployment, limitations: written for what exists, extended each phase |

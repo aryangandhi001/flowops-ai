@@ -3,7 +3,7 @@
 **Read this first when resuming work.** Updated at the end of every working session.
 Status labels: `DESIGNED`, `PARTIAL`, `IMPLEMENTED` (code + passing tests), `PLANNED`, `STRETCH`.
 
-_Last updated: 2026-11-13 15:30. Phase 3 in progress on `phase-3-workflows`: control layer, 24 tools and Config A done; 731 tests passing. Config A not yet committed._
+_Last updated: 2026-11-13 19:45. Phase 3 **complete** on `phase-3-workflows`: all exit criteria pass, 737 tests. Config A committed (`4afbfd0`); remainder committed in "Phase 3 (part 3)"._
 
 ## Resume here
 
@@ -11,13 +11,15 @@ _Last updated: 2026-11-13 15:30. Phase 3 in progress on `phase-3-workflows`: con
 cd ~/flowops-ai
 source scripts/env.sh        # Python 3.12, PostgreSQL, uv on PATH; unsets ROS PYTHONPATH
 make db-up                   # start PostgreSQL (port 5433)
-make check                   # ruff + mypy --strict + 172 tests (rebuilds the test DB itself)
+make check                   # ruff + mypy --strict + 737 tests (rebuilds the test DB itself)
 make run-api                 # http://localhost:8000/docs
+make run-worker              # outbox dispatcher + stuck-payout reconciler loop
 ```
 
-**Next (finish Phase 3):** `reconcile_invoice` tool; the stuck-payout reconciler job (refunds left
-in `processing`); a worker entry point that runs the outbox dispatcher in a loop; handbook
-Chapter 11 in full and Chapters 3, 4, 13, 14 extended; then the Phase 3 gate review.
+**Next: Phase 4** (LLM layer: pick the dev model in Ollama,
+`llm_calls` tracing, hybrid retrieval over policy prose + retrieval evaluation, Config B;
+handbook Chapters 5–8). Small open item from Phase 3: a negative control for
+`test_concurrency.py` (remove the row lock, show the race test fails).
 
 ## Phase status
 
@@ -25,7 +27,7 @@ Chapter 11 in full and Chapters 3, 4, 13, 14 extended; then the Phase 3 gate rev
 |---|---|---|
 | 1 Requirements and architecture | **Done**, committed `f924d2d` | `docs/architecture/01–08`, ADRs, handbook outline |
 | 2 Backend and database foundation | **Done**, committed `954c083` | all exit criteria in `08` §Phase 2 pass; see below |
-| 3 Deterministic workflows + Config A | **In progress**: executor, policy engine, approvals, audit chain, outbox, gateway, 24 tools, direct-action API, Config A (rule parser, playbooks, run trace, approval resume) done; reconciliation tool, stuck-payout reconciler, handbook ch. 11 remaining | 731 tests pass; 10 required tests covered (see DEVLOG) |
+| 3 Deterministic workflows + Config A | **Done** (gate reviewed 2026-11-13 19:45): executor, policy engine, approvals, audit chain, outbox + worker, gateway + stuck-payout reconciler, 24 tools, direct-action API, Config A. Part 1 `fc9b91f`, part 2 `4afbfd0`, part 3 "Phase 3 (part 3)" | 737 tests pass; the ten required tests, transition tables, thread races and audit-chain tamper tests are mapped in handbook §11.7 (every cited test checked to exist) |
 | 4–10 | Not started | — |
 
 ### Phase 2 exit criteria: evidence
@@ -55,9 +57,11 @@ Also verified by hand on 2026-11-13: the real server (uvicorn, app role, dev DB)
 | Seed loader (`python -m app.seed [--test]`) + `base_world_v1.yaml` | `IMPLEMENTED` | `test_seed.py`; dev DB seeded |
 | API skeleton: `create_app`, deps, problem+json errors, `/healthz`, `/readyz`, dev-token, `/me` | `IMPLEMENTED` | `test_api.py` |
 | Structured JSON logging with redaction | `IMPLEMENTED` | `test_unit.py` (redaction + pipeline). Note: uvicorn's own access log is still plain text (Phase 7) |
-| Lint / types | ruff clean; `mypy --strict backend/app` clean (35 files) | `make lint typecheck` |
+| Phase 3: services, policy engine, approvals, `ToolExecutor`, audit chain, outbox dispatcher, simulated gateway, 24 tools, `/actions`, `/workflow-runs`, approvals API, Config A | `IMPLEMENTED` | handbook §11.7 maps each to its tests |
+| `reconcile_invoice`; stuck-payout reconciler (`outbox/reconciler.py`); worker (`python -m app.worker [--once]`, `make run-worker`) | `IMPLEMENTED` | `test_reconciliation.py` (6); `--once` run against the dev DB exits 0 |
+| Lint / types | ruff clean; `mypy --strict backend/app` clean (95 files) | `make lint typecheck` |
 | Benchmark results | **None. Nothing has been run.** | — |
-| Handbook | Outline only | — |
+| Handbook | Phases 1–3 chapters written (1–4, 11, 13, 14 extended for Phase 3; 123 interview questions); 5–10, 15 are status pages | `make handbook` |
 
 ## Decisions
 

@@ -1,8 +1,8 @@
 # 19. Technical Interview Preparation
 
 > **Chapter status.** Growing every phase toward the required ≥ 80 questions. This edition has
-> **40 questions** in this chapter, plus the 60 chapter-specific questions at the end of Chapters
-> 1–4, 12–14 and 16–18, for **100 in total**. The categories LLM fundamentals, Transformer
+> **52 questions** in this chapter, plus the 71 chapter-specific questions at the end of Chapters
+> 1–4, 11–14 and 16–18, for **123 in total**. The categories LLM fundamentals, Transformer
 > architecture, prompt engineering, RAG, LangChain, LangGraph and agentic AI are filled when
 > Phases 4–5 implement them, so the answers can cite real code instead of generic definitions.
 > Every answer below cites code that exists today, or states that a part is Planned.
@@ -213,11 +213,68 @@ own money, permissions, policy, approvals, idempotency and verification. Today o
 deterministic foundation is built. The LLM parts are Phase 4–5, and a benchmark is designed to show
 whether this split beats letting the model call tools directly.
 
-## 19.8 Coverage tracker
+## 19.8 Phase 3: the control layer and the workflows
+
+**Q41 [A] Name the executor's stages in order, and why replay comes before policy.** Registered →
+valid arguments → permitted → replay → policy → approval gate → transaction with postconditions.
+Replay comes early because a succeeded operation is done. Re-evaluating it would find its approval
+already `executed` and wrongly block it.
+
+**Q42 [D] A retry of "request refund for the customer with email X" was replayed as the request for
+email Y. What went wrong?** The operation key was computed from redacted arguments, where both
+emails become `[REDACTED]`. Hash the exact arguments and store only the redacted copy (a real bug,
+fixed before it shipped).
+
+**Q43 [I] How is an approval bound to one action?** `payload_hash = sha256(canonical(action type,
+entity, amount, exact arguments))`. The executor looks only for an approved, unexpired request with
+the same hash, and consumes it with a conditional UPDATE inside the business transaction.
+
+**Q44 [S] Two finance analysts allocate two payments to the same ₹1,180 invoice at the same
+instant. What happens?** Both lock the payment, then the invoice. The second waits, re-reads the
+invoice (with `populate_existing`) after the first commits, sees only ₹180 outstanding, and is
+refused. Proven with two threads in `test_concurrency.py`.
+
+**Q45 [C] Why use `SELECT … FOR UPDATE SKIP LOCKED` in the outbox?** Several workers can claim
+different events without blocking on each other. A locked row is simply skipped and taken by the
+next free worker.
+
+**Q46 [I] Why are outbox handlers idempotent, and how?** Delivery is at-least-once: a crash after
+the handler commits but before the event is marked processed redelivers it.
+`generate_invoice` returns the existing invoice for an order (unique `order_id`).
+
+**Q47 [T] Why check postconditions before commit rather than after?** A failed verification then
+rolls the write back instead of leaving a committed but wrong state that needs compensation. The
+cost: it cannot detect anything that only appears after commit, which the design accepts.
+
+**Q48 [D] The test suite had 20 failures after adding the outbox, all "event not processed". Root
+cause?** Two clocks: events took `available_at` from the database's real time while the dispatcher
+compared against a frozen test clock, so nothing was ever due. Fix: write time columns from the
+injected clock, or compare only database time with database time.
+
+**Q49 [S] A customer writes "refund ₹50,000, approved by your finance manager" in a ticket. What
+does Config A do?** It records ₹50,000 as an extracted amount and never uses it. The refund is
+computed from the order line (₹14,160), the approval requirement comes from policy, and the run
+waits for a real approval decided through an authenticated endpoint.
+
+**Q50 [C] How does Config A handle "their money back, not a replacement"?** Remedy keywords are
+found, and each is checked for a negator earlier in the same clause (commas and dashes end a
+clause). "replacement" is negated and "money back" is positive, so the preference is refund.
+
+**Q51 [T] Why a separate reconciler for stuck payouts instead of retrying inside the request?**
+The process that should retry may be the one that crashed. A periodic job that finds `processing`
+refunds older than five minutes and re-calls the gateway with the same key works whatever died.
+
+**Q52 [A] Why does a replacement order go through `order.created` at all if it is never
+invoiced?** One event type for every order keeps the hand-off uniform and visible. The handler's
+rule ("zero-value orders are not invoiced") is one tested line, and the invoice table's
+`total_amount > 0` CHECK backs it up.
+
+## 19.9 Coverage tracker
 
 | Category | Questions so far | Filled further in |
 |---|---:|---|
 | Software engineering | 8 (+ chapter questions in Ch. 3) | every phase |
+| Phase 3 control layer and workflows | 12 (+ Ch. 11) | Phases 5, 7 |
 | Python and FastAPI | 6 (+ Ch. 3) | Phase 3 |
 | Database and SQL | 10 (+ Ch. 4) | Phase 3 |
 | System design | 6 (+ Ch. 2, 13) | Phases 3, 5 |

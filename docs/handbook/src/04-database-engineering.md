@@ -1,11 +1,12 @@
 # 4. Database Engineering
 
-> **Chapter status.** Written for Phase 2. The schema, constraints, indexes, sequences, view,
-> audit trigger, roles and grants are **Implemented · Tested** (`test_constraints.py`,
-> `test_migrations.py`, `test_privileges.py`, `test_seed.py`). The *writers* that will use
-> them (row locking, hash-chain computation, outbox processing, the gateway client) are
-> **Planned** (Phase 3). Appendix C is a complete catalog generated from the live schema; this
-> chapter explains it.
+> **Chapter status.** Written for Phases 2 and 3. The schema, constraints, indexes, sequences,
+> view, audit trigger, roles and grants are **Implemented · Tested** (`test_constraints.py`,
+> `test_migrations.py`, `test_privileges.py`, `test_seed.py`). Since Phase 3 the *writers* that
+> use them are also **Implemented · Tested**: row locking before money moves, transient-error
+> retries, single-use approvals by conditional update, the audit hash chain, outbox claiming with
+> `SKIP LOCKED` (`test_concurrency.py`, `test_audit_chain.py`, `test_outbox.py`). Appendix C is
+> a complete catalog generated from the live schema; this chapter explains it.
 
 **The schema in numbers** (queried from the migrated test database): 29 tables, 107 CHECK
 constraints, 65 foreign keys, 30 UNIQUE constraints, 8 partial unique indexes, 7
@@ -379,32 +380,118 @@ STORED`. PostgreSQL maintains it, so it can never be stale relative to `text`.
 
 ## 4.7 Transactions, isolation and locking in practice
 
-What exists today: one transaction per API request (Chapter 3 §3.9); optimistic `version`
-columns on mutable entities; constraints that make races fail loudly instead of corrupting data.
+**Isolation level.** Every connection runs PostgreSQL's default, READ COMMITTED: each statement
+sees the data committed before *that statement* began. Two transactions can therefore both read
+`amount_paid = 0` on the same invoice and both decide there is room for their payment. The
+techniques below are how FlowOps closes that gap without paying for SERIALIZABLE everywhere.
+All are **Implemented · Tested** since Phase 3.
 
-What Phase 3 adds (Planned, `01` §8.2):
+**1. One tool execution = one transaction.** The business write, its `tool_executions` row, its
+audit row(s) and any outbox events commit together or not at all (`tools/executor.py`). A crash
+in the middle leaves nothing half-written. The one deliberate exception is the payout gateway,
+whose external call sits between two commits (Chapter 13 §13.10).
 
-- **One tool execution = one transaction**: business write + `tool_executions` row + audit
-  row(s) + outbox events.
-- **Pessimistic locks before money moves**: `SELECT … FOR UPDATE` on the invoice and payment rows,
-  so two concurrent allocations against one invoice serialize instead of both reading the old
-  `amount_paid`.
-- **Lock ordering** to avoid deadlocks: always lock rows in a fixed order (e.g. payment, then
-  invoices by id).
-- **Retries** on `40001` (serialization failure) and `40P01` (deadlock): at most 3, exponential
-  backoff with jitter, same operation idempotency key.
-- **Conditional updates for single-use transitions**: `UPDATE approval_requests SET
-  status='executed' … WHERE id=:id AND status='approved' RETURNING id`. Zero rows means someone
-  else used the approval, so abort. Two concurrent executions cannot both succeed.
-- **`FOR UPDATE SKIP LOCKED`** in the outbox worker, so several workers can claim different events
-  without waiting on each other.
+**2. Pessimistic row locks before money moves.** Every service lookup that precedes a money
+change takes the row lock with `SELECT … FOR UPDATE`:
+
+```python
+# backend/app/services/finance/payments.py
+def payment_by_reference(session: Session, reference: str, *, lock: bool = False) -> Payment:
+    query = select(Payment).where(Payment.payment_reference == reference)
+    payment = session.scalar(
+        query.with_for_update().execution_options(populate_existing=True)
+        if lock else query)
+```
+
+The second transaction blocks at that `SELECT` until the first commits, then reads the *new*
+`amount_paid` and refuses the over-allocation with a readable `VALIDATION_ERROR`.
+
+**`populate_existing` is not optional.** PostgreSQL returns the fresh row after the lock is
+granted, but SQLAlchemy's identity map already holds a Python object for that primary key and,
+by default, keeps the stale attribute values. The lock would then protect nothing: the code
+would compute on the old `amount_paid`. Every locking read in FOR UPDATE paths sets
+`populate_existing=True`, which overwrites the cached object with the row the database just
+returned. This was a real bug found in Phase 3 (DEVLOG, "Locked reads must refresh").
+
+**3. Lock ordering.** A transaction that locks two rows always takes them in the same order:
+`allocate_payment` locks the payment, then the invoice (`tools/payment_tools.py:61-62`);
+refund settlement locks the refund, then its invoice. Two transactions that took the same pair in
+opposite orders could each wait for the other (a deadlock); a fixed order makes that cycle
+impossible.
+
+**4. Retries on transient errors.** If PostgreSQL aborts a transaction with SQLSTATE `40001`
+(serialization failure) or `40P01` (deadlock detected), the executor rolls back and retries the
+whole tool call, at most three times, sleeping a random time between 0 and `0.05 × 2^attempt`
+seconds ("full jitter", so racing retries spread out instead of colliding again). The retry
+reuses the same operation key, so it cannot create a second record.
+
+```python
+# backend/app/tools/executor.py
+RETRYABLE_SQLSTATES = {"40001", "40P01"}       # serialization failure, deadlock
+MAX_TRANSIENT_RETRIES = 3
+...
+if sqlstate in RETRYABLE_SQLSTATES and attempt <= MAX_TRANSIENT_RETRIES:
+    time.sleep(random.uniform(0, 0.05 * 2 ** attempt))   # full jitter
+```
+
+**5. Conditional updates for single-use transitions.** An approval may authorize exactly one
+execution. Instead of "read status, check, write", the executor moves it with one statement whose
+`WHERE` clause *is* the check:
+
+```python
+# backend/app/tools/executor.py  (_consume_approval)
+moved = session.execute(
+    update(ApprovalRequest)
+    .where(ApprovalRequest.id == approval.id,
+           ApprovalRequest.status == ApprovalStatus.APPROVED,
+           ApprovalRequest.version == approval.version)
+    .values(status=ApprovalStatus.EXECUTED, executed_at=self.clock.now(),
+            version=ApprovalRequest.version + 1)
+    .returning(ApprovalRequest.id)).scalar()
+if moved is None:
+    raise ConflictError("approval was already used or is no longer approved")
+```
+
+Under READ COMMITTED, the second concurrent `UPDATE` waits for the first's row lock, then
+re-evaluates its `WHERE` against the committed row, finds `status = 'executed'`, and updates zero
+rows. `RETURNING` tells the code which case happened. The `version` column adds optimistic
+concurrency: a decision made on an outdated copy also updates nothing.
+
+**6. `FOR UPDATE SKIP LOCKED` in the outbox.** Workers claim due events with
+
+```python
+# backend/app/outbox/dispatcher.py
+select(DomainEvent)
+    .where(DomainEvent.status.in_([EventStatus.PENDING, EventStatus.FAILED]),
+           DomainEvent.available_at <= now)
+    .order_by(DomainEvent.id).limit(limit).with_for_update(skip_locked=True)
+```
+
+`SKIP LOCKED` makes a second worker skip rows the first has locked instead of waiting, so
+several workers drain the queue in parallel and no event is claimed twice. Claimed events move to
+`processing` and the claim commits immediately; each event is then handled in its own transaction.
+
+**7. One advisory lock for the audit chain.** See §4.9.
+
+**How it is tested.** `test_concurrency.py` runs real threads with separate connections against a
+scratch database (created, migrated, seeded and dropped by the module, because these tests must
+commit):
+
+| Test | Race | Asserted result |
+|---|---|---|
+| `test_two_payments_racing_for_one_invoice_cannot_overpay_it` | Two ₹1,000 payments allocated to one ₹1,180 invoice at once | Exactly one `SUCCEEDED`, one `FAILED`/`VALIDATION_ERROR`; `amount_paid = 1000.00`; one allocation row |
+| `test_one_approval_cannot_be_executed_twice_concurrently` | Two executions of one approved ₹15,000 refund | Exactly one succeeds; one payout; approval `executed` |
+
+A `threading.Barrier` releases both threads together so the two transactions really overlap.
+(Not yet done: a negative control that removes the lock and shows the test failing. That would
+prove the test can detect the bug, not only that the code passes it.)
 
 ## 4.8 Idempotency at three levels
 
 | Level | Key | Enforced by | Protects against | Status |
 |---|---|---|---|---|
-| Request | `Idempotency-Key` header + SHA-256 of the canonical body | `unique (actor_user_id, idempotency_key)` on `workflow_runs`; `request_hash` format CHECK | Client retries, double-clicks | Constraint **Tested**; API logic Planned |
-| Operation | `sha256(run_id, plan_step_id, tool_name, canonical_args)` | `uq_tool_executions_succeeded_key` (partial) | A step re-executing a write after a transient error or resume | Constraint **Tested**; executor Planned |
+| Request | `Idempotency-Key` header + SHA-256 of the canonical body | `unique (actor_user_id, idempotency_key)` on `workflow_runs`; `request_hash` format CHECK | Client retries, double-clicks **Implemented · Tested** (`api/actions.py`; same key + same body replays the first response, same key + different body → `409 IDEMPOTENCY_KEY_REUSED`; `test_api_actions.py`) |
+| Operation | `sha256(run_id, plan_step_id, tool_name, canonical_args)` | `uq_tool_executions_succeeded_key` (partial) | A step re-executing a write after a transient error or resume **Implemented · Tested** (`tools/executor.py`; the key is hashed from the *exact* arguments, never the redacted ones; replay runs before the approval gate; `test_executor_refunds.py`) |
 | Business | Natural uniqueness | One invoice per order; one live refund per ticket; one replacement per ticket; unique `payment_reference`; one open lead per company + product; one pending approval per action + payload; unique gateway `idempotency_key` | Duplicates created by *different* runs or processes | **Tested** |
 
 The business level matters most. Request and operation keys only work when the retry carries
@@ -435,10 +522,35 @@ CREATE TRIGGER audit_logs_no_truncate BEFORE TRUNCATE ON audit_logs
 ```
 
    `TRUNCATE` needs its own statement-level trigger because it does not fire row triggers.
-3. **Hash chain** (writer Planned, Phase 3): `row_hash = sha256(prev_hash ‖ canonical(row))`,
-   inserted under a transaction-scoped advisory lock so two concurrent inserts cannot both link
-   to the same predecessor. `row_hash` is unique and both hash columns are format-checked
-   (**Tested**). A verification endpoint will recompute the chain and report the first broken link.
+3. **Hash chain** (**Implemented · Tested**, `audit/chain.py`):
+   `row_hash = sha256(canonical(row fields + prev_hash))`. Each row commits to its predecessor,
+   so editing or deleting any row breaks every link after it.
+
+```python
+# backend/app/audit/chain.py
+def append_audit(session: Session, event: AuditEvent, *, clock: Clock) -> AuditLog:
+    session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": AUDIT_CHAIN_LOCK})
+    prev_hash = session.scalar(select(AuditLog.row_hash).order_by(AuditLog.id.desc()).limit(1))
+    row = AuditLog(..., changes=to_jsonable(redact(event.changes)), prev_hash=prev_hash)
+    row.row_hash = compute_row_hash(row)
+```
+
+   *Why an advisory lock.* Without it, two transactions could both read the same head and both
+   link to it, forking the chain. `pg_advisory_xact_lock(key)` is a lock on an arbitrary number
+   rather than on a row; the `_xact_` variant is released automatically at commit or rollback, so
+   it can never leak. The cost is that audit inserts serialize, which is acceptable at this
+   write volume (and is the first thing to revisit at scale: per-tenant or batched chains).
+
+   *What exactly is hashed.* The stored form, not the in-memory form: changes are redacted, then
+   converted to JSON-native values (`Decimal` → string), and `occurred_at` is in UTC at
+   microsecond precision, which is what `TIMESTAMPTZ` stores. Otherwise re-reading the row and
+   re-hashing would give a different digest (`test_hash_survives_the_database_round_trip`).
+   Canonical JSON sorts keys and refuses floats.
+
+   *Verification.* `GET /audit-logs/verify` walks the chain in id order, recomputes every hash and
+   reports the first broken id and the reason. `test_audit_chain.py` edits a row and deletes a
+   row (as the owner, with the trigger disabled, which is the only way) and checks that both are
+   detected. `row_hash` is unique and both hash columns are format-checked.
 
 **Honest limit: tamper evidence, not tamper proofing.** A database superuser can disable the
 trigger and rewrite the entire chain consistently. Detecting that requires anchoring periodic
@@ -566,6 +678,10 @@ add a second consistency boundary for no benefit (ADR-0002).
 | Native ENUM types | Painful migrations | VARCHAR + named CHECK |
 | Trusting autogenerate | Missing cycle FKs, missing imports | Reviewed migration; drift test |
 | "Fixing" gaps in invoice numbers | Pointless, and dangerous if numbers are reused | Gaps are expected; sequences are not transactional |
+| `FOR UPDATE` without refreshing the ORM object | Lock taken, stale values used anyway | `populate_existing=True` on every locking read |
+| "Read status, then update" for single-use rows | Two executions both see `approved` | Conditional `UPDATE … WHERE status='approved' RETURNING` |
+| Mixing the database clock and the application clock | Rows "not due yet" or "never stale" | Executor writes times from the injected clock; the payout reconciler compares `updated_at` only with `now()` |
+| Concurrency tests inside a rolled-back test transaction | Threads cannot see each other's rows; or committed rows leak into other tests | Scratch database per module (`test_concurrency.py`) |
 
 **Debugging an `IntegrityError`.** Read `exc.orig.diag.constraint_name` (or the message). The
 naming convention tells you the table and rule, e.g. `ck_payments_status_matches_allocation`.
@@ -612,3 +728,22 @@ commands: `\d+ invoices` (columns, constraints, indexes), `\dp audit_logs` (priv
     and are created through the API, so sequential ids would let anyone enumerate them. Internal
     business rows are referenced by their human business numbers anyway, and integer keys are
     smaller and faster to join.
+11. *You added `SELECT … FOR UPDATE` but the race test still double-allocates. Why might that be
+    with an ORM?* The identity map kept the stale object, so the code computed on old values
+    even though the lock was held. Refresh on lock (`populate_existing`), or re-query the column.
+12. *How do you make an approval single-use without SERIALIZABLE?* A conditional update:
+    `UPDATE … SET status='executed' WHERE id=:id AND status='approved' RETURNING id`. The second
+    writer waits for the row lock, re-checks the `WHERE` on the committed row and updates zero
+    rows. Zero rows means "someone else used it": abort.
+13. *Why `SKIP LOCKED` for the outbox, and what does it not give you?* Parallel workers claim
+    disjoint events without waiting on each other. It does not give ordering across workers or
+    exactly-once execution: an event can still be delivered twice after a crash, so every
+    handler must be idempotent (FlowOps relies on business-level uniqueness, e.g. one invoice
+    per order).
+14. *Why does the audit chain need an advisory lock rather than a row lock?* The thing to protect
+    is "the current head", which is not a row anyone can lock before inserting the next one. An
+    advisory lock on a fixed key serializes appenders; the transaction-scoped form releases
+    itself at commit or rollback.
+15. *Which errors do you retry, and why only those?* `40001` and `40P01`: the database aborted the
+    transaction for concurrency reasons and the same work may succeed if repeated. Constraint
+    violations or validation errors are not retried; they would fail the same way again.

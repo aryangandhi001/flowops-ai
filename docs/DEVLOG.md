@@ -249,3 +249,32 @@ scanners". Quantities may no longer start inside a token (`(?<![\w-])`).
 
 **Not done yet in Phase 3.** Invoice reconciliation tool; stuck-payout reconciler job; handbook
 Chapter 11.
+
+---
+
+## 2026-11-13 (evening) — Phase 3 finished: reconciliation, worker, gate review
+
+**Built.**
+- `tools/reconciliation_tools.py`: `reconcile_invoice`. Reconciled means `amount_paid` equals the
+  sum of allocations and every allocated payment is in good standing; anything else is
+  `needs_review` with the reasons listed. It never changes amounts. Needs `invoice.reconcile`.
+- `outbox/reconciler.py`: stuck-payout reconciler. Refunds in `processing` for more than 5 minutes
+  are re-settled by the `system` principal in their own `event`-channel run; the gateway's
+  idempotency key `payout:{refund_number}` returns the original payout, so nobody is paid twice.
+- `worker.py` (`python -m app.worker [--once]`, `make run-worker`): one loop, outbox dispatch every
+  tick (default 2 s), payout reconciliation every 30 ticks; SIGTERM/SIGINT stop it cleanly.
+
+**Design point.** Staleness is judged entirely in database time (`updated_at <= now() - 5 min`),
+because `updated_at` is written by the database. Comparing it with the application's frozen clock
+would repeat the "two clocks" bug from earlier today.
+
+**Verified (19:40).** `ruff` clean, `mypy --strict` clean (95 files), **737 tests passing**;
+`python -m app.worker --once` against the dev DB exits 0. Gate review: every exit criterion in
+`08` §Phase 3 has a test, mapped in handbook §11.7; every cited test name was checked to exist.
+
+**Handbook.** Chapter 4 §4.7–4.9 rewritten from "Planned" to what is implemented: READ COMMITTED
+and how races are closed, `FOR UPDATE` + `populate_existing`, lock ordering, 40001/40P01 retries
+with full jitter, single-use approvals by conditional update, `SKIP LOCKED` claiming, the
+advisory-locked audit chain and its verification; four new mistakes; interview questions 11–15.
+
+**Open.** No negative control yet for the race tests (remove the lock, show the test fails).

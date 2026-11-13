@@ -1,0 +1,19 @@
+sequenceDiagram
+  autonumber
+  actor Agent as Support agent
+  participant Ex as ToolExecutor
+  participant DB as PostgreSQL
+  actor Mgr as Finance manager
+  participant GW as Payout gateway (own transaction)
+  Agent->>Ex: request_refund(INV-1001, 14160.00)
+  Ex->>DB: refund requested + execution + audit (commit)
+  Agent->>Ex: process_refund(RF-…)
+  Ex->>DB: cumulative 14,160 > 10,000 → approval request, refund + ticket pending_approval (commit)
+  Mgr->>DB: decide(approve): not the requester, holds refund.approve, before expiry
+  Agent->>Ex: process_refund(RF-…) again
+  Ex->>DB: approved approval with the same payload hash found
+  Ex->>DB: refund approved then processing, approval executed (one commit)
+  Agent->>Ex: settle_refund(RF-…)
+  Ex->>GW: payout(key payout:RF-…, 14160.00)
+  GW-->>Ex: SIMPAY-… (committed in the gateway's own transaction)
+  Ex->>DB: refund processed + credit note + invoice amounts + audit (commit)

@@ -1,0 +1,16 @@
+sequenceDiagram
+  autonumber
+  actor Rep as Sales rep
+  participant Ex as ToolExecutor
+  participant DB as PostgreSQL
+  participant W as Worker (outbox)
+  actor Fin as Finance analyst
+  Rep->>Ex: accept_quote(QT-1001)
+  Ex->>DB: order ORD-… + order.created event (one commit)
+  W->>DB: claim event (FOR UPDATE SKIP LOCKED)
+  W->>Ex: generate_invoice as system (child run)
+  Ex->>DB: invoice INV-… (unique per order)
+  Fin->>Ex: record_payment(HDFC-NEFT-77777, memo names the invoice)
+  Ex->>DB: payment + payment.recorded event
+  W->>Ex: allocate_payment as system
+  Ex->>DB: allocation, invoice paid

@@ -4,7 +4,7 @@ SHELL := /bin/bash
 .SHELLFLAGS := -euo pipefail -c
 ENV := source scripts/env.sh &&
 
-.PHONY: help db-up db-down migrate migrate-test seed seed-test test lint typecheck check run-api handbook
+.PHONY: help db-up db-down migrate migrate-test seed seed-test test lint typecheck check run-api run-worker handbook
 
 help:  ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-13s %s\n", $$1, $$2}'
@@ -40,6 +40,9 @@ check: lint typecheck test  ## Everything CI will run
 
 run-api:  ## Dev server with reload on http://localhost:8000 (docs at /docs)
 	@$(ENV) cd backend && uvicorn app.main:create_app --factory --reload --port 8000
+
+run-worker:  ## Outbox dispatcher + stuck-payout reconciler loop
+	@$(ENV) cd backend && python -m app.worker
 
 handbook:  ## Regenerate reference appendices and build the handbook (PDF, DOCX, MD)
 	@$(ENV) python scripts/handbook/generate_reference.py && python scripts/handbook/build.py
