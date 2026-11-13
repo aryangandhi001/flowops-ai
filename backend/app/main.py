@@ -8,9 +8,12 @@ development-only endpoints disappear.
 from fastapi import FastAPI
 
 from app.api.errors import register_error_handlers
-from app.api.routes import auth, health
+from app.api.routes import actions, approvals, audit, auth, health
 from app.core.config import Settings, get_settings
+from app.database.session import get_engine
+from app.gateway.simulated import SimulatedGateway
 from app.observability.logging import configure_logging
+from app.tools.catalog import default_registry
 
 API_PREFIX = "/api/v1"
 
@@ -31,4 +34,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_error_handlers(app)
     app.include_router(health.router)
     app.include_router(auth.router, prefix=API_PREFIX)
+    for router in (actions.router, approvals.router, audit.router):
+        app.include_router(router, prefix=API_PREFIX)
+    app.state.registry = default_registry()
+    app.state.gateway = SimulatedGateway(get_engine("app", test=settings.env == "test"))
     return app

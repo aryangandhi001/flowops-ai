@@ -64,6 +64,16 @@ class InvalidStateTransitionError(ConflictError):
     title = "Invalid state transition"
 
 
+class DuplicateRecordError(ConflictError):
+    code = "DUPLICATE_RECORD"
+    title = "An equivalent record already exists"
+
+
+class PossibleDuplicateError(ConflictError):
+    code = "POSSIBLE_DUPLICATE"
+    title = "A similar record exists; a human must decide"
+
+
 class ApprovalExpiredError(FlowOpsError):
     code = "APPROVAL_EXPIRED"
     http_status = 410

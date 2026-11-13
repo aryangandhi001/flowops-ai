@@ -288,6 +288,14 @@ flowchart TD
 *Figure 1.4 — ToolExecutor stages. The same executor serves Configs A and C and UI direct
 actions. Config B uses a reduced executor (validation + RBAC + DB constraints only; §4).*
 
+**Implementation note (Phase 3, 2026-11-13).** In `backend/app/tools/executor.py` the
+idempotent-replay check runs right after the permission check, *before* policy and the approval
+gate, not after them as drawn. Otherwise, replaying an action that already succeeded would be
+re-evaluated against an approval it has already consumed (`executed`) and wrongly blocked. Two
+more precisions: the approval payload hash also covers the amount of the target record, and
+postconditions are read back inside the transaction *before* commit, so a failed verification
+rolls the write back instead of leaving a committed but wrong state.
+
 **Tool specification** (`tools/registry.py`, `DESIGNED`):
 
 ```python

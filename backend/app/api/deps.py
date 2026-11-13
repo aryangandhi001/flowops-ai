@@ -37,9 +37,22 @@ def get_session(request: Request) -> Iterator[Session]:
         session.close()
 
 
+def get_unit_session(request: Request) -> Iterator[Session]:
+    """A session *without* an open transaction block, for code that owns its own commits (the
+    ToolExecutor commits once per tool call; direct actions commit the run row around it)."""
+    settings: Settings = request.app.state.settings
+    session = make_session_factory(get_engine("app", test=settings.env == "test"))()
+    try:
+        yield session
+    finally:
+        session.rollback()
+        session.close()
+
+
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 SessionDep = Annotated[Session, Depends(get_session)]
 ClockDep = Annotated[Clock, Depends(get_clock)]
+UnitSessionDep = Annotated[Session, Depends(get_unit_session)]
 
 
 def get_current_user(

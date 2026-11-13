@@ -277,7 +277,8 @@ def make_llm_call(s: Session, **o: Any) -> LlmCall:
 
 def make_event(s: Session, **o: Any) -> DomainEvent:
     return _add(s, DomainEvent(**{"event_type": "order.created", "aggregate_type": "order",  # type: ignore[no-any-return]
-                                  "aggregate_id": 1, "payload": {}} | o))
+                                  "aggregate_id": 1, "payload": {},
+                                  "available_at": NOW} | o))
 
 
 def make_approval(s: Session, **o: Any) -> ApprovalRequest:

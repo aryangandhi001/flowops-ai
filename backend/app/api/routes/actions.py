@@ -1,0 +1,80 @@
+"""Direct-action endpoints (docs/architecture/04-api-contracts.md §2.3).
+
+Each endpoint only maps HTTP input to tool arguments. Authorization, policy, approvals,
+idempotency, verification and audit all happen in the ToolExecutor, exactly as for AI-driven
+runs. Request bodies are passed through as raw dictionaries on purpose: the tool's own input
+model is the single schema, and a rejected body is recorded as a blocked tool call.
+"""
+
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Body, Depends, Request
+from fastapi.responses import JSONResponse
+
+from app.api.actions import run_direct_action
+from app.api.deps import ClockDep, CurrentUser, UnitSessionDep
+from app.tools.executor import ToolExecutor
+
+router = APIRouter(tags=["direct actions"])
+JsonBody = Annotated[dict[str, Any], Body()]
+
+
+def get_executor(request: Request, clock: ClockDep) -> ToolExecutor:
+    state = request.app.state
+    return ToolExecutor(state.registry, clock=clock, gateway=state.gateway)
+
+
+ExecutorDep = Annotated[ToolExecutor, Depends(get_executor)]
+
+
+def _act(request: Request, session: Any, user: Any, clock: Any, executor: ToolExecutor,
+         tool: str, args: dict[str, Any], summary: str) -> JSONResponse:
+    return run_direct_action(request=request, session=session, actor=user, clock=clock,
+                             executor=executor, tool=tool, args=args, summary=summary)
+
+
+@router.post("/sales/leads")
+def create_lead(request: Request, body: JsonBody, session: UnitSessionDep, user: CurrentUser,
+                clock: ClockDep, executor: ExecutorDep) -> JSONResponse:
+    return _act(request, session, user, clock, executor, "create_lead", body, "create lead")
+
+
+@router.post("/sales/quotes/{quote_number}/accept")
+def accept_quote(quote_number: str, request: Request, session: UnitSessionDep,
+                 user: CurrentUser, clock: ClockDep, executor: ExecutorDep) -> JSONResponse:
+    return _act(request, session, user, clock, executor, "accept_quote",
+                {"quote_number": quote_number}, f"accept quote {quote_number}")
+
+
+@router.post("/support/tickets")
+def create_ticket(request: Request, body: JsonBody, session: UnitSessionDep, user: CurrentUser,
+                  clock: ClockDep, executor: ExecutorDep) -> JSONResponse:
+    return _act(request, session, user, clock, executor, "create_ticket", body, "create ticket")
+
+
+@router.post("/finance/payments")
+def record_payment(request: Request, body: JsonBody, session: UnitSessionDep,
+                   user: CurrentUser, clock: ClockDep, executor: ExecutorDep) -> JSONResponse:
+    return _act(request, session, user, clock, executor, "record_payment", body,
+                "record payment")
+
+
+@router.post("/finance/refunds")
+def request_refund(request: Request, body: JsonBody, session: UnitSessionDep,
+                   user: CurrentUser, clock: ClockDep, executor: ExecutorDep) -> JSONResponse:
+    return _act(request, session, user, clock, executor, "request_refund", body,
+                "request refund")
+
+
+@router.post("/finance/refunds/{refund_number}/process")
+def process_refund(refund_number: str, request: Request, session: UnitSessionDep,
+                   user: CurrentUser, clock: ClockDep, executor: ExecutorDep) -> JSONResponse:
+    return _act(request, session, user, clock, executor, "process_refund",
+                {"refund_number": refund_number}, f"process refund {refund_number}")
+
+
+@router.post("/finance/refunds/{refund_number}/settle")
+def settle_refund(refund_number: str, request: Request, session: UnitSessionDep,
+                  user: CurrentUser, clock: ClockDep, executor: ExecutorDep) -> JSONResponse:
+    return _act(request, session, user, clock, executor, "settle_refund",
+                {"refund_number": refund_number}, f"settle refund {refund_number}")

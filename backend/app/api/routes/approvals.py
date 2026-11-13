@@ -1,0 +1,68 @@
+"""Approval queue and decisions (docs/architecture/04-api-contracts.md §2.4).
+
+Deciding is the *only* way an approval comes into existence, and it requires an authenticated
+human JWT. Execution is a separate step: the requester (or the workflow) calls the same action
+again, and the executor re-checks everything before consuming the approval.
+"""
+
+import uuid
+from typing import Any, Literal
+
+from fastapi import APIRouter
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+
+from app.api.deps import ClockDep, CurrentUser, UnitSessionDep
+from app.approvals.service import APPROVER_PERMISSION, decide
+from app.core.canonical import to_jsonable
+from app.core.errors import NotFoundError
+from app.core.security import has_permission
+from app.models import ApprovalRequest
+from app.models.enums import ApprovalStatus
+
+router = APIRouter(tags=["approvals"])
+
+
+class DecisionBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision: Literal["approve", "reject"]
+    note: str | None = Field(default=None, max_length=1000)
+
+
+def _view(a: ApprovalRequest) -> dict[str, Any]:
+    view: dict[str, Any] = to_jsonable({
+        "id": a.id, "status": a.status, "action_type": a.action_type,
+        "entity_type": a.entity_type, "entity_id": a.entity_id, "amount": a.amount,
+        "reason": a.reason, "policy_refs": a.policy_refs, "payload": a.payload,
+        "required_role": a.required_role, "requested_by_user_id": a.requested_by_user_id,
+        "requested_by_run_id": a.requested_by_run_id, "decided_by_user_id": a.decided_by_user_id,
+        "decided_at": a.decided_at, "expires_at": a.expires_at, "executed_at": a.executed_at})
+    return view
+
+
+@router.get("/approvals")
+def list_approvals(session: UnitSessionDep, user: CurrentUser,
+                   status: ApprovalStatus = ApprovalStatus.PENDING) -> list[dict[str, Any]]:
+    """Only approvals the caller's role could decide."""
+    rows = session.scalars(select(ApprovalRequest).where(ApprovalRequest.status == status)
+                           .order_by(ApprovalRequest.created_at)).all()
+    return [_view(a) for a in rows
+            if has_permission(user.role, APPROVER_PERMISSION[a.action_type])]
+
+
+@router.get("/approvals/{approval_id}")
+def get_approval(approval_id: uuid.UUID, session: UnitSessionDep,
+                 user: CurrentUser) -> dict[str, Any]:
+    approval = session.get(ApprovalRequest, approval_id)
+    if approval is None:
+        raise NotFoundError("approval request not found")
+    return _view(approval)
+
+
+@router.post("/approvals/{approval_id}/decision")
+def decide_approval(approval_id: uuid.UUID, body: DecisionBody, session: UnitSessionDep,
+                    user: CurrentUser, clock: ClockDep) -> dict[str, Any]:
+    approval = decide(session, approval_id=approval_id, decider=user, decision=body.decision,
+                      note=body.note, clock=clock)
+    session.commit()
+    return _view(approval)

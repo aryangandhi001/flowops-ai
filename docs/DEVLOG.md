@@ -143,3 +143,74 @@ samples, not one violation per constraint. uvicorn's access log is not yet JSON.
 has been run; nothing here says anything about LLM behaviour.
 
 **Committed** as `954c083` on branch `phase-2-backend-foundation` (owner approved, D5).
+
+---
+
+## 2026-11-13 — Phase 3 (first half): the control layer and the three departments' tools — IN PROGRESS
+
+**Built.**
+- `services/state_machine.py` + one transition table per entity (`services/*/states.py`).
+  `test_state_machines.py` parses the state diagrams in `03-state-machines.md` and fails if code
+  and document disagree, then walks every (from, to) pair of every machine.
+- `audit/chain.py`: append-only, hash-chained audit writer (transaction-scoped advisory lock so
+  concurrent appends cannot fork the chain) and `verify_chain`. `core/canonical.py`: one
+  byte-exact JSON form for every hash (sorted keys, Decimal as string, floats refused).
+- `policies/engine.py`: active policy versions loaded and validated; pure evaluation functions
+  (qualification score, discount cap/approval, credit hold, refund eligibility, cumulative refund
+  limit, replacement eligibility, credit notes, payment tolerance). Every decision cites the policy
+  key *and version* it used.
+- `tools/`: `ToolSpec`/registry and the `ToolExecutor`, the single write path. Approvals:
+  `approvals/service.py` (four-eyes, role, expiry). Simulated payout gateway with its own
+  transaction and idempotency key. Outbox dispatcher (`FOR UPDATE SKIP LOCKED`, exponential
+  backoff, dead-letter + escalation after 5 attempts) running handlers as the `system` principal.
+- 18 tools: leads (exact + trigram duplicate detection), qualification, opportunities, quotes
+  (catalog prices, GST, discount approval, hard cap), accept quote → order + `order.created`,
+  invoice generation, refunds (request → process → settle), payments (record → auto-match →
+  allocate/flag + escalate), tickets (create, classify with deterministic priority, zero-value
+  replacement, resolve), escalation.
+- Direct-action API endpoints (single-step `direct` runs, `Idempotency-Key` semantics),
+  approval queue/decision endpoints, `/audit-logs/verify`. `evaluation/invariants.py`: the global
+  invariants of `06` §5.
+
+**Things worth understanding (root causes and reasons).**
+1. *Replay must come before the approval gate.* As first drawn (Figure 1.4), the executor checked
+   idempotency after policy and approval. A replay of an action that already consumed its approval
+   would then be blocked by its own, now `executed`, approval. Replay now runs right after the
+   permission check. Recorded in `01` §7.
+2. *Never hash redacted data.* The first executor computed the operation key from *redacted*
+   arguments, so two requests differing only in an email address would have shared one idempotency
+   key, and the second would have been "replayed" as the first. Hashes now use the exact
+   arguments; only storage is redacted.
+3. *Approvals bind the amount.* The approval payload hash includes the target record's amount, so
+   an approval for ₹12,000 cannot authorize ₹50,000 even if the arguments look the same.
+4. *Two clocks.* The first test run had 20 failures, mostly from one cause: outbox events took
+   `available_at` from the database's `now()` (real time, November) while the system ran on a
+   frozen clock (20 October), so the dispatcher considered every event "not due yet". Every
+   time-dependent column written by the executor now uses the injected clock.
+5. *Order of checks is part of the contract.* `decide()` checked the approver's role before the
+   self-approval rule, so a requester got `FORBIDDEN` instead of the specified
+   `SELF_APPROVAL_FORBIDDEN` (bypass test #3).
+6. *One allocation row per (payment, invoice)* is a schema rule; a second partial allocation of the
+   same pair now gets a readable refusal instead of a raw constraint error.
+7. *Not every lifecycle ends.* Invoice reconciliation status is a deliberate cycle
+   (`reconciled ↔ needs_review`); the "every machine has a terminal state" test had to say so.
+
+**Shared-host note.** Another project on this machine ran a latency-sensitive simulation from
+11:25; checks ran pinned to cores 8–11 at nice 19, at most once per 30 minutes.
+
+8. *Locked reads must refresh.* Re-reading a row `FOR UPDATE` after another transaction changed
+   it returns the new row from PostgreSQL, but SQLAlchemy keeps the stale copy already in the
+   session's identity map. Every locking read now uses `populate_existing`.
+9. *State before approval.* `process_refund` on an already-processed refund first asked for a new
+   approval, because policy ran before the state check. Gated tools now refuse an impossible
+   transition before any approval is requested.
+10. *Committed tests need their own database.* The thread-based concurrency tests must commit, and
+    their rows leaked into seed-count tests; they now run in a scratch database created, migrated,
+    seeded and dropped by the module.
+
+**Verified (2026-11-13 13:28).** `ruff` clean, `mypy --strict` clean (83 files), **686 tests
+passing** (172 before Phase 3), including two-thread races on one invoice and on one approval.
+
+**Not done yet in Phase 3.** Config A rule parser and playbooks; credit notes as a standalone tool;
+reconciliation tool; simulated logistics (`mark_order_delivered`); thread-based concurrency tests
+(allocation, approval execution); stuck-payout reconciler job; handbook Chapter 11.

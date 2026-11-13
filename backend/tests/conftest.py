@@ -28,7 +28,7 @@ from sqlalchemy import Engine, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_session
+from app.api.deps import get_session, get_unit_session
 from app.core.config import REPO_ROOT, Settings, get_settings
 from app.database.session import get_engine, session_scope
 from app.main import create_app
@@ -106,6 +106,7 @@ def client(db: Session, settings: Settings) -> Iterator[TestClient]:
     """API client whose requests share the test's rolled-back transaction."""
     app = create_app(settings)
     app.dependency_overrides[get_session] = lambda: db
+    app.dependency_overrides[get_unit_session] = lambda: db
     with TestClient(app) as test_client:
         yield test_client
 

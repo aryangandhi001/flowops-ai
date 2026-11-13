@@ -3,7 +3,7 @@
 **Read this first when resuming work.** Updated at the end of every working session.
 Status labels: `DESIGNED`, `PARTIAL`, `IMPLEMENTED` (code + passing tests), `PLANNED`, `STRETCH`.
 
-_Last updated: 2026-11-13. Phase 2 complete and committed (`954c083`, branch `phase-2-backend-foundation`)._
+_Last updated: 2026-11-13 13:30. Phase 3 in progress (uncommitted, branch `phase-3-workflows`): control layer + 21 tools done, 686 tests passing._
 
 ## Resume here
 
@@ -26,7 +26,8 @@ goes through them.
 |---|---|---|
 | 1 Requirements and architecture | **Done**, committed `f924d2d` | `docs/architecture/01–08`, ADRs, handbook outline |
 | 2 Backend and database foundation | **Done**, committed `954c083` | all exit criteria in `08` §Phase 2 pass; see below |
-| 3–10 | Not started | — |
+| 3 Deterministic workflows + Config A | **In progress**: executor, policy engine, approvals, audit chain, outbox, gateway, 21 tools, direct-action API done; Config A, credit notes, reconciliation, payout reconciler, handbook ch. 11 remaining | 686 tests pass; 10 required tests covered (see DEVLOG) |
+| 4–10 | Not started | — |
 
 ### Phase 2 exit criteria: evidence
 
