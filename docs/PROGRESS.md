@@ -3,7 +3,7 @@
 **Read this first when resuming work.** Updated at the end of every working session.
 Status labels: `DESIGNED`, `PARTIAL`, `IMPLEMENTED` (code + passing tests), `PLANNED`, `STRETCH`.
 
-_Last updated: 2026-11-13 13:30. Phase 3 in progress (uncommitted, branch `phase-3-workflows`): control layer + 21 tools done, 686 tests passing._
+_Last updated: 2026-11-13 15:30. Phase 3 in progress on `phase-3-workflows`: control layer, 24 tools and Config A done; 731 tests passing. Config A not yet committed._
 
 ## Resume here
 
@@ -15,10 +15,9 @@ make check                   # ruff + mypy --strict + 172 tests (rebuilds the te
 make run-api                 # http://localhost:8000/docs
 ```
 
-**Next:** start **Phase 3: deterministic business workflows
-and Config A** (`docs/architecture/08-implementation-plan.md`). First steps: the `services/`
-transition tables, then the `ToolExecutor` + hash-chained `audit/`, since every write path
-goes through them.
+**Next (finish Phase 3):** `reconcile_invoice` tool; the stuck-payout reconciler job (refunds left
+in `processing`); a worker entry point that runs the outbox dispatcher in a loop; handbook
+Chapter 11 in full and Chapters 3, 4, 13, 14 extended; then the Phase 3 gate review.
 
 ## Phase status
 
@@ -26,7 +25,7 @@ goes through them.
 |---|---|---|
 | 1 Requirements and architecture | **Done**, committed `f924d2d` | `docs/architecture/01–08`, ADRs, handbook outline |
 | 2 Backend and database foundation | **Done**, committed `954c083` | all exit criteria in `08` §Phase 2 pass; see below |
-| 3 Deterministic workflows + Config A | **In progress**: executor, policy engine, approvals, audit chain, outbox, gateway, 21 tools, direct-action API done; Config A, credit notes, reconciliation, payout reconciler, handbook ch. 11 remaining | 686 tests pass; 10 required tests covered (see DEVLOG) |
+| 3 Deterministic workflows + Config A | **In progress**: executor, policy engine, approvals, audit chain, outbox, gateway, 24 tools, direct-action API, Config A (rule parser, playbooks, run trace, approval resume) done; reconciliation tool, stuck-payout reconciler, handbook ch. 11 remaining | 731 tests pass; 10 required tests covered (see DEVLOG) |
 | 4–10 | Not started | — |
 
 ### Phase 2 exit criteria: evidence

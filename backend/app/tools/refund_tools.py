@@ -174,3 +174,33 @@ SETTLE_REFUND = ToolSpec(
     name="settle_refund", description="Pay out a refund in processing and record the result.",
     input_model=RefundRefArgs, permission=Permission.REFUND_PROCESS, critical=True,
     entity_type="refund_request", handler=_settle_handler, postconditions=_settle_post)
+
+
+# --- reject_refund --------------------------------------------------------------------------------
+
+def _reject(ctx: ToolContext, a: RefundRefArgs) -> HandlerResult:
+    """Close a refund whose approval was rejected or expired, so nothing is left pending."""
+    from app.models import ApprovalRequest, SupportTicket
+    from app.models.enums import ApprovalStatus, TicketStatus
+    from app.services.support.states import TICKET
+
+    refund = refunds.refund_by_number(ctx.session, a.refund_number, lock=True)
+    decided = ctx.session.scalar(select(ApprovalRequest).where(
+        ApprovalRequest.entity_type == "refund_request", ApprovalRequest.entity_id == refund.id,
+        ApprovalRequest.status.in_([ApprovalStatus.REJECTED, ApprovalStatus.EXPIRED])))
+    if decided is None:
+        from app.core.errors import PolicyDeniedError
+        raise PolicyDeniedError("a refund is rejected only after its approval was refused")
+    REFUND.apply(refund, RefundStatus.REJECTED)
+    if refund.ticket_id is not None:
+        ticket = ctx.session.get(SupportTicket, refund.ticket_id)
+        if ticket is not None and ticket.status == TicketStatus.PENDING_APPROVAL:
+            TICKET.apply(ticket, TicketStatus.IN_PROGRESS)
+    return HandlerResult("refund_request", refund.id, {"refund_number": refund.refund_number,
+                                                       "status": refund.status})
+
+
+REJECT_REFUND = ToolSpec(
+    name="reject_refund", description="Close a refund whose approval was refused or expired.",
+    input_model=RefundRefArgs, permission=Permission.REFUND_PROCESS,
+    entity_type="refund_request", handler=_reject)

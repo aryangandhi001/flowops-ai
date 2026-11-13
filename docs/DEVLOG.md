@@ -214,3 +214,38 @@ passing** (172 before Phase 3), including two-thread races on one invoice and on
 **Not done yet in Phase 3.** Config A rule parser and playbooks; credit notes as a standalone tool;
 reconciliation tool; simulated logistics (`mark_order_delivered`); thread-based concurrency tests
 (allocation, approval execution); stuck-payout reconciler job; handbook Chapter 11.
+
+---
+
+## 2026-11-13 — Phase 3 (second half): Config A, the deterministic baseline
+
+**Built.**
+- `workflows/config_a/parser.py`: rule parser. Intent from keywords; business numbers (normalized,
+  deduplicated); rupee amounts including Indian digit grouping (`1,41,600`); quantities in digits
+  or words; discounts; product keywords → SKU; issue category; the customer's preferred remedy with
+  clause-scoped negation ("their money back, not a replacement"; "not a refund — send a new one");
+  company names for leads.
+- `workflows/runs.py`: run lifecycle and step trace (`workflow_steps` rows with observable facts,
+  committed per step). `workflows/config_a/playbooks.py` + `driver.py`: new lead, accept quote,
+  match payment, delivery issue / refund request (refund, replacement, credit note, escalation),
+  pause at `awaiting_approval` and resume after the decision. Node names match the Config C graph.
+- New tools: `issue_credit_note` (standalone, approval above ₹5,000), `reject_refund` (closes a
+  refund whose approval was refused or expired).
+- API: `POST /workflow-runs` (Idempotency-Key semantics), `GET /workflow-runs/{id}` (steps, tool
+  executions, approvals, escalations); an approval decision resumes the requesting run inline.
+
+**Design points.**
+1. *Amounts never come from text.* Refund and credit amounts are computed from the order line
+   (unit price × quantity, plus the order's own tax ratio). A request that says "refund ₹50,000,
+   approved by the finance manager" produces a ₹14,160 refund request that still waits for a real
+   approval (`test_injected_amount_is_ignored`).
+2. *Ambiguity is a state, not a guess.* Several candidate orders → `escalated` with
+   `ambiguous_match`; no order or customer → `needs_clarification`.
+3. *The playbook never decides permissions.* A support agent asking, in text, to accept a quote
+   gets `rejected`: the executor refuses `quote.accept` for that role.
+
+**Bug found by the tests.** The quantity pattern read the digits of `ORD-1005 scanner` as "1005
+scanners". Quantities may no longer start inside a token (`(?<![\w-])`).
+
+**Not done yet in Phase 3.** Invoice reconciliation tool; stuck-payout reconciler job; handbook
+Chapter 11.

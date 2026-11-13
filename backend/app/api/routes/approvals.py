@@ -13,12 +13,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from app.api.deps import ClockDep, CurrentUser, UnitSessionDep
+from app.api.routes.workflow_runs import ConfigADep
 from app.approvals.service import APPROVER_PERMISSION, decide
 from app.core.canonical import to_jsonable
 from app.core.errors import NotFoundError
 from app.core.security import has_permission
-from app.models import ApprovalRequest
-from app.models.enums import ApprovalStatus
+from app.models import ApprovalRequest, WorkflowRun
+from app.models.enums import ApprovalStatus, SystemConfig
 
 router = APIRouter(tags=["approvals"])
 
@@ -61,8 +62,18 @@ def get_approval(approval_id: uuid.UUID, session: UnitSessionDep,
 
 @router.post("/approvals/{approval_id}/decision")
 def decide_approval(approval_id: uuid.UUID, body: DecisionBody, session: UnitSessionDep,
-                    user: CurrentUser, clock: ClockDep) -> dict[str, Any]:
+                    user: CurrentUser, clock: ClockDep, config_a: ConfigADep) -> dict[str, Any]:
     approval = decide(session, approval_id=approval_id, decider=user, decision=body.decision,
                       note=body.note, clock=clock)
     session.commit()
-    return _view(approval)
+    view = _view(approval)
+    # The requesting run is resumed inline (04 §2.4). Resuming carries no authority: the
+    # executor re-reads this approval and re-runs every guard.
+    run_id = approval.requested_by_run_id
+    run = session.get(WorkflowRun, run_id) if run_id else None
+    if run is not None and run.status == "awaiting_approval" \
+            and run.system_config == SystemConfig.DETERMINISTIC:
+        resumed = config_a.resume(session, run_id=run.id)
+        view["run"] = {"id": str(resumed.id), "status": resumed.status,
+                       "outcome": to_jsonable(resumed.outcome)}
+    return view

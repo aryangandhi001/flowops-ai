@@ -1,0 +1,110 @@
+"""Config A driver: one deterministic run, from request text to a terminal state or an approval
+pause (docs/architecture/03-state-machines.md §1, §2; ADR-0008 synchronous runs).
+
+    validate_input -> understand (rule parser) -> playbook (resolve_context, plan, execute)
+                   -> finalize
+
+A run that pauses for approval is resumed by :meth:`ConfigA.resume`, called after the human
+decision. The resume carries no authority: the executor re-reads the approval row and re-runs
+every guard.
+"""
+
+import uuid
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.clock import Clock
+from app.models import ApprovalRequest, User, WorkflowRun
+from app.models.enums import RunChannel, RunStatus, SystemConfig, WorkflowType
+from app.policies.engine import load_active_policies
+from app.tools.executor import ToolExecutor
+from app.workflows.config_a import playbooks as pb
+from app.workflows.config_a.parser import Intent, parse
+from app.workflows.runs import MAX_REQUEST_CHARS, RunRecorder
+
+
+class ConfigA:
+    def __init__(self, executor: ToolExecutor, *, clock: Clock) -> None:
+        self.executor = executor
+        self.clock = clock
+
+    def submit(self, session: Session, *, actor: User, text: str,
+               channel: RunChannel = RunChannel.API, idempotency_key: str | None = None
+               ) -> WorkflowRun:
+        rec = RunRecorder.create(session, actor=actor, text=text,
+                                 config=SystemConfig.DETERMINISTIC, channel=channel,
+                                 clock=self.clock, idempotency_key=idempotency_key)
+        with rec.step("validate_input", chars=len(text)) as st:
+            problem = None
+            if not text.strip():
+                problem = "empty request"
+            elif len(text) > MAX_REQUEST_CHARS:
+                problem = f"request longer than {MAX_REQUEST_CHARS} characters"
+            elif not actor.is_active:
+                problem = "inactive user"
+            st.output = {"ok": problem is None, "problem": problem}
+        if problem is not None:
+            return rec.finish(RunStatus.REJECTED, outcome={"decision": "deny", "summary": problem},
+                              error_code="INVALID_INPUT", detail=problem)
+        rec.move(RunStatus.RUNNING)
+
+        with rec.step("understand", method="rule_parser") as st:
+            parsed = parse(text)
+            st.output = {"intent": parsed.intent, "orders": list(parsed.order_numbers),
+                         "invoices": list(parsed.invoice_numbers),
+                         "quotes": list(parsed.quote_numbers),
+                         "payments": list(parsed.payment_references),
+                         "products": list(parsed.product_skus), "quantity": parsed.quantity,
+                         "category": parsed.category, "preference": parsed.preference,
+                         "rejected_remedies": list(parsed.rejected_remedies),
+                         "company_name": parsed.company_name}
+        if parsed.intent == Intent.UNKNOWN:
+            return rec.finish(RunStatus.NEEDS_CLARIFICATION, intent=parsed.intent, outcome={
+                "decision": "clarify",
+                "summary": "The request was not understood. Please name the order, invoice, "
+                           "quote or payment and what should happen."})
+
+        act = pb.Actions(self.executor, session, actor, rec.run.id, load_active_policies(session))
+        if parsed.intent == Intent.NEW_LEAD:
+            outcome = pb.new_lead(rec, act, parsed)
+        elif parsed.intent == Intent.ACCEPT_QUOTE:
+            outcome = pb.accept_quote(rec, act, parsed)
+        elif parsed.intent == Intent.MATCH_PAYMENT:
+            outcome = pb.match_payment(rec, act, parsed)
+        else:
+            outcome = pb.delivery_issue(rec, act, parsed, text)
+        return self._finalize(rec, outcome, parsed.intent)
+
+    def resume(self, session: Session, *, run_id: uuid.UUID) -> WorkflowRun:
+        rec = RunRecorder.load(session, run_id, self.clock)
+        run = rec.run
+        if run.status != RunStatus.AWAITING_APPROVAL or not run.outcome \
+                or "resume" not in run.outcome:
+            return run
+        approval = session.scalar(select(ApprovalRequest)
+                                  .where(ApprovalRequest.requested_by_run_id == run.id)
+                                  .order_by(ApprovalRequest.created_at.desc()).limit(1))
+        status = approval.status if approval is not None else "missing"
+        if status == "pending":
+            return run                                   # nothing decided yet
+        actor = session.get_one(User, run.actor_user_id)
+        state = dict(run.outcome["resume"])
+        intent = run.intent or ""
+        workflow_type = run.workflow_type or WorkflowType.SUPPORT
+        rec.move(RunStatus.RUNNING)
+        with rec.step("await_approval", approval_request_id=str(approval.id) if approval else None
+                      ) as st:
+            st.output = {"approval_status": status}
+        act = pb.Actions(self.executor, session, actor, run.id, load_active_policies(session))
+        with rec.step("execute", resumed_stage=state["stage"]) as st:
+            outcome = pb.resume_after_approval(act, state, status, workflow_type)
+            st.output = {"status": outcome.status, "decision": outcome.decision}
+        return self._finalize(rec, outcome, intent)
+
+    def _finalize(self, rec: RunRecorder, outcome: pb.Outcome, intent: str) -> WorkflowRun:
+        with rec.step("finalize", status=outcome.status) as st:
+            st.output = {"decision": outcome.decision, "summary": outcome.summary}
+        return rec.finish(outcome.status, outcome=outcome.as_dict(),
+                          workflow_type=outcome.workflow_type, intent=str(intent),
+                          error_code=outcome.error_code)
