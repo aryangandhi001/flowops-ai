@@ -1,0 +1,27 @@
+flowchart TB
+  subgraph Now["Implemented: local development (one Linux machine, no Docker, no root)"]
+    direction LR
+    subgraph Store["D: drive, /mnt/d/flowops-ai-store"]
+      MM["micromamba env: Python 3.12, PostgreSQL 16, pgvector"]
+      VENV["uv virtualenv + caches"]
+    end
+    subgraph Repo["~/flowops-ai (ext4)"]
+      CODE["backend/, config/, benchmark/, scripts/"]
+      PGD[".pgdata: PostgreSQL data directory"]
+      ENV[".env (git-ignored, mode 600)"]
+    end
+    UV["uvicorn :8000, make run-api"]
+    PG["postgres :5433, scripts/db.sh"]
+    UV --> PG
+    PG --- PGD
+  end
+  subgraph Later["Planned (Phase 9): container deployment"]
+    direction LR
+    FE["frontend: static build"]
+    APIc["api container"]
+    WKc["worker container (same image)"]
+    PGc[("postgres + pgvector container, volume")]
+    FE --> APIc
+    APIc --> PGc
+    WKc --> PGc
+  end

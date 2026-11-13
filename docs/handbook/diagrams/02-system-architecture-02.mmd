@@ -1,0 +1,16 @@
+sequenceDiagram
+  autonumber
+  participant Ex as ToolExecutor (accept_quote)
+  participant DB as PostgreSQL
+  participant W as Worker
+  participant Fin as ToolExecutor (generate_invoice, system principal)
+  Ex->>DB: BEGIN
+  Ex->>DB: quote accepted, order inserted
+  Ex->>DB: domain_events row order.created (pending)
+  Ex->>DB: tool_execution + audit rows
+  Ex->>DB: COMMIT (all or nothing)
+  W->>DB: claim pending events FOR UPDATE SKIP LOCKED
+  W->>Fin: handle order.created
+  Fin->>DB: BEGIN, insert invoice (unique order_id), audit, COMMIT
+  W->>DB: event processed
+  Note over W,DB: on failure: attempts + 1, retry later with backoff, after 5 attempts dead + escalation

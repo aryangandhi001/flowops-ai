@@ -1,0 +1,89 @@
+# 18. Project Limitations and Future Improvements
+
+> **Chapter status.** Written for the state after Phase 2 and extended at every phase. This
+> chapter is deliberately critical. A limitation listed here is not an excuse. It is a
+> statement of fact with its impact, whether it is acceptable for an MVP, and what fixing it
+> would cost.
+
+## 18.1 The biggest limitation right now: most of the system does not exist yet
+
+After two of ten phases, FlowOps has a strong foundation (schema, constraints, roles, API
+skeleton, auth, tests) and **no business behaviour**: no workflows, no executor, no LLM, no
+orchestration, no benchmark results, no UI. Any description of FlowOps as an "AI system" is
+currently a description of its design. Chapter 1 §1.7 is the authoritative status list.
+
+## 18.2 Current limitations
+
+| Limitation | Why it exists | Impact | Acceptable for MVP? | Improvement | Cost of improving |
+|---|---|---|---|---|---|
+| Synthetic data and a self-designed benchmark | No real customers; privacy | Results may not transfer to real businesses; author bias in scenarios | Yes, if stated in every report | External scenario authors; real anonymized cases | Access to real data; time |
+| Simulated payout gateway | No real payment integration | Real providers have webhooks, partial failures, settlement delays not modelled | Yes | Integrate a sandbox provider | Integration work; asynchronous callbacks |
+| Development authentication (no passwords) | Focus on authorization logic, not identity | Unusable for real exposure | Yes, locally; returns 404 in prod mode | OIDC with an identity provider; MFA | New dependency; token refresh flows |
+| No per-user rate limiting | MVP scope | One user can exhaust LLM budget or API capacity | Locally, yes | Token bucket at the API layer | Small; needs shared state across workers |
+| Single currency, flat 18 % GST | Scope | Not usable for multi-currency or real tax rules | Yes | Currency per document, FX, tax engine | Significant model and arithmetic changes |
+| One invoice per order (no instalments) | Simplicity; it is also the duplicate-invoicing guard | Partial invoicing impossible | Yes | Invoice schedules with their own uniqueness rules | Redesign of the invoice idempotency rule |
+| Idempotency keys never expire | Kept for the life of the run row | Unbounded growth | Yes at this scale | Retention window | Small |
+| Audit log tamper-evident, not tamper-proof | Superuser can rewrite the chain | Insider with superuser access is undetectable | Yes | Anchor chain heads externally | Small to moderate |
+| Single global audit hash chain (planned) | Simplicity | Serializes audit inserts; contention at scale | Yes | Per-entity or per-partition chains | Verification becomes more complex |
+| Local environment differs from CI/Docker | No Docker locally | "Works on my machine" risk | Yes, with same tests in both | Docker locally when available | — |
+| Synchronous runs, sync DB driver | Simplicity | Long LLM runs hold HTTP workers | Yes at low concurrency | Job queue or async | Complexity; harder tracing |
+| uvicorn access log not JSON; no run_id correlation | Not reached yet (Phase 7) | Harder log analysis | Temporarily | structlog-configured access logging | Small |
+
+## 18.3 Technical debt (known, tracked)
+
+- **No import-linter yet.** The module dependency rules (Chapter 2 §2.2) are documented but not
+  machine-checked. Planned for Phase 7, but every phase before that can violate them unnoticed.
+- **The architecture documents run ahead of the code**, and once the code ran ahead of the docs
+  (several write-backs on 2026-11-13, listed in `PROGRESS.md`). Keeping them in step is a manual
+  discipline, partly automated by the RBAC parity test and the generated appendices.
+- **Enum CHECKs are verified by definition comparison** plus three violation samples, not one
+  violation test per constraint (a conscious trade-off, recorded in DEVLOG).
+- **The policy catalog duplicates shape knowledge** between `catalog.py` and the YAML values. The
+  catalog validates the YAML, so drift fails loudly, but there are two places to edit.
+- **Hard-coded thresholds in tests** (e.g. counts of constraints) must be updated when the schema
+  changes. A failing count test is useful, but it is friction.
+
+## 18.4 Architectural weaknesses (honest assessment)
+
+- **The monolith is a single failure domain.** A crash or a bad deploy takes down all three
+  departments together.
+- **PostgreSQL is a single point of failure** and the only scaling path is vertical until read
+  replicas or partitioning are introduced.
+- **A heavy design for a small system.** Three-level idempotency, hash-chained audit, a transactional
+  outbox and payload-bound approvals are a lot of machinery for a synthetic company. The
+  justification is that the project exists to demonstrate and measure these controls. In a real
+  small business, some of it (the hash chain, for example) might not earn its cost.
+- **The benchmark's comparison could favour the author's architecture** through scenario choice,
+  even with pre-registration. Pre-registration fixes the metrics, not the scenario selection.
+
+## 18.5 Security gaps
+
+Development auth; no rate limiting; owner credentials are powerful and live in the same `.env` on
+the development machine; ticket text typed by customers may contain PII that will reach the LLM
+(redaction can only mask known patterns); no TLS locally. See the residual-risk column of Chapter 14
+§14.5.
+
+## 18.6 Scalability concerns
+
+Not measured yet (no load tests). Expected first bottlenecks, by reasoning rather than
+measurement: LLM latency per run, held HTTP workers under synchronous execution, audit-insert
+serialization on a single chain, and outbox polling frequency. Each has a stated trigger for change
+(Chapter 2 §2.13).
+
+## 18.7 Future improvements and production evolution
+
+In rough order of value for a real deployment: real authentication and rate limiting → Docker and
+CI (Phase 9) → JSON access logs and metrics → backups with point-in-time recovery → external audit
+anchoring → async run execution or a job queue → integrations with a real payment sandbox, email
+and a CRM → multi-currency and real tax → MCP server exposing the tools (`STRETCH`) → LoRA/QLoRA
+fine-tuning of the `understand` step on dev-family scenarios only (`STRETCH`, leakage-controlled).
+
+## 18.8 Interview questions for this chapter
+
+1. *What is the weakest part of the project?* Today: nothing behaviour-level exists yet, so every
+   AI claim is design. Structurally: a self-authored benchmark and development-only authentication.
+2. *Is the design over-engineered?* For a toy, yes. For what the project sets out to show (that
+   LLM-driven writes can be made safe, idempotent and auditable), each mechanism has a test or a
+   metric that justifies it. The hash chain is the most debatable one.
+3. *What would you change first before letting real users in?* Real authentication, rate limiting,
+   TLS, secrets in a manager, backups. All are documented gaps, not surprises.

@@ -1,0 +1,19 @@
+flowchart LR
+  P1["HTTP, REST, JSON"] --> P2["FastAPI + Pydantic (Ch. 3)"]
+  D1["Relational modelling, keys, constraints"] --> D2["Transactions, isolation, MVCC (Ch. 4)"]
+  D2 --> D3["SQLAlchemy sessions, Alembic (Ch. 3)"]
+  P2 --> S1["AuthN, AuthZ, RBAC (Ch. 3, 14)"]
+  D3 --> R1["Idempotency, outbox, retries (Ch. 13)"]
+  S1 --> R1
+  R1 --> W1["Workflow state machines (Ch. 11, Phase 3)"]
+  L1["Tokens, embeddings (Ch. 5)"] --> L2["Transformer and attention (Ch. 5)"]
+  L2 --> L3["Inference and sampling (Ch. 5)"]
+  L3 --> L4["Structured output, tool calling (Ch. 6)"]
+  L1 --> L5["RAG (Ch. 7)"]
+  L4 --> L6["LangChain (Ch. 8)"]
+  L6 --> L7["LangGraph (Ch. 9)"]
+  W1 --> L7
+  L7 --> A1["Agents and bounded autonomy (Ch. 10)"]
+  L5 --> A1
+  A1 --> E1["Evaluation (Ch. 12)"]
+  A1 --> X1["LLM security (Ch. 14)"]

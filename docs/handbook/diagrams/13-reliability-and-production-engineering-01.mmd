@@ -1,0 +1,10 @@
+flowchart TD
+  F["Step fails"] --> T{"Transient? timeout, 40001, 40P01, connection lost"}
+  T -- yes --> R{"Attempts left?"}
+  R -- yes --> B["Back off with jitter; retry with SAME operation key"] --> F2["Step re-executed; idempotency makes a duplicate write impossible"]
+  R -- no --> E1["Escalate: retry_exhausted; run ends escalated"]
+  T -- no --> D{"Decision error? policy denied, validation, unique violation"}
+  D -- yes --> E2["No retry. Run ends rejected or escalated with the reason; audited as blocked"]
+  D -- no --> P{"Side effect already happened outside our DB?"}
+  P -- yes --> E3["Leave in processing; reconciler re-calls with same key; or escalate verification_failed"]
+  P -- no --> E4["Roll back; record failure in a separate transaction; run failed + escalation"]

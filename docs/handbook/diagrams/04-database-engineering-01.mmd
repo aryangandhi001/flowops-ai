@@ -1,0 +1,51 @@
+erDiagram
+  companies ||--o{ contacts : employs
+  companies ||--o| customers : "becomes (unique)"
+  companies ||--o{ leads : "interested in"
+  companies ||--o{ opportunities : ""
+  contacts ||--o{ leads : ""
+  contacts ||--o{ customers : "billing contact"
+  contacts ||--o{ support_tickets : ""
+  products ||--o{ leads : ""
+  products ||--o{ quote_lines : ""
+  products ||--o{ order_lines : ""
+  leads ||--o| opportunities : "converts to (unique)"
+  opportunities ||--o{ quotes : "revisions"
+  quotes ||--o{ quote_lines : contains
+  quotes ||--o| orders : "accepted as (unique)"
+  customers ||--o{ orders : places
+  customers ||--o{ invoices : billed
+  customers ||--o{ payments : pays
+  customers ||--o{ support_tickets : raises
+  orders ||--o{ order_lines : contains
+  orders ||--o{ orders : "parent of replacement"
+  orders ||--o| invoices : "invoiced once (unique)"
+  orders ||--o{ support_tickets : "subject of"
+  support_tickets ||--o| orders : "replacement source"
+  support_tickets ||--o{ refund_requests : ""
+  support_tickets ||--o{ credit_notes : ""
+  invoices ||--o{ payment_allocations : "settled by"
+  payments ||--o{ payment_allocations : "split into"
+  invoices ||--o{ refund_requests : ""
+  invoices ||--o{ credit_notes : ""
+  refund_requests ||--o| credit_notes : "paired (unique)"
+  approval_requests ||--o{ quotes : authorizes
+  approval_requests ||--o{ refund_requests : authorizes
+  approval_requests ||--o{ credit_notes : authorizes
+  workflow_runs ||--o{ workflow_runs : "parent of"
+  workflow_runs ||--o{ workflow_steps : ""
+  workflow_runs ||--o{ tool_executions : ""
+  workflow_runs ||--o{ llm_calls : ""
+  workflow_runs ||--o{ approval_requests : "requested by"
+  workflow_runs ||--o{ escalations : ""
+  workflow_runs ||--o{ audit_logs : ""
+  workflow_steps ||--o{ tool_executions : ""
+  workflow_steps ||--o{ llm_calls : ""
+  tool_executions ||--o{ domain_events : causes
+  domain_events ||--o{ workflow_runs : triggers
+  tool_executions ||--o{ payment_allocations : ""
+  tool_executions ||--o{ audit_logs : ""
+  approval_requests ||--o{ tool_executions : "gates"
+  tool_executions ||--o| approval_requests : "executed by"
+  approval_requests ||--o{ audit_logs : ""
+  policy_documents ||--o{ policy_chunks : "split into"

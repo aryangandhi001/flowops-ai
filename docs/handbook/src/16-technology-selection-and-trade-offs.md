@@ -1,0 +1,174 @@
+# 16. Technology Selection and Engineering Trade-offs
+
+> **Chapter status.** Written for every technology chosen and in use after Phase 2
+> (**Implemented**, versions taken from `uv.lock` and the running tools). Technologies chosen but
+> not yet used (LangGraph, the LLM client design, React, Docker) are listed with their decision
+> records and marked **Planned**. No performance claims below come from benchmarks of this
+> project. None have been run; performance notes describe well-known characteristics.
+
+## 16.1 Versions in use (Phase 2)
+
+| Component | Version | Source |
+|---|---|---|
+| Python | 3.12.16 | micromamba environment |
+| PostgreSQL | 16.15 | micromamba (conda-forge) |
+| pgvector extension | 0.7.4 | `pg_extension` |
+| pg_trgm extension | 1.6 | `pg_extension` |
+| FastAPI | 0.162.5 | `uv.lock` |
+| uvicorn | 0.54.0 | `uv.lock` |
+| Pydantic / pydantic-settings | 2.14.3 / 2.16.2 | `uv.lock` |
+| SQLAlchemy | 2.0.57 | `uv.lock` |
+| Alembic | 1.20.1 | `uv.lock` |
+| psycopg (3) | 3.3.9 | `uv.lock` |
+| pgvector (Python) | 0.5.1 | `uv.lock` |
+| PyJWT | 2.15.1 | `uv.lock` |
+| structlog | 26.1.0 | `uv.lock` |
+| pytest / ruff / mypy | 9.2.0 / 0.17.4 / 2.4.1 | `uv.lock` |
+| uv | 0.13.7 | toolchain |
+| pandoc (handbook build) | 3.14 | toolchain |
+
+`pyproject.toml` states minimum versions with a comment explaining each dependency. `uv.lock`
+pins exact versions, so every install is reproducible. Dependencies are added only in the phase
+that first uses them.
+
+## 16.2 Each choice: why, alternatives, costs
+
+### Python 3.12
+- **Why:** the language of the LLM and data ecosystem; mature typing (`StrEnum`, `X | Y` unions,
+  `typing.Protocol`); the owner's learning goal.
+- **Alternatives:** TypeScript/Node (one language with the frontend), Go (performance, static
+  binaries), Java/Kotlin (enterprise ecosystems).
+- **Costs:** slower than compiled languages; the GIL limits CPU parallelism in one process. Neither
+  matters here: the workload is I/O-bound (database, LLM calls).
+- **Mitigation for dynamic typing:** `mypy --strict` over the whole application package, and ruff.
+
+### FastAPI (+ uvicorn)
+- **Why:** type-hint-driven validation through Pydantic, built-in dependency injection (used for
+  sessions, users, clock, permissions), automatic OpenAPI (the planned frontend types are generated
+  from it), and support for both sync and async routes.
+- **Alternatives:** Django + DRF (batteries included: ORM, admin, auth, but heavier, with its own
+  ORM in place of SQLAlchemy); Flask (minimal, validation and DI by hand); Litestar (similar to
+  FastAPI).
+- **Costs:** less built in than Django (no admin, no auth system); dependency injection can hide
+  control flow from newcomers. Mitigated by keeping `deps.py` small and documented.
+- **Performance note:** routes are plain `def` running in a thread pool, a deliberate simplicity
+  choice with a synchronous database driver. Async would matter for many concurrent slow LLM
+  calls, which is a Phase 4–5 consideration.
+
+### Pydantic v2 and pydantic-settings
+- **Why:** one validation library for API payloads, configuration, policy parameters, and later
+  tool arguments and LLM output. It is a single way to say "this input must have this shape".
+- **Alternatives:** dataclasses + manual checks; marshmallow; attrs + cattrs.
+- **Costs:** a runtime dependency on a fast-moving library. Mitigated by pinning and by the mypy
+  plugin.
+
+### PostgreSQL 16 as the only datastore (ADR-0002)
+- **Why:** relational integrity for money (FKs, CHECKs, partial unique indexes, transactions); the
+  outbox queue in the same transaction as business writes; pgvector for embeddings; pg_trgm for
+  fuzzy duplicate detection; JSONB for schemaless payloads. One system to operate, back up and
+  reason about.
+- **Alternatives:** MySQL (no partial indexes; weaker CHECK history); SQLite (no concurrency, no
+  roles, no extensions; tests on it would test something else); MongoDB (integrity moves into
+  application code); a separate vector database (Pinecone, Qdrant) plus Redis plus a broker.
+- **Costs:** a single point of failure; vertical scaling first; vector search load would compete
+  with transactions at large scale (thresholds in Chapter 2 §2.13).
+
+### SQLAlchemy 2.0 (ORM + Core) and psycopg 3
+- **Why:** typed `Mapped[...]` models checked by mypy; full access to PostgreSQL features (partial
+  indexes, `FOR UPDATE SKIP LOCKED`, server defaults, computed columns); the unit-of-work session;
+  `version_id_col` optimistic locking; Alembic integration.
+- **Alternatives:** raw SQL with psycopg (maximum control, much more boilerplate); SQLModel (thin
+  layer over SQLAlchemy + Pydantic; fewer escape hatches); Django ORM (tied to Django); Tortoise
+  (async).
+- **Costs:** a large API with subtle session semantics (flush timing, expiry, identity map).
+  Mitigated by explicit choices (`autoflush=False`, `expire_on_commit=False`, no lazy-loading
+  relationships yet) documented in Chapter 3 §3.8.
+
+### Alembic
+- **Why:** the standard migration tool for SQLAlchemy; autogenerate as a starting point; plain
+  Python for the many things autogenerate cannot express.
+- **Alternatives:** raw SQL migration files (Flyway, sqitch); Django migrations.
+- **Costs:** autogenerate's blind spots (cycles, extensions, grants, triggers), which caused two
+  real bugs that review caught. Mitigated by the round-trip and drift tests.
+
+### PyJWT for development tokens
+- **Why:** small, well-known, explicit about algorithms. Sufficient for development auth.
+- **Alternatives:** session cookies; an identity provider (Keycloak, Auth0, Cognito) with OIDC.
+- **Costs:** development JWTs are not production authentication (no passwords, no refresh,
+  no revocation list). The project compensates for revocation by reading the user from the
+  database each request. Real auth is a documented future change.
+
+### structlog
+- **Why:** JSON logs from a processor pipeline, so redaction is one processor every log line passes
+  through; context variables for run/trace ids.
+- **Alternatives:** stdlib `logging` with a JSON formatter; loguru.
+- **Costs:** one more dependency; uvicorn's own logs still bypass it (Phase 7).
+
+### pytest against real PostgreSQL; ruff; mypy --strict
+- **Why:** the database's constraints and privileges are behaviour under test. Savepoint isolation
+  keeps the suite fast. ruff gives linting and import sorting, including the `DTZ` rules against
+  naive datetimes. Strict mypy catches type errors across the codebase.
+- **Alternative:** SQLite or mocked sessions, which are faster to set up but test none of the
+  constraints, triggers or grants.
+- **Costs:** tests need a running PostgreSQL (`make db-up`). CI will need a database service
+  container (Phase 9).
+
+### micromamba + uv (ADR-0012)
+- **Why:** the machine has no Docker, no root and an old system Python. micromamba installs
+  Python 3.12 and PostgreSQL 16 + pgvector in user space from conda-forge. uv resolves and locks
+  Python dependencies quickly and reproducibly.
+- **Alternatives:** Docker (unavailable here); system packages (no root); pyenv + building
+  PostgreSQL from source; the `pgserver` wheel (bundles PostgreSQL, but its last release was in
+  2024).
+- **Costs:** local packaging differs from the planned Docker/CI packaging. Mitigated by pinning the
+  PostgreSQL major version and running the full suite in both environments.
+
+### pandoc + headless Chromium for this handbook
+- **Why:** one Markdown source → GitHub-readable Markdown, DOCX (pandoc) and PDF (pandoc HTML
+  printed by Chromium). Chromium renders SVG diagrams, the ₹ sign and MathML formulas without a
+  multi-gigabyte TeX installation. Mermaid diagrams are rendered by a pinned local `mermaid.min.js`
+  inside the same browser.
+- **Alternatives:** LaTeX (best typography, very large install); WeasyPrint; Word as the source.
+- **Costs:** page-layout control is weaker than LaTeX, and diagram labels need PNG rasterization
+  for Word.
+
+## 16.3 Chosen but not yet in use (Planned)
+
+| Technology | Decision | Why (short) | Phase |
+|---|---|---|---|
+| LangGraph | ADR-0003 | Explicit graph, conditional edges, interrupts and a PostgreSQL checkpointer for Config C; the database stays the source of truth | 5 |
+| Own LLM client (no LangChain in the app) | ADR-0004 | Timeouts, validation, cost accounting and fault injection explicit and testable; LangChain studied in isolated experiments | 4 |
+| Open-weight models via an OpenAI-compatible API (Ollama locally) | D3, `07` E3 | No paid API required; the 4 GB GPU forces small quantized models for development; benchmark on a cloud GPU notebook | 4 |
+| Local 384-dimension embedding model | `07` R11 | Small footprint on a nearly full disk; full-text fallback | 4 |
+| React + TypeScript + Vite + TanStack Query | `08` Phase 8 | Typed UI, generated API types, server-state caching | 8 |
+| Docker Compose + GitHub Actions | `08` Phase 9 | Reproducible deployment and CI on machines that have Docker | 9 |
+
+## 16.4 Decisions that trade capability for simplicity
+
+| Decision | Gave up | Got | Revisit when |
+|---|---|---|---|
+| Modular monolith | Independent deploy and scaling | Transactions across departments; one deploy | Independent teams or divergent scaling |
+| Synchronous runs | Long-running work off the request path | One request = one trace; simple debugging | p95 latency above ~30 s, or worker exhaustion |
+| Outbox in PostgreSQL | Broker features (fan-out, replay at scale) | Transactional hand-off, no extra infrastructure | Throughput or external consumers |
+| No vector index | Sub-linear search at large scale | Exact results, no tuning | ~10⁶ chunks |
+| Sync DB driver, `def` routes | Async concurrency | Simpler code and debugging | Many concurrent slow LLM calls |
+| No repository layer | Persistence abstraction | Less pass-through code | Services duplicating query logic |
+
+## 16.5 Interview questions for this chapter
+
+1. *Why FastAPI over Django?* The project needs typed validation, DI and OpenAPI, and
+   uses SQLAlchemy for PostgreSQL-specific features. Django's ORM, admin and auth would be unused
+   or duplicated. Follow-up: *what do you lose?* Built-in auth and admin. Auth is
+   development-only here and documented as a limitation.
+2. *Why not a dedicated vector database?* A few hundred chunks need no approximate index. Keeping
+   embeddings in PostgreSQL avoids a second consistency boundary, and the thresholds for moving are
+   written down.
+3. *Why SQLAlchemy and not raw SQL?* Typed models checked by mypy, unit of work, optimistic locking
+   and Alembic integration, while still allowing raw SQL where needed (the migration uses it for
+   views, triggers and grants).
+4. *Why micromamba instead of Docker?* The development machine has no Docker or root. The
+   decision is recorded with its downside (packaging differs from CI) and its mitigation (same
+   PostgreSQL major version, same tests in both).
+5. *What trade-off would you most like to revisit?* Synchronous `def` routes with a sync driver.
+   That is fine for the API skeleton, but LLM-bound runs may justify async or a job queue. The
+   benchmark's latency numbers will decide, not taste.

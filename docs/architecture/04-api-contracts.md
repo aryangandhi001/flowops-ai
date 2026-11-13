@@ -11,7 +11,7 @@ behind it. The frontend's TypeScript types will be **generated** from the OpenAP
 |---|---|
 | Base path | `/api/v1`. Versioned so breaking changes can coexist. |
 | Format | JSON. Money as **strings** (`"12500.00"`) so JavaScript never parses it into a float. |
-| Auth | `Authorization: Bearer <JWT>`. In `FLOWOPS_ENV=dev` only, `POST /api/v1/auth/dev-token` issues a token for a seeded user. **Development auth, not production auth** (no passwords, no SSO). This is documented as a limitation. |
+| Auth | `Authorization: Bearer <JWT>`. Outside `FLOWOPS_ENV=prod`, `POST /api/v1/auth/dev-token` issues a token for a seeded user. **Development auth, not production auth** (no passwords, no SSO). This is documented as a limitation. |
 | Errors | RFC 9457 `application/problem+json`: `{type, title, status, detail, code, run_id?, errors?}` |
 | Idempotency | `Idempotency-Key` header on every `POST` that can cause a business write (§3) |
 | Pagination | Keyset: `?limit=50&before_id=<id>`; response includes `next_before_id`. Offset pagination skips or repeats rows when new rows arrive. |
@@ -23,7 +23,7 @@ behind it. The frontend's TypeScript types will be **generated** from the OpenAP
 ### 2.1 Auth and identity
 | Method | Path | Purpose | Notes |
 |---|---|---|---|
-| POST | `/auth/dev-token` | `{email}` → `{access_token, user}` | Dev only. Returns 404 when `FLOWOPS_ENV != dev`. |
+| POST | `/auth/dev-token` | `{email}` → `{access_token, user}` | Development auth. Returns 404 when `FLOWOPS_ENV=prod` (available in `dev` and `test`). |
 | GET | `/me` | Current user, role, permissions | |
 
 ### 2.2 Workflow runs (the main entry point)

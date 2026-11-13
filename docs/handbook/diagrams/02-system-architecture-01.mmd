@@ -1,0 +1,21 @@
+flowchart LR
+  C["HTTP client: curl, pytest TestClient, Swagger UI at /docs"]
+  subgraph API["FastAPI process (uvicorn)"]
+    F["create_app: settings, error handlers, routers"]
+    H["/healthz, /readyz"]
+    A["/api/v1/auth/dev-token, /api/v1/me"]
+    D["Dependencies: settings, clock, session per request, current user, require_permission"]
+    L["structlog JSON logging with redaction"]
+  end
+  subgraph PG["PostgreSQL 16 (user-space, port 5433)"]
+    S["29 tables, CHECKs, partial unique indexes, sequences"]
+    T["audit_logs append-only trigger"]
+    V["invoice_balances view"]
+  end
+  C --> F
+  F --> H
+  F --> A
+  A --> D
+  H --> D
+  D -- "app role: SELECT, INSERT, UPDATE only" --> S
+  M["alembic upgrade / seed loader"] -- "owner role" --> S

@@ -1,9 +1,9 @@
 # base_world_v1: the synthetic starting world for development seeding and FlowOps-Bench.
 #
-# STATUS: written 2026-11-12; NOT YET LOADED OR TESTED (the seed loader does not exist yet).
+# STATUS: loaded by `python -m app.seed` (backend/app/seed/loader.py); covered by backend/tests/test_seed.py.
 # All data is synthetic. Domains use the reserved .example / .local TLDs. Reference "today" for
 # this world is 2026-10-20. GST is 18%; due_date = issue_date + customer payment terms.
-# Arithmetic was checked by hand; the loader must re-verify it (DB CHECK constraints will too).
+# Arithmetic is re-verified on load by the database CHECK constraints (totals, status vs amounts).
 # References between records use natural keys (email, sku, *_number, payment_reference).
 version: 1
 reference_date: "2026-10-20"

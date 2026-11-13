@@ -29,7 +29,7 @@
 | R11 | **Embedding model download and footprint** on a full disk | M | M | Small ONNX model (384-dim, ~100 MB) or provider embeddings; full-text retrieval as a no-embedding fallback; RAG is not on the critical path for correctness |
 | R12 | **Mermaid/PDF/DOCX toolchain** (no pandoc; the Playwright browser cache is gone) | M | M | Decide the docs toolchain in Phase 9: pandoc via micromamba (DOCX) + Playwright/Chromium (PDF) or LibreOffice (present) as fallback; validate diagrams by rendering them |
 | R13 | **Learner comprehension.** A large codebase the owner cannot explain defeats the purpose | M | H | Per-phase walkthrough notes in `docs/DEVLOG.md`; small modules; "explain-it" checkpoints at each phase gate; no unexplained generated code |
-| R14 | **Dev JWT auth mistaken for real auth** | M | M | 404 outside `dev`; labelled everywhere as development-only |
+| R14 | **Dev JWT auth mistaken for real auth** | M | M | 404 in `prod`; labelled everywhere as development-only |
 | R15 | **Cost overrun** from repeated benchmark runs | M | M | Budget agreed up front; cost estimated with `count_tokens` on dev before any held-out run; `--max-cost` guard in the runner aborts when the estimate is exceeded |
 
 ## 3. Key design decisions (index)

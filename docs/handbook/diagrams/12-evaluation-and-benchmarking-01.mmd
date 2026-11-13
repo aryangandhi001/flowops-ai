@@ -1,0 +1,10 @@
+flowchart LR
+  SC["Scenario YAML files (dev / held-out)"] --> LD["Load + schema-validate; check manifest hash"]
+  LD --> RS["Reset DB from template; apply overrides; freeze clock; arm faults"]
+  RS --> RUN["Drive configuration A, B or C through the steps (approvals, event dispatch)"]
+  RUN --> TR["Trace: runs, steps, tool executions, LLM calls, audit, escalations"]
+  TR --> GR["Grader: final-state assertions, forbidden checks, approval / escalation expectations"]
+  TR --> OR["Independent oracles: policy, duplicates, global invariants"]
+  GR --> MET["Metrics with Wilson intervals, McNemar, bootstrap"]
+  OR --> MET
+  MET --> REP["Report JSON + Markdown: git SHA, model, prompt versions, manifest hash, per-scenario table"]
