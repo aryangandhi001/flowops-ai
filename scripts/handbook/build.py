@@ -9,10 +9,19 @@ Inputs
     docs/diagrams/*.svg             rendered diagrams of the architecture documents
     docs/handbook/diagrams/*.mmd    diagrams written inside chapters (extracted by this script)
 
-Outputs (docs/handbook/, as the specification requires)
-    FlowOps_AI_Technical_Handbook.md     the assembled source (GitHub-readable)
-    FlowOps_AI_Technical_Handbook.docx   via pandoc
-    FlowOps_AI_Technical_Handbook.pdf    via pandoc -> HTML -> headless Chromium (Brave)
+Outputs (docs/handbook/). Three volumes, so a reader knows what to read first (owner, 2026-11-14):
+    FlowOps_AI_Start_Here.{pdf,md}             ~20 pages: the project, core ideas, reading paths,
+                                               the must-know reading list (generated), top questions
+    FlowOps_AI_Technical_Handbook.{pdf,docx,md}  front matter + the 22 chapters (the specification's
+                                               mandatory deliverable names)
+    FlowOps_AI_Reference.{pdf,md}              Appendices A-F: architecture documents, ADRs, DB
+                                               catalog, test inventory, dev log, handbook plan
+    PDF via pandoc -> HTML -> headless Chromium (Brave); DOCX via pandoc.
+
+Section priorities
+    docs/handbook/priorities.txt gives every numbered section M / G / R (must know, good to know,
+    reference). The mark is appended to the heading, so it shows in the table of contents; QA
+    fails on a numbered section without a priority.
 
 Diagrams in chapters
     A ```mermaid block in src/NN-name.md becomes diagrams/NN-name-KK.mmd (KK = order of
@@ -44,6 +53,16 @@ NAME = "FlowOps_AI_Technical_Handbook"
 TITLE = "FlowOps AI — Technical Handbook"
 SUBTITLE = ("Architecture, implementation, LLM and agentic-AI engineering, evaluation, "
             "limitations and interview preparation")
+REF_NAME, REF_TITLE = "FlowOps_AI_Reference", "FlowOps AI — Reference Volume"
+REF_SUBTITLE = ("Appendices A–F: architecture documents, decision records, database catalog, "
+                "test inventory, development log")
+START_NAME, START_TITLE = "FlowOps_AI_Start_Here", "FlowOps AI — Start Here"
+START_SUBTITLE = "What matters, in what order: read this before the handbook"
+START_SRC = HB / "start-here.md"
+PRIORITIES = HB / "priorities.txt"
+MARKS = {"M": "★", "G": "☆", "R": "▫"}
+LEVELS = {"M": "Must know", "G": "Good to know", "R": "Reference"}
+SECTION = re.compile(r"^## (\d+\.\d+[a-z]?) (.+?)\s*$")
 
 MERMAID_BLOCK = re.compile(r"```mermaid\n(.*?)\n```", re.DOTALL)
 DIAGRAM_REF = re.compile(r"\]\(diagram:([A-Za-z0-9_-]+)\)")
@@ -119,28 +138,80 @@ def chapters() -> list[Path]:
 
 # --- chapter diagrams -------------------------------------------------------------------------
 
-def extract_chapter_diagrams() -> None:
-    """Write every Mermaid block of every chapter to diagrams/<stem>-KK.mmd (only if changed),
+def extract_diagrams(sources: list[Path], directory: Path) -> None:
+    """Write every Mermaid block of every source to <directory>/<stem>-KK.mmd (only if changed),
     and remove stale files left by deleted blocks."""
-    HB_DIAGRAMS.mkdir(parents=True, exist_ok=True)
+    directory.mkdir(parents=True, exist_ok=True)
     wanted: set[str] = set()
-    for chapter in chapters():
-        for k, match in enumerate(MERMAID_BLOCK.finditer(chapter.read_text("utf-8")), 1):
-            mmd = HB_DIAGRAMS / f"{chapter.stem}-{k:02d}.mmd"
+    for source in sources:
+        for k, match in enumerate(MERMAID_BLOCK.finditer(source.read_text("utf-8")), 1):
+            mmd = directory / f"{source.stem}-{k:02d}.mmd"
             wanted.add(mmd.stem)
             code = match.group(1) + "\n"
             if not mmd.exists() or mmd.read_text("utf-8") != code:
                 mmd.write_text(code, encoding="utf-8")
-    for stale in HB_DIAGRAMS.glob("*"):
+    for stale in directory.glob("*"):
         if stale.stem not in wanted and stale.suffix in {".mmd", ".svg", ".png"}:
             stale.unlink()
 
 
-def assemble(image_ext: str) -> str:
-    parts: list[str] = []
-    for chapter in chapters():
-        parts.append(include(chapter, shift=0, image_ext=image_ext))
+def load_priorities() -> dict[str, str]:
+    table: dict[str, str] = {}
+    for line in PRIORITIES.read_text(encoding="utf-8").splitlines():
+        fields = line.split()
+        if fields and not fields[0].startswith("#"):
+            if len(fields) < 2 or fields[1] not in MARKS:
+                WARNINGS.append(f"priorities.txt: bad line {line!r}")
+                continue
+            table[fields[0]] = fields[1]
+    return table
 
+
+def sections() -> list[tuple[str, str, Path]]:
+    """(number, title, chapter file) of every numbered `## N.M` section, outside code fences."""
+    found = []
+    for chapter in chapters():
+        in_fence = False
+        for line in chapter.read_text(encoding="utf-8").splitlines():
+            if FENCE.match(line):
+                in_fence = not in_fence
+            elif not in_fence and (m := SECTION.match(line)):
+                found.append((m.group(1), m.group(2), chapter))
+    return found
+
+
+def mark_priorities(text: str, table: dict[str, str]) -> str:
+    out, in_fence = [], False
+    for line in text.splitlines():
+        if FENCE.match(line):
+            in_fence = not in_fence
+        elif not in_fence and (m := SECTION.match(line)) and m.group(1) in table:
+            line = f"{line.rstrip()} {MARKS[table[m.group(1)]]}"
+        out.append(line)
+    return "\n".join(out) + "\n"
+
+
+def check_priorities(table: dict[str, str]) -> list[str]:
+    numbers = [n for n, _, _ in sections()]
+    problems = [f"section {n} has no priority in priorities.txt" for n in numbers if n not in table]
+    problems += [f"priorities.txt names {n}, which is not a section" for n in table
+                 if n not in numbers]
+    return problems
+
+
+def assemble_core(image_ext: str) -> str:
+    table = load_priorities()
+    parts = [mark_priorities(include(chapter, shift=0, image_ext=image_ext), table)
+             for chapter in chapters()]
+    return "\n\n".join(parts) + "\n"
+
+
+def assemble_reference(image_ext: str) -> str:
+    parts: list[str] = [
+        "# About this volume\n\n"
+        "The appendices of the FlowOps AI Technical Handbook, kept in a separate volume because "
+        "they are for looking things up, not for reading through. Chapters refer to them as "
+        "Appendix A–F; the letters are the same here.\n"]
     parts.append("# Appendix A — Architecture documents (complete)\n\n"
                  "The eight design documents written in Phase 1 and kept in step with the code "
                  "since. They are included in full: this appendix is the specification the "
@@ -172,6 +243,30 @@ def assemble(image_ext: str) -> str:
     return "\n\n".join(parts) + "\n"
 
 
+def must_know_list(table: dict[str, str]) -> str:
+    """The generated reading list at the end of the Start-here guide."""
+    lines = ["# The must-know reading list (generated)\n",
+             "Every section marked ★ in the handbook, in order. Generated from "
+             "`docs/handbook/priorities.txt` at build time, so it always matches the handbook. "
+             "Reading these is roughly a third of the chapters.\n",
+             "| Section | Title |", "|---|---|"]
+    count = {k: 0 for k in MARKS}
+    for number, title, _ in sections():
+        level = table.get(number)
+        if level:
+            count[level] += 1
+        if level == "M":
+            lines.append(f"| {number} | {title} |")
+    lines.append(f"\n{count['M']} sections are ★ must know, {count['G']} ☆ good to know, "
+                 f"{count['R']} ▫ reference.\n")
+    return "\n".join(lines) + "\n"
+
+
+def assemble_start(image_ext: str) -> str:
+    text = include(START_SRC, shift=0, image_ext=image_ext)
+    return text + "\n\n" + must_know_list(load_priorities())
+
+
 # --- outputs ----------------------------------------------------------------------------------
 
 def browser() -> str:
@@ -185,16 +280,19 @@ def pandoc(*args: str) -> None:
 PANDOC_INPUT = "gfm+tex_math_dollars+attributes"
 
 
-def qa(markdown: str) -> list[str]:
-    """Structural checks on the assembled Markdown. Returns a list of problems."""
-    problems = list(WARNINGS)
-    numbers = sorted(int(m.group(1)) for p in chapters() if (m := CHAPTER_FILE.match(p.name)))
-    missing = [n for n in range(1, EXPECTED_CHAPTERS + 1) if n not in numbers]
-    if missing:
-        problems.append(f"chapters missing: {missing}")
-    for n in range(1, EXPECTED_CHAPTERS + 1):
-        if not re.search(rf"^# {n}\. ", markdown, re.MULTILINE):
-            problems.append(f"no top-level heading '# {n}. ...'")
+def qa(markdown: str, *, core: bool = False) -> list[str]:
+    """Structural checks on one assembled volume. Returns a list of problems."""
+    problems: list[str] = []
+    if core:
+        numbers = sorted(int(m.group(1)) for p in chapters()
+                         if (m := CHAPTER_FILE.match(p.name)))
+        missing = [n for n in range(1, EXPECTED_CHAPTERS + 1) if n not in numbers]
+        if missing:
+            problems.append(f"chapters missing: {missing}")
+        for n in range(1, EXPECTED_CHAPTERS + 1):
+            if not re.search(rf"^# {n}\. ", markdown, re.MULTILINE):
+                problems.append(f"no top-level heading '# {n}. ...'")
+        problems += check_priorities(load_priorities())
     if markdown.count("```") % 2:
         problems.append("odd number of code fences")
     for image in re.findall(r"!\[[^\]]*\]\(([^)]+)\)", markdown):
@@ -215,46 +313,65 @@ def build() -> None:
         sys.exit("pandoc not found; run `source scripts/env.sh` first")
     BUILD.mkdir(parents=True, exist_ok=True)
     today = dt.date.today().isoformat()
-    meta = ["-M", f"title={TITLE}", "-M", f"subtitle={SUBTITLE}", "-M", f"date={today}",
-            "-M", "lang=en"]
 
-    extract_chapter_diagrams()
+    extract_diagrams([*chapters(), START_SRC], HB_DIAGRAMS)
+    extract_diagrams(sorted((DOCS / "architecture").glob("0*.md")), DIAGRAMS)
     render_mermaid.render_directory(HB_DIAGRAMS)
-    render_mermaid.rasterize(sorted(DIAGRAMS.glob("*.svg")))
+    render_mermaid.render_directory(DIAGRAMS)
 
-    # 1. Assembled Markdown (diagram links relative to docs/handbook/, so it reads on GitHub)
-    md_svg = assemble("svg")
-    problems = qa(md_svg)
+    volumes = [
+        (START_NAME, START_TITLE, START_SUBTITLE, assemble_start, False, False),
+        (NAME, TITLE, SUBTITLE, assemble_core, True, True),
+        (REF_NAME, REF_TITLE, REF_SUBTITLE, assemble_reference, False, False),
+    ]
+    problems: list[str] = []
+    for name, title, subtitle, assemble, docx, core in volumes:
+        md_svg = assemble("svg")
+        problems += [f"{name}: {p}" for p in qa(md_svg, core=core)]
+        publish(name, title, subtitle, md_svg, assemble("png") if docx else None, today)
+    problems = [f"build: {w}" for w in dict.fromkeys(WARNINGS)] + problems
+    print(f"  QA: {len(problems)} problem(s)")
+    for problem in problems:
+        print(f"    - {problem}")
+
+
+def publish(name: str, title: str, subtitle: str, md_svg: str, md_png: str | None,
+            today: str) -> None:
+    meta = ["-M", f"title={title}", "-M", f"subtitle={subtitle}", "-M", f"date={today}",
+            "-M", "lang=en"]
+    # 1. Markdown (diagram links relative to docs/handbook/, so it reads on GitHub)
     portable = (md_svg.replace(f"({HB_DIAGRAMS}/", "(diagrams/")
                 .replace(f"({DIAGRAMS}/", "(../diagrams/"))
-    (OUT / f"{NAME}.md").write_text(f"# {TITLE}\n\n*{SUBTITLE} · built {today}*\n\n" + portable,
+    (OUT / f"{name}.md").write_text(f"# {title}\n\n*{subtitle} · built {today}*\n\n" + portable,
                                     encoding="utf-8")
 
     # 2. PDF: Markdown -> standalone HTML (MathML, TOC, print CSS) -> headless browser
-    md_for_html = BUILD / "handbook.svg.md"
+    md_for_html = BUILD / f"{name}.svg.md"
     md_for_html.write_text(md_svg, encoding="utf-8")
-    html = BUILD / f"{NAME}.html"
+    header = BUILD / f"{name}.header.html"       # running header names the volume
+    header.write_text(f'<style>@page {{ @top-right {{ content: "{title}"; }} }}</style>\n',
+                      encoding="utf-8")
+    html = BUILD / f"{name}.html"
     pandoc(str(md_for_html), "-f", PANDOC_INPUT, "-t", "html5", "-s", "--embed-resources",
            "--toc", "--toc-depth=2", "--mathml", "--syntax-highlighting=tango",
-           "-c", str(HB / "style.css"), *meta, "-o", str(html))
-    pdf = OUT / f"{NAME}.pdf"
+           "-c", str(HB / "style.css"), "-H", str(header), *meta, "-o", str(html))
+    pdf = OUT / f"{name}.pdf"
     subprocess.run(
         [browser(), "--headless", "--disable-gpu", "--no-pdf-header-footer",
          "--virtual-time-budget=20000", f"--print-to-pdf={pdf}", html.as_uri()],
         check=True, capture_output=True, timeout=600)
 
     # 3. DOCX: same content, PNG diagrams
-    md_for_docx = BUILD / "handbook.png.md"
-    md_for_docx.write_text(assemble("png"), encoding="utf-8")
-    pandoc(str(md_for_docx), "-f", PANDOC_INPUT, "-t", "docx", "--toc", "--toc-depth=2",
-           "--syntax-highlighting=tango", *meta, "-o", str(OUT / f"{NAME}.docx"))
-
-    for ext in ("md", "pdf", "docx"):
-        out = OUT / f"{NAME}.{ext}"
+    outputs = ["md", "pdf"]
+    if md_png is not None:
+        md_for_docx = BUILD / f"{name}.png.md"
+        md_for_docx.write_text(md_png, encoding="utf-8")
+        pandoc(str(md_for_docx), "-f", PANDOC_INPUT, "-t", "docx", "--toc", "--toc-depth=2",
+               "--syntax-highlighting=tango", *meta, "-o", str(OUT / f"{name}.docx"))
+        outputs.append("docx")
+    for ext in outputs:
+        out = OUT / f"{name}.{ext}"
         print(f"  {out.relative_to(REPO)}  {out.stat().st_size / 1024:,.0f} KB")
-    print(f"  QA: {len(problems)} problem(s)")
-    for problem in problems:
-        print(f"    - {problem}")
 
 
 if __name__ == "__main__":

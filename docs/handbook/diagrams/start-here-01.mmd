@@ -1,0 +1,13 @@
+flowchart TB
+  U["User: sales / support / finance role"] --> API["FastAPI backend: auth, RBAC, routes"]
+  API --> WF["Workflows: Config A today, Config C in Phase 5"]
+  WF -. "understand, choose, explain" .-> AG["Agent tasks: validated output, rule fallback"]
+  AG -. "structured calls" .-> LLM["LLM client: Ollama locally, hosted API optional"]
+  WF --> EX["ToolExecutor: the only write path"]
+  API -- "direct actions" --> EX
+  EX --> POL["Policy engine and approvals"]
+  EX --> DB[("PostgreSQL: constraints, audit chain, outbox")]
+  WK["Worker: outbox dispatch, payout reconciler"] --> EX
+  WK --> DB
+  AG -. "policy text" .-> RET["Retrieval: FTS, vector, hybrid"]
+  RET --> DB

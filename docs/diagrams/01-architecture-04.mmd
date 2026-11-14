@@ -5,15 +5,15 @@ flowchart TD
   C -- no --> X2["REJECTED: validation_failed"]
   C -- yes --> D{"Actor holds the tool's permission? The workflow acts with the invoking user's permissions"}
   D -- no --> X3["REJECTED: unauthorized"]
-  D -- yes --> E{"Policy engine decision"}
+  D -- yes --> G{"Succeeded execution already recorded under this idempotency key?"}
+  G -- yes --> R["Return stored result (idempotent replay); nothing re-evaluated"]
+  G -- no --> E{"Policy engine decision"}
   E -- denied --> X4["REJECTED: policy_denied, with policy refs"]
   E -- requires approval --> F{"Approved approval exists for the same action and payload hash, unused and unexpired?"}
   F -- no --> X5["BLOCKED: approval_required; create or reuse a pending approval_request"]
-  F -- yes --> G
-  E -- allowed --> G{"Succeeded execution already recorded under this idempotency key?"}
-  G -- yes --> R["Return stored result (idempotent replay)"]
-  G -- no --> H["BEGIN; lock rows; run domain service; check invariants; insert tool_execution, audit row, outbox events; mark approval executed; COMMIT"]
-  H -- "error, or invariant violated" --> X6["ROLLBACK, then record failure in a separate transaction"]
-  H -- committed --> V{"Postconditions hold on read-back?"}
-  V -- no --> X7["verification_failed: escalate, never report success"]
-  V -- yes --> OK["SUCCEEDED (verified)"]
+  F -- yes --> H
+  E -- allowed --> H["Transaction: lock rows; run domain service; mark approval executed"]
+  H --> V{"Postconditions hold on read-back, before COMMIT?"}
+  V -- no --> X7["ROLLBACK; verification_failed: escalate, never report success"]
+  V -- yes --> W["Insert tool_execution, outbox events, audit row; COMMIT; SUCCEEDED (verified)"]
+  H -- "error (40001/40P01 retried with jitter)" --> X6["ROLLBACK, then record failure in a separate transaction"]

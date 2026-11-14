@@ -55,7 +55,9 @@ running→cancelled, an illegal transition); `FORBIDDEN_ROLE` error added (spec 
    API names used (`context_schema`/`Runtime`, `retry_policy=`, `durability="sync"`,
    `PostgresSaver(pool)`), run the Config A tests first (refactor), then Config C, then bypass.
 3. Config B tests + enable `basic_llm` in the route; handbook Chapters 9–10.
-4. Handbook readability (owner, 2026-11-14): 252 pages, ~45% appendices; proposal pending.
+4. Handbook is now three volumes (Start Here / Technical Handbook / Reference) with section
+   priorities in `docs/handbook/priorities.txt`. At the end of Phase 5: write Chapters 9–10, give
+   every new section a priority, and rewrite `docs/handbook/start-here.md` (status, numbers, ideas).
 
 ## Phase status
 
@@ -99,7 +101,7 @@ Also verified by hand on 2026-11-13: the real server (uvicorn, app role, dev DB)
 | `reconcile_invoice`; stuck-payout reconciler (`outbox/reconciler.py`); worker (`python -m app.worker [--once]`, `make run-worker`) | `IMPLEMENTED` | `test_reconciliation.py` (6); `--once` run against the dev DB exits 0 |
 | Lint / types | ruff clean; `mypy --strict backend/app` clean (95 files) | `make lint typecheck` |
 | Benchmark results | **None. Nothing has been run.** | — |
-| Handbook | Phases 1–4 chapters written (1–8, 11–14, 16–22; 169 interview questions); 9, 10, 15 are status pages; 252 pages | `make handbook`, `documentation_qa.md` |
+| Handbook | Three volumes: Start Here (16 pp.), Technical Handbook (142 pp., Ch. 1–8, 11–14, 16–22 written; 169 interview questions; 9, 10, 15 status pages), Reference (115 pp.); every section prioritised | `make handbook`, `documentation_qa.md` |
 
 ## Decisions
 

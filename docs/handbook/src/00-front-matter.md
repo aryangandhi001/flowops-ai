@@ -6,10 +6,25 @@ PDF, DOCX and Markdown are rebuilt. A chapter whose evidence does not exist yet 
 invented content. It contains a status box that says what the chapter will cover, which phase
 supplies the evidence, and what (if anything) already exists.
 
-**Edition of this build:** Phases 1 (architecture), 2 (backend and database foundation) and 3
-(deterministic business workflows and Config A) are complete: 737 automated tests pass against
-real PostgreSQL. No LLM is integrated yet, no benchmark has been run, and there is no frontend. Every statement below is meant to be true
-of the repository at the commit this edition was built from.
+**Edition of this build:** Phases 1–4 of 10 are complete: architecture, the backend and database
+foundation, the deterministic business workflows with Config A, and the LLM layer with retrieval.
+827 automated tests pass against real PostgreSQL. The LLM tasks are built and tested but not yet
+called by a workflow (Phase 5); no benchmark has been run; there is no frontend. Every statement
+below is meant to be true of the repository at the commit this edition was built from.
+
+## Three volumes, and what to read first
+
+This volume is long because it keeps every detail. You are not meant to read it straight through.
+
+| Volume | Use |
+|---|---|
+| **FlowOps AI — Start Here** (`FlowOps_AI_Start_Here.pdf`, ~20 pages) | Read first: the project on one page, the twelve ideas that matter most, the numbers to know, the top interview questions, reading paths, and the list of must-know sections |
+| **FlowOps AI — Technical Handbook** (this volume) | The 22 chapters |
+| **FlowOps AI — Reference Volume** (`FlowOps_AI_Reference.pdf`) | Appendices A–F. Chapters cite them by letter |
+
+Every numbered section carries a reading priority, in its heading and in the table of contents:
+**★ must know**, **☆ good to know**, **▫ reference** (look up when needed). The priorities are kept
+in `docs/handbook/priorities.txt`; the build refuses a numbered section without one.
 
 ## The four implementation statuses
 
@@ -37,17 +52,18 @@ MVP claim.
 
 | Part | Content |
 |---|---|
-| Chapters 1–4 | The project, its architecture, the backend and the database: **written for Phases 1–2** |
-| Chapters 5–10 | LLM fundamentals, practical LLM engineering, RAG, LangChain, LangGraph, agentic AI: concept chapters, written when the phase that uses them (4–5) is built |
+| Chapters 1–4 | The project, its architecture, the backend and the database: **written for Phases 1–3** |
+| Chapters 5–8 | LLM fundamentals, practical LLM engineering, RAG, LangChain: **written for Phase 4** |
+| Chapters 9–10 | LangGraph and agentic AI: written when Phase 5 builds them |
 | Chapter 11 | The three business workflows and Config A: **written for Phase 3** |
 | Chapters 12–14 | Evaluation, reliability, security: methodology and the parts that exist are written now; results and the rest follow Phases 3–7 |
 | Chapter 15 | Frontend: Phase 8 |
 | Chapters 16–18 | Technology choices, deployment, limitations: written for what exists, extended each phase |
 | Chapters 19–22 | Interview preparation, project explanation, learning roadmap, glossary and references: grow every phase |
-| Appendices A–F | The complete architecture documents, all ADRs, a database catalog generated from the live schema, a test inventory generated from the test suite, the development log, and the phase-to-chapter plan |
+| Appendices A–F (Reference Volume) | The complete architecture documents, all ADRs, a database catalog generated from the live schema, a test inventory generated from the test suite, the development log, and the phase-to-chapter plan |
 
-The appendices are deliberately complete. The chapters explain and teach; the appendices are
-the reference you look things up in.
+The appendices are deliberately complete and live in their own volume. The chapters explain and
+teach; the appendices are the reference you look things up in.
 
 ## Conventions
 

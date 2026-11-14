@@ -2,7 +2,7 @@ stateDiagram-v2
   state "Payment status" as PS {
     [*] --> issued : generate_invoice
     issued --> partially_paid : allocation, outstanding > 0
-    issued --> paid : allocation, outstanding = 0
-    partially_paid --> paid : allocation, outstanding = 0
+    issued --> paid : allocation or credit, outstanding = 0
+    partially_paid --> paid : allocation or credit, outstanding = 0
     issued --> void : voided (only if nothing paid)
   }

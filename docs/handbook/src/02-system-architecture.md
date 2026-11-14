@@ -146,7 +146,7 @@ chain verification, benchmark dashboard, and errors/escalations (`08` Phase 8). 
 holds no business logic and no secrets. It renders model-generated text as text, never as HTML.
 Chapter 15 will document the implementation.
 
-## 2.7 LLM integration architecture (Planned, Phase 4)
+## 2.7 LLM integration architecture (Implemented · Tested, Phase 4)
 
 The LLM sits **behind two layers of indirection** and on the **untrusted** side of the trust
 boundary (`05` §1):
@@ -268,19 +268,22 @@ validation → dependencies (session opened, transaction begun, token decoded, u
 the database) → route function → response or problem+json → transaction committed or rolled back.
 Chapter 3 §3.4 walks through it with code.
 
-## 2.11 The ToolExecutor: the single write path (Planned, Phase 3)
+## 2.11 The ToolExecutor: the single write path (Implemented · Tested, Phase 3)
 
 ![Figure 2.7](diagram:01-architecture-04)
 
-*Figure 2.7 — ToolExecutor stages (design). Each stage can stop the call with a typed reason, and
+*Figure 2.7 — ToolExecutor stages, as implemented in `tools/executor.py`. Each stage can stop the call with a typed reason, and
 every stopped call is recorded as well.*
 
 The order of the stages matters. A tool must be registered and allowed before its arguments are
-even parsed. Arguments must validate before permissions are checked against them. Permission
-comes before policy, and policy before the approval gate. The idempotency check comes last
-before the transaction, so a replay returns the stored result instead of acting twice. After
-commit, **postconditions** are read back. A tool that "succeeded" but left the wrong state is
-reported as `verification_failed` and escalated, never as success.
+even parsed. Arguments must validate before permissions are checked against them. Right after
+permission comes the **idempotent-replay** check: an operation that already succeeded returns its
+stored result and is not re-evaluated (re-checking it would find its approval already `executed`
+and wrongly block it). Then policy, then the approval gate, then the transaction. Inside the
+transaction, **postconditions** are read back *before* commit: a tool that "succeeded" but left
+the wrong state is rolled back and reported as `verification_failed` and escalated, never as
+success. (The Phase 1 design placed replay after the approval gate and verification after commit;
+Phase 3 changed both, see `01` §Figure 1.4 note and Q41, Q47.)
 
 Three configurations drive the same executor, which turns the benchmark into an *ablation*:
 

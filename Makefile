@@ -79,6 +79,6 @@ exp-transformer:  ## One attention head + sampling in NumPy -> experiments/trans
 exp-trace:  ## Trace live LLM calls and their llm_calls rows (rolled back) -> experiments/llm_trace/results.md
 	@$(EXP) $(EXP_PY) experiments/llm_trace/trace_calls.py
 
-handbook:  ## Regenerate reference appendices and build the handbook (PDF, DOCX, MD)
+handbook:  ## Build the three handbook volumes: Start Here, Technical Handbook, Reference (PDF/DOCX/MD)
 	@$(ENV) python scripts/handbook/generate_reference.py && python scripts/handbook/build.py
-	@mkdir -p "$(HANDBOOK_EXPORT_DIR)" && cp -p docs/handbook/FlowOps_AI_Technical_Handbook.{pdf,docx,md} "$(HANDBOOK_EXPORT_DIR)/" && echo "  copied to $(HANDBOOK_EXPORT_DIR)"
+	@mkdir -p "$(HANDBOOK_EXPORT_DIR)" && cp -p docs/handbook/FlowOps_AI_Start_Here.pdf docs/handbook/FlowOps_AI_Technical_Handbook.{pdf,docx,md} docs/handbook/FlowOps_AI_Reference.pdf "$(HANDBOOK_EXPORT_DIR)/" && echo "  copied to $(HANDBOOK_EXPORT_DIR)"

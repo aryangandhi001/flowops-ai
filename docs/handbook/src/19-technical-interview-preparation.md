@@ -140,7 +140,7 @@ and the database (Chapter 2, Figure 2.2).
 **Q26 [A] How do departments hand off work without a message broker?** A transactional outbox: the
 business change and a `domain_events` row commit in one transaction. A worker claims events with
 `FOR UPDATE SKIP LOCKED` and runs idempotent handlers as the `system` principal. Failures back off;
-after five attempts an event is dead-lettered and escalated. (Planned; table and claim index exist.)
+after five attempts an event is dead-lettered and escalated. (Implemented · Tested, Phase 3: `outbox/dispatcher.py`, `MAX_ATTEMPTS = 5`; `test_outbox.py`.)
 
 **Q27 [S] The process crashes after the payment provider paid a refund but before your commit.
 What state results and how do you recover?** The refund stays in `processing`. A retry or the
@@ -209,9 +209,9 @@ invoice handler skips zero-value orders, and `invoices` requires `total_amount >
 **Q40 [S] An interviewer says: "So it's basically ChatGPT with database access." Respond.** No. The
 model has no database access and no credentials. It is used for three narrow tasks (understand,
 choose among eligible options, explain) with validated output. Deterministic code and the database
-own money, permissions, policy, approvals, idempotency and verification. Today only the
-deterministic foundation is built. The LLM parts are Phase 4–5, and a benchmark is designed to show
-whether this split beats letting the model call tools directly.
+own money, permissions, policy, approvals, idempotency and verification. Today the deterministic system and the validated LLM tasks are built and tested; wiring the
+LLM tasks into the workflow graph is Phase 5, and a benchmark is designed to show whether this
+split beats letting the model call tools directly.
 
 ## 19.8 Phase 3: the control layer and the workflows
 

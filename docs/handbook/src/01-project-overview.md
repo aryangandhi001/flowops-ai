@@ -203,10 +203,12 @@ horizontal scaling; real customer data.
 | React dashboard | **Planned** (Phase 8) | — |
 | Docker Compose, CI | **Planned** (Phase 9) | — |
 
-## 1.8 One end-to-end example (designed behaviour)
+## 1.8 One end-to-end example
 
-The example below uses the real seed data (Appendix A, `base_world_v1`). The *data* exists
-today. The *behaviour* is the Phase 3–5 design, so every step is **Planned**.
+The example below uses the real seed data (Appendix A, `base_world_v1`). **Status:** Config A
+runs this scenario today with the rule parser in place of the LLM, steps 2 and 4–8 included
+(**Implemented · Tested**: `test_config_a.py::test_damaged_item_refund_waits_for_approval_then_completes`).
+The LLM in steps 1 and 3 is Phase 5 (**Planned**).
 
 **Initial state.** ABC Technologies Pvt Ltd (`CUST-1001`, 30-day payment terms) bought ten
 barcode scanner kits at ₹12,000 each: order `ORD-1001`, subtotal ₹1,20,000 + 18 % GST

@@ -413,3 +413,32 @@ care about (valid XML), not a proxy.
 
 References 37/37 reachable; 169 interview questions confirmed (64 + 105).
 
+---
+
+## 2026-11-14 (10:45–11:10) — Handbook made readable: three volumes and section priorities
+
+**Owner's concern.** "it will be gonna 500 pages pdf, how person can read all of these ... i dont
+know whats imp". At 252 pages, about 45% was appendices meant for lookup. Owner chose: a short
+Start-here guide, the chapters and the appendices as separate PDFs, and a priority on every section.
+
+**Built.**
+- `docs/handbook/start-here.md` → `FlowOps_AI_Start_Here.pdf` (16 pages): reading paths, the
+  project on one page, current status, one architecture diagram, the twelve ideas that matter
+  most, LLM concepts in five minutes, numbers to know, top 20 interview questions, what not to
+  claim, and a must-know reading list **generated** from the priorities.
+- `docs/handbook/priorities.txt`: every numbered section is M / G / R (★ / ☆ / ▫); the mark is
+  appended to the heading, so the table of contents shows it. QA fails on a missing entry.
+- `build.py` now publishes three volumes (handbook 142 pages, reference 115) with a per-volume
+  running header, and re-extracts architecture-document diagrams every build.
+
+**Stale content found while writing the guide** (each checked against the code): front matter
+(said Phases 1–3, no LLM), Chapter 20 interview script (said after Phase 2, 172 tests), §1.8 (said
+every step Planned; Config A runs it, `test_damaged_item_refund_waits_for_approval_then_completes`),
+§2.7/§2.11 headings, Q26 (outbox "planned"), Q40. Figure 2.7 / `01` Figure 1.4 drew the Phase 1
+executor order; redrawn to the implemented order (replay right after permission; postconditions
+before commit). `03-state-machines-08` had drifted from its source because architecture diagrams
+were never re-extracted.
+
+**Lesson.** A summary layer forces a re-read of everything it summarises, which is where the stale
+statements surfaced. Each phase now ends with rewriting the guide.
+

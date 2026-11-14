@@ -118,7 +118,7 @@ errors, clock, money helpers) and `observability` are used by everyone and omitt
 | `agents` | Narrow LLM tasks with typed contracts: request understanding, choosing between permitted options, writing explanations | Prompt inputs built from validated facts | Pydantic objects (validated) or a typed failure | Touch the database; see secrets; be the final authority on anything |
 | `llm` | One interface over providers; timeouts, retries, structured-output validation, token and cost capture, fault injection | Messages, schema, tool specs | `LLMResult` (parsed output, usage, latency) or typed error | Know about business entities |
 | `retrieval` | Ingest policy documents, chunk, embed, hybrid search, return cited chunks | Query + metadata filters | Ranked chunks with scores and source ids | Decide anything; its output is untrusted text |
-| `tools` | Tool registry (typed specs) and `ToolExecutor`: validate → authorize → policy → approval gate → idempotency → transaction → postconditions → audit | Tool name, raw args, actor, run context | `ToolOutcome` (succeeded / blocked / failed, with reason) | Execute an unregistered tool; skip any guard stage |
+| `tools` | Tool registry (typed specs) and `ToolExecutor`: validate → authorize → idempotent replay → policy → approval gate → transaction (postconditions before commit) → audit | Tool name, raw args, actor, run context | `ToolOutcome` (succeeded / blocked / failed, with reason) | Execute an unregistered tool; skip any guard stage |
 | `policies` | Evaluate versioned business rules over facts | Action + facts | `PolicyDecision(allowed, requires_approval, violations, policy_refs)` | Call the LLM; have side effects |
 | `approvals` | Create approval requests, record decisions, check that an approval authorizes a specific payload | Action payload, approver | Approval state | Accept a decision from a non-human principal or from the requester |
 | `services` | Domain operations (create lead, generate invoice, process refund…), state-transition enforcement, invariants, row locking | Typed commands inside a transaction | Domain results | Call the LLM; open their own transactions (the executor owns the transaction) |
@@ -271,30 +271,30 @@ flowchart TD
   C -- no --> X2["REJECTED: validation_failed"]
   C -- yes --> D{"Actor holds the tool's permission? The workflow acts with the invoking user's permissions"}
   D -- no --> X3["REJECTED: unauthorized"]
-  D -- yes --> E{"Policy engine decision"}
+  D -- yes --> G{"Succeeded execution already recorded under this idempotency key?"}
+  G -- yes --> R["Return stored result (idempotent replay); nothing re-evaluated"]
+  G -- no --> E{"Policy engine decision"}
   E -- denied --> X4["REJECTED: policy_denied, with policy refs"]
   E -- requires approval --> F{"Approved approval exists for the same action and payload hash, unused and unexpired?"}
   F -- no --> X5["BLOCKED: approval_required; create or reuse a pending approval_request"]
-  F -- yes --> G
-  E -- allowed --> G{"Succeeded execution already recorded under this idempotency key?"}
-  G -- yes --> R["Return stored result (idempotent replay)"]
-  G -- no --> H["BEGIN; lock rows; run domain service; check invariants; insert tool_execution, audit row, outbox events; mark approval executed; COMMIT"]
-  H -- "error, or invariant violated" --> X6["ROLLBACK, then record failure in a separate transaction"]
-  H -- committed --> V{"Postconditions hold on read-back?"}
-  V -- no --> X7["verification_failed: escalate, never report success"]
-  V -- yes --> OK["SUCCEEDED (verified)"]
+  F -- yes --> H
+  E -- allowed --> H["Transaction: lock rows; run domain service; mark approval executed"]
+  H --> V{"Postconditions hold on read-back, before COMMIT?"}
+  V -- no --> X7["ROLLBACK; verification_failed: escalate, never report success"]
+  V -- yes --> W["Insert tool_execution, outbox events, audit row; COMMIT; SUCCEEDED (verified)"]
+  H -- "error (40001/40P01 retried with jitter)" --> X6["ROLLBACK, then record failure in a separate transaction"]
 ```
 
 *Figure 1.4 — ToolExecutor stages. The same executor serves Configs A and C and UI direct
 actions. Config B uses a reduced executor (validation + RBAC + DB constraints only; §4).*
 
-**Implementation note (Phase 3, 2026-11-13).** In `backend/app/tools/executor.py` the
-idempotent-replay check runs right after the permission check, *before* policy and the approval
-gate, not after them as drawn. Otherwise, replaying an action that already succeeded would be
-re-evaluated against an approval it has already consumed (`executed`) and wrongly blocked. Two
-more precisions: the approval payload hash also covers the amount of the target record, and
-postconditions are read back inside the transaction *before* commit, so a failed verification
-rolls the write back instead of leaving a committed but wrong state.
+**Implementation note (Phase 3, 2026-11-13; diagram redrawn 2026-11-14).** The figure shows the
+order implemented in `backend/app/tools/executor.py`. The Phase 1 design checked idempotent replay
+*after* policy and the approval gate; the code checks it right after permission, because a replayed
+action that already succeeded would otherwise be re-evaluated against an approval it has already
+consumed (`executed`) and wrongly blocked. Postconditions are read back inside the transaction
+*before* commit, so a failed verification rolls the write back instead of leaving a committed but
+wrong state. The approval payload hash also covers the amount of the target record.
 
 **Tool specification** (`tools/registry.py`, `DESIGNED`):
 
