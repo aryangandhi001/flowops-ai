@@ -8,12 +8,13 @@ again, and the executor re-checks everything before consuming the approval.
 import uuid
 from typing import Any, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from app.api.deps import ClockDep, CurrentUser, UnitSessionDep
-from app.api.routes.workflow_runs import ConfigADep
+from app.api.routes.actions import ExecutorDep
+from app.api.routes.workflow_runs import ConfigADep, get_config_c
 from app.approvals.service import APPROVER_PERMISSION, decide
 from app.core.canonical import to_jsonable
 from app.core.errors import NotFoundError
@@ -62,7 +63,8 @@ def get_approval(approval_id: uuid.UUID, session: UnitSessionDep,
 
 @router.post("/approvals/{approval_id}/decision")
 def decide_approval(approval_id: uuid.UUID, body: DecisionBody, session: UnitSessionDep,
-                    user: CurrentUser, clock: ClockDep, config_a: ConfigADep) -> dict[str, Any]:
+                    user: CurrentUser, clock: ClockDep, config_a: ConfigADep,
+                    request: Request, executor: ExecutorDep) -> dict[str, Any]:
     approval = decide(session, approval_id=approval_id, decider=user, decision=body.decision,
                       note=body.note, clock=clock)
     session.commit()
@@ -71,9 +73,11 @@ def decide_approval(approval_id: uuid.UUID, body: DecisionBody, session: UnitSes
     # executor re-reads this approval and re-runs every guard.
     run_id = approval.requested_by_run_id
     run = session.get(WorkflowRun, run_id) if run_id else None
-    if run is not None and run.status == "awaiting_approval" \
-            and run.system_config == SystemConfig.DETERMINISTIC:
-        resumed = config_a.resume(session, run_id=run.id)
+    if run is not None and run.status == "awaiting_approval" and run.system_config in (
+            SystemConfig.DETERMINISTIC, SystemConfig.FLOWOPS):
+        resumed = (config_a.resume(session, run_id=run.id)
+                   if run.system_config == SystemConfig.DETERMINISTIC
+                   else get_config_c(request, executor, clock).resume(session, run_id=run.id))
         view["run"] = {"id": str(resumed.id), "status": resumed.status,
                        "outcome": to_jsonable(resumed.outcome)}
     return view

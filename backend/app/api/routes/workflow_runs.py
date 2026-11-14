@@ -1,10 +1,11 @@
 """Workflow runs (docs/architecture/04-api-contracts.md §2.2).
 
 ``POST /workflow-runs`` executes inline until the run is terminal or awaiting approval (ADR-0008).
-Only ``system_config = "deterministic"`` (Config A) exists so far; the LLM configurations arrive
-in Phases 4-5 and are refused until then rather than silently falling back.
+``deterministic`` is Config A (rules), ``basic_llm`` Config B (a plain LLM tool loop on the reduced
+executor; the ablation baseline) and ``flowops`` Config C (the LangGraph workflow).
 """
 
+import threading
 import uuid
 from typing import Annotated, Any, Literal
 
@@ -16,17 +17,21 @@ from sqlalchemy import select
 from app.api.deps import ClockDep, CurrentUser, UnitSessionDep
 from app.api.routes.actions import ExecutorDep
 from app.core.canonical import sha256_hex, to_jsonable
+from app.core.config import Settings
 from app.core.errors import (
     ConflictError,
     ForbiddenError,
     IdempotencyKeyReusedError,
     NotFoundError,
-    ValidationFailedError,
 )
 from app.core.security import Permission, Role, has_permission
+from app.llm import client_from_settings
 from app.models import ApprovalRequest, Escalation, ToolExecution, WorkflowRun, WorkflowStep
 from app.models.enums import RunChannel
 from app.workflows.config_a.driver import ConfigA
+from app.workflows.config_b.driver import ConfigB
+from app.workflows.config_c.checkpoint import make_checkpointer
+from app.workflows.config_c.driver import ConfigC
 
 router = APIRouter(tags=["workflow runs"])
 
@@ -42,6 +47,34 @@ def get_config_a(executor: ExecutorDep, clock: ClockDep) -> ConfigA:
 
 
 ConfigADep = Annotated[ConfigA, Depends(get_config_a)]
+
+_checkpointer_lock = threading.Lock()
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
+
+
+def _local_model(settings: Settings) -> bool:
+    return settings.llm_provider == "openai_compatible" and any(
+        host in settings.llm_base_url for host in LOCAL_HOSTS)
+
+
+def get_config_c(request: Request, executor: ExecutorDep, clock: ClockDep) -> ConfigC:
+    """Config C with the process-wide checkpointer (one small pool, opened on first use)."""
+    state = request.app.state
+    with _checkpointer_lock:
+        if getattr(state, "checkpointer", None) is None:
+            state.checkpointer, state.checkpoint_pool = make_checkpointer(
+                state.settings, test=state.settings.env == "test")
+    settings = state.settings
+    return ConfigC(executor, clock=clock, llm=client_from_settings(settings),
+                   checkpointer=state.checkpointer, local_model=_local_model(settings))
+
+
+def get_config_b(request: Request, executor: ExecutorDep, clock: ClockDep) -> ConfigB:
+    """Config B: same registry, gateway, clock and model as C, but the reduced executor."""
+    settings = request.app.state.settings
+    return ConfigB(executor.registry, clock=clock, llm=client_from_settings(settings),
+                   gateway=executor.gateway, local_model=_local_model(settings))
+
 
 
 def run_view(session: Any, run: WorkflowRun, *, detail: bool) -> dict[str, Any]:
@@ -76,9 +109,7 @@ def run_view(session: Any, run: WorkflowRun, *, detail: bool) -> dict[str, Any]:
 
 @router.post("/workflow-runs")
 def submit_run(body: RunRequest, request: Request, session: UnitSessionDep, user: CurrentUser,
-               config_a: ConfigADep) -> JSONResponse:
-    if body.system_config != "deterministic":
-        raise ValidationFailedError(f"system_config '{body.system_config}' is not implemented yet")
+               config_a: ConfigADep, executor: ExecutorDep, clock: ClockDep) -> JSONResponse:
     key = request.headers.get("Idempotency-Key")
     if key is not None:
         existing = session.scalar(select(WorkflowRun).where(
@@ -91,8 +122,12 @@ def submit_run(body: RunRequest, request: Request, session: UnitSessionDep, user
                                     extra={"run_id": str(existing.id)})
             return JSONResponse(run_view(session, existing, detail=False), status_code=200,
                                 headers={"Idempotent-Replayed": "true"})
-    run = config_a.submit(session, actor=user, text=body.request_text, channel=RunChannel.API,
-                          idempotency_key=key)
+    # B and C are built only when asked for, so Config A requests never open the checkpointer.
+    driver: ConfigA | ConfigB | ConfigC = (
+        get_config_c(request, executor, clock) if body.system_config == "flowops" else
+        get_config_b(request, executor, clock) if body.system_config == "basic_llm" else config_a)
+    run = driver.submit(session, actor=user, text=body.request_text, channel=RunChannel.API,
+                        idempotency_key=key)
     return JSONResponse(run_view(session, run, detail=False), status_code=201)
 
 

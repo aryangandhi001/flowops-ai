@@ -76,7 +76,7 @@ class RunRecorder:
         self.run.current_node = node
         try:
             yield handle
-        except Exception as exc:
+        except BaseException as exc:      # BaseException too: an interrupted step is not a success
             status, error = StepStatus.FAILED, exc
             raise
         finally:

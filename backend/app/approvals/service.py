@@ -20,6 +20,7 @@ from app.core.clock import Clock
 from app.core.errors import (
     ApprovalExpiredError,
     ForbiddenError,
+    ForbiddenRoleError,
     NotFoundError,
     SelfApprovalForbiddenError,
 )
@@ -49,7 +50,7 @@ def decide(session: Session, *, approval_id: uuid.UUID, decider: User, decision:
     if decider.id == approval.requested_by_user_id:
         raise SelfApprovalForbiddenError("the requester cannot decide their own approval")
     if not has_permission(decider.role, APPROVER_PERMISSION[approval.action_type]):
-        raise ForbiddenError(
+        raise ForbiddenRoleError(
             f"role '{decider.role}' cannot decide {approval.action_type} approvals")
     now = clock.now()
     if approval.status == ApprovalStatus.PENDING and approval.expires_at <= now:

@@ -37,6 +37,11 @@ class ForbiddenError(FlowOpsError):
     title = "Forbidden"
 
 
+class ForbiddenRoleError(ForbiddenError):
+    code = "FORBIDDEN_ROLE"
+    title = "Role lacks the permission for this decision"
+
+
 class SelfApprovalForbiddenError(ForbiddenError):
     code = "SELF_APPROVAL_FORBIDDEN"
     title = "Requester cannot approve their own request"

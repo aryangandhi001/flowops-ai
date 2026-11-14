@@ -33,31 +33,32 @@ graph).
 Small open item from Phase 3: a negative control for `test_concurrency.py`.
 Ollama is stopped (`make llm-up` before live work).
 
-**Phase 5 started 2026-11-14 ~00:35 (paused ~00:55; nothing run, nothing installed: host reserved for ORION).**
-Written, untested: Config C graph (`app/workflows/config_c/`: state, nodes, graph with `EDGES`
-table, PostgresSaver checkpointer in schema `langgraph`, driver with submit/resume/recover),
-migration `0002_langgraph_schema.py`, run-level `workflows/verify.py`, API wiring
-(`system_config=flowops`, inline resume on approval), `tests/test_config_c.py` (14 edge
-scenarios + restart/forged-resume/failure-matrix/HTTP tests), `tests/test_bypass.py` (12 attempts
-mapped), Config B started (`app/workflows/config_b/`: read tools, JSON tool loop, reduced executor
-mode `ToolExecutor(reduced=True)`, prompt `tool_loop.md`; no tests yet, route still refuses
-`basic_llm`). Also: Config A `delivery_issue` split into `support_context` / `remedy_plan` /
-`execute_remedy` (behaviour-preserving); latent bug fixed (expired approval resume went
-running→cancelled, an illegal transition); `FORBIDDEN_ROLE` error added (spec 04/05);
-`pe.return_window`; `RunRecorder.step` marks BaseException as failed.
+**Phase 5 code complete (2026-11-14 11:50), uncommitted on `phase-4-llm`; all four exit criteria
+met by tests.** `make check`: 872 passed, 4 live skipped; ruff + `mypy --strict` clean (125 files).
+LangGraph 1.2.22 + `langgraph-checkpoint-postgres` 3.2.1. Dev DB migrated to 0002 (4 checkpoint
+tables in schema `langgraph`).
+- Config C (`workflows/config_c/`): `test_config_c.py` (scenarios cover every edge in
+  `graph.EDGES`; restart; failure matrix) + `test_bypass.py` (12 attempts mapped).
+- Config B (`workflows/config_b/`, reduced executor): `test_config_b.py` (14), including two tests
+  that pin down what B lacks (a ₹14,160 refund processed with no approval; a repeated call writes
+  twice). `basic_llm` enabled in `POST /workflow-runs`.
+- Bugs found on first run: runtime parameter must be named `runtime`; `Command(resume={})` is
+  treated as no resume; enum pickled into checkpoints (now strict serializer + test guard, negative
+  control done); Config B without a model made an illegal `received → failed` transition.
+Failure matrix (`01` §8.4) → tests: timeout `test_scenario[model_down_and_rules_fail]`; invalid
+output `test_invalid_output_twice_falls_back_to_the_rule_parser_in_the_graph`; DB connection
+`test_lost_db_connection_in_execute_is_retried_without_duplicates`; crash
+`test_crash_between_request_and_process_resumes_from_the_checkpoint`; gateway
+`test_reconciliation.py`, `test_scenario[payout_fails]`; verification
+`test_verification_mismatch_fails_the_run`; rejected `test_scenario[approval_rejected]`.
+Not yet: live run of B and C on the local model (Ollama off during ORION's window), handbook.
 
 **Resume order (important):**
-1. ~~Commit Phase 4 without Phase 5~~ (done). The Phase 5 files are in `stash@{0}` ("phase5-wip");
-   a tarball copy was made in the session scratchpad. `git stash pop` brings them back, including
-   the Makefile `migrate`/`migrate-test` lines (they were reverted before the Phase 4 commit and
-   must be re-added: `&& cd backend && python -m app.workflows.config_c.checkpoint --setup [--test]`).
-2. `uv add "langgraph>=1,<2" langgraph-checkpoint-postgres` (pinned cores 8-11, nice 19), verify the
-   API names used (`context_schema`/`Runtime`, `retry_policy=`, `durability="sync"`,
-   `PostgresSaver(pool)`), run the Config A tests first (refactor), then Config C, then bypass.
-3. Config B tests + enable `basic_llm` in the route; handbook Chapters 9–10.
-4. Handbook is now three volumes (Start Here / Technical Handbook / Reference) with section
-   priorities in `docs/handbook/priorities.txt`. At the end of Phase 5: write Chapters 9–10, give
-   every new section a priority, and rewrite `docs/handbook/start-here.md` (status, numbers, ideas).
+1. Commit Phase 5 code (ask the owner first).
+2. Live smoke run of Configs B and C on `qwen2.5:3b` (`make llm-up`; only when ORION is not
+   running a window).
+3. Handbook: Chapters 9 (LangGraph) and 10 (agentic AI) in full; priorities for their sections;
+   update Ch. 1 §1.7, 11, 13, 14, 18, 19, 20; rewrite `start-here.md`; `make handbook` + QA.
 
 ## Phase status
 
@@ -67,7 +68,7 @@ running→cancelled, an illegal transition); `FORBIDDEN_ROLE` error added (spec 
 | 2 Backend and database foundation | **Done**, committed `954c083` | all exit criteria in `08` §Phase 2 pass; see below |
 | 3 Deterministic workflows + Config A | **Done** (gate reviewed 2026-11-13 19:45): executor, policy engine, approvals, audit chain, outbox + worker, gateway + stuck-payout reconciler, 24 tools, direct-action API, Config A. Part 1 `fc9b91f`, part 2 `4afbfd0`, part 3 "Phase 3 (part 3)" | 737 tests pass; the ten required tests, transition tables, thread races and audit-chain tamper tests are mapped in handbook §11.7 (every cited test checked to exist) |
 | 4 LLM integration and retrieval | **Done** 2026-11-14: LLM layer, agent tasks, Anthropic adapter, retrieval + measured metrics, local model (part 1 `390d6f7`); experiments, handbook Ch. 5–8 (part 2). Exit criterion 2 met at task level; the Config C half moves to Phase 5 | `test_llm.py`, `test_agents.py` (each task: valid, invalid → repair → fallback, timeout → retry → fallback, out-of-list choice rejected) |
-| 5 LangGraph Config C, Config B | **In progress** (code written, untested, stashed) | — |
+| 5 LangGraph Config C, Config B | **Code done, exit criteria met** (uncommitted); handbook Ch. 9–10 owed | `test_config_c.py`, `test_bypass.py`, `test_config_b.py`; 872 tests |
 | 6–10 | Not started | — |
 
 ### Phase 2 exit criteria: evidence

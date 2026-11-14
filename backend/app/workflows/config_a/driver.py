@@ -23,6 +23,8 @@ from app.workflows.config_a import playbooks as pb
 from app.workflows.config_a.parser import Intent, parse
 from app.workflows.runs import MAX_REQUEST_CHARS, RunRecorder
 
+CLOSED_WITHOUT_DECISION = ("expired", "cancelled")
+
 
 class ConfigA:
     def __init__(self, executor: ToolExecutor, *, clock: Clock) -> None:
@@ -92,7 +94,10 @@ class ConfigA:
         state = dict(run.outcome["resume"])
         intent = run.intent or ""
         workflow_type = run.workflow_type or WorkflowType.SUPPORT
-        rec.move(RunStatus.RUNNING)
+        if status not in CLOSED_WITHOUT_DECISION:
+            # Expired / cancelled: the cleanup below runs while the run is still
+            # awaiting_approval, which may only move to cancelled (03 Figure 3.1).
+            rec.move(RunStatus.RUNNING)
         with rec.step("await_approval", approval_request_id=str(approval.id) if approval else None
                       ) as st:
             st.output = {"approval_status": status}

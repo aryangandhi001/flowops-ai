@@ -163,6 +163,16 @@ def _within_return_window(p: PolicySet, *, now: dt.datetime, order_status: Order
     return []
 
 
+def return_window(p: PolicySet, *, now: dt.datetime, order_status: OrderStatus,
+                  delivered_at: dt.datetime | None) -> PolicyDecision:
+    """The window check alone, before any amount exists (Config C's ``check_policy`` pre-check;
+    the executor still runs the full :func:`refund_eligibility` at write time)."""
+    key = "support.return_window_days"
+    violations = _within_return_window(p, now=now, order_status=order_status,
+                                       delivered_at=delivered_at)
+    return _deny(violations, p.ref(key)) if violations else _allow(p.ref(key))
+
+
 def refund_eligibility(p: PolicySet, *, now: dt.datetime, order_status: OrderStatus,
                        delivered_at: dt.datetime | None, amount: Decimal,
                        refundable_balance: Decimal) -> PolicyDecision:

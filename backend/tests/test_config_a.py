@@ -224,6 +224,8 @@ def test_run_over_http_with_inline_resume(client: TestClient, db: Session) -> No
     assert decided.status_code == 200, decided.text
     assert decided.json()["run"]["status"] == "completed"
 
-    llm = client.post("/api/v1/workflow-runs", json=body | {"system_config": "flowops"},
-                      headers=agent)
-    assert llm.status_code == 400                                       # not implemented yet
+    # Config B has no deterministic fallback: without a configured model it fails, visibly.
+    basic = client.post("/api/v1/workflow-runs", json=body | {"system_config": "basic_llm"},
+                        headers=agent)
+    assert basic.status_code == 201, basic.text
+    assert basic.json()["status"] == "failed" and basic.json()["error_code"] == "LLM_DISABLED"

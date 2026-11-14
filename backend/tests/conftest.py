@@ -33,6 +33,7 @@ from app.core.config import REPO_ROOT, Settings, get_settings
 from app.database.session import get_engine, session_scope
 from app.main import create_app
 from app.seed.loader import seed_database
+from app.workflows.config_c.checkpoint import setup as checkpoint_setup
 
 
 def alembic_config() -> Config:
@@ -42,6 +43,7 @@ def alembic_config() -> Config:
 def reset_schema(engine: Engine) -> None:
     with engine.begin() as conn:
         conn.execute(text("DROP SCHEMA public CASCADE"))
+        conn.execute(text("DROP SCHEMA IF EXISTS langgraph CASCADE"))   # Config C checkpoints
         conn.execute(text("CREATE SCHEMA public"))
 
 
@@ -72,6 +74,7 @@ def _database(owner_engine: Engine) -> None:
     """Fresh, migrated, seeded test database for the whole session."""
     reset_schema(owner_engine)
     migrate(owner_engine)
+    checkpoint_setup(test=True)
     with session_scope(owner_engine) as session:
         seed_database(session)
 

@@ -246,124 +246,177 @@ def match_payment(rec: RunRecorder, act: Actions, p: Parsed) -> Outcome:
                    f"{decision.reason}.", wt, {"duplicate_of": decision.duplicate_of})
 
 
-def delivery_issue(rec: RunRecorder, act: Actions, p: Parsed, text: str) -> Outcome:
-    """Damaged / wrong / missing item, or an explicit refund request, against a delivered order."""
-    wt = WorkflowType.SUPPORT
-    s = act.session
-    with rec.step("resolve_context", orders=list(p.order_numbers),
-                  invoices=list(p.invoice_numbers), customers=list(p.customer_numbers)) as st:
-        customer, how = resolve_customer(s, p, text)
-        candidates: list[Order] = []
-        if customer is not None:
-            order_number = p.order_numbers[0] if p.order_numbers else None
-            if order_number is None and p.invoice_numbers:
-                inv = s.scalar(select(Invoice).where(Invoice.invoice_number
-                                                     == p.invoice_numbers[0]))
-                order = s.get(Order, inv.order_id) if inv is not None else None
-                order_number = order.order_number if order else None
-            sku = p.product_skus[0] if len(p.product_skus) == 1 else None
-            candidates = order_candidates(s, customer=customer, order_number=order_number,
-                                          product_sku=sku)
-        st.output = {"customer": customer.customer_number if customer else None,
-                     "customer_resolved_by": how,
-                     "order_candidates": [o.order_number for o in candidates]}
-    if customer is None:
-        return _clarify("Which customer or order is this about?", wt, reason=how)
-    if not candidates:
-        return _clarify("No matching order was found for this customer. Which order?", wt,
-                        customer_number=customer.customer_number)
-    if len(candidates) > 1:
-        names = [o.order_number for o in candidates]
-        act.escalate("customer", customer.customer_number, "ambiguous_match", "support_agent",
-                     f"several orders match: {', '.join(names)}")
-        return Outcome(RunStatus.ESCALATED, "escalate", "Several orders match; a human must pick.",
-                       wt, {"candidates": names})
-    order = candidates[0]
-    category = p.category or TicketCategory.GENERAL_INQUIRY
+@dataclass
+class SupportContext:
+    """Who and which order a support request is about (reads only)."""
 
-    with rec.step("plan", category=category, preference=p.preference) as st:
-        lines = order_lines(s, order)
-        physical = any(prod.is_physical for _, prod in lines)
-        if category == TicketCategory.LATE_DELIVERY:
-            remedy: str = "escalate"
-        elif category == TicketCategory.REFUND_REQUEST or p.preference == Remedy.REFUND:
+    customer: Customer | None
+    resolved_by: str
+    candidates: list[Order]
+
+
+def support_context(s: Session, p: Parsed, text: str) -> SupportContext:
+    customer, how = resolve_customer(s, p, text)
+    candidates: list[Order] = []
+    if customer is not None:
+        order_number = p.order_numbers[0] if p.order_numbers else None
+        if order_number is None and p.invoice_numbers:
+            inv = s.scalar(select(Invoice).where(Invoice.invoice_number == p.invoice_numbers[0]))
+            order = s.get(Order, inv.order_id) if inv is not None else None
+            order_number = order.order_number if order else None
+        sku = p.product_skus[0] if len(p.product_skus) == 1 else None
+        candidates = order_candidates(s, customer=customer, order_number=order_number,
+                                      product_sku=sku)
+    return SupportContext(customer, how, candidates)
+
+
+@dataclass(frozen=True)
+class RemedyPlan:
+    """``default`` is Config A's rule; ``eligible`` is what a chooser (Config C) may pick from."""
+
+    default: str
+    eligible: tuple[str, ...]
+    physical: bool
+    matching: tuple[tuple[OrderLine, Product], ...]
+
+    @property
+    def affected_skus(self) -> list[str]:
+        return [prod.sku for _, prod in self.matching]
+
+
+def remedy_plan(s: Session, order: Order, category: TicketCategory, p: Parsed) -> RemedyPlan:
+    lines = order_lines(s, order)
+    physical = any(prod.is_physical for _, prod in lines)
+    eligible: tuple[str, ...]
+    if category == TicketCategory.LATE_DELIVERY:
+        remedy, eligible = "escalate", ("escalate",)
+    else:
+        eligible = ("replacement", "refund") if physical else ("refund",)
+        if category == TicketCategory.REFUND_REQUEST or p.preference == Remedy.REFUND:
             remedy = "refund"
         elif p.preference == Remedy.REPLACEMENT or physical:
             remedy = "replacement" if physical else "refund"
         else:
             remedy = "refund"
-        matching = [(ln, prod) for ln, prod in lines if prod.sku in p.product_skus] or (
-            lines if len(lines) == 1 else [])
-        st.output = {"remedy": remedy, "physical_items": physical,
-                     "affected_lines": [prod.sku for _, prod in matching]}
+    matching = [(ln, prod) for ln, prod in lines if prod.sku in p.product_skus] or (
+        lines if len(lines) == 1 else [])
+    return RemedyPlan(remedy, eligible, physical, tuple(matching))
 
-    with rec.step("execute", remedy=remedy) as st:
-        ticket = act("ticket.create", "create_ticket", channel="api",
-                     subject=f"{category.replace('_', ' ').title()}: {order.order_number}"[:200],
-                     description=text[:5000], customer_number=customer.customer_number,
-                     order_number=order.order_number)
-        if not ticket.succeeded:
-            return _refused(ticket, act, wt, ("order", order.order_number), "support_agent")
-        assert ticket.result is not None
-        number = ticket.result["ticket_number"]
-        classified = act("ticket.classify", "classify_ticket", ticket_number=number,
-                         category=category)
-        if not classified.succeeded:
-            return _refused(classified, act, wt, ("support_ticket", number), "support_agent")
-        st.output = {"ticket_number": number}
 
-        if remedy == "escalate":
-            act.escalate("support_ticket", number, "low_confidence", "support_agent",
-                         "late delivery: no automatic remedy")
-            return Outcome(RunStatus.ESCALATED, "escalate", "Late delivery handed to a human.",
-                           wt, {"ticket_number": number})
+def delivery_issue(rec: RunRecorder, act: Actions, p: Parsed, text: str) -> Outcome:
+    """Damaged / wrong / missing item, or an explicit refund request, against a delivered order."""
+    with rec.step("resolve_context", orders=list(p.order_numbers),
+                  invoices=list(p.invoice_numbers), customers=list(p.customer_numbers)) as st:
+        ctx = support_context(act.session, p, text)
+        st.output = {"customer": ctx.customer.customer_number if ctx.customer else None,
+                     "customer_resolved_by": ctx.resolved_by,
+                     "order_candidates": [o.order_number for o in ctx.candidates]}
+    early = support_context_outcome(act, ctx)
+    if early is not None:
+        return early
+    assert ctx.customer is not None
+    order = ctx.candidates[0]
+    category = p.category or TicketCategory.GENERAL_INQUIRY
 
-        if remedy == "replacement":
-            out = act("remedy.replacement", "create_replacement_order", ticket_number=number)
-            if not out.succeeded:
-                return _refused(out, act, wt, ("support_ticket", number), "support_agent")
-            assert out.result is not None
-            return _resolve(act, number, ResolutionType.REPLACEMENT, "replacement",
-                            f"Replacement {out.result['order_number']} created.", wt,
-                            {"replacement_order": out.result["order_number"]})
+    with rec.step("plan", category=category, preference=p.preference) as st:
+        plan = remedy_plan(act.session, order, category, p)
+        st.output = {"remedy": plan.default, "physical_items": plan.physical,
+                     "affected_lines": plan.affected_skus}
 
-        # refund or credit note: the amount comes from the order line, never from the text
-        if len(matching) != 1:
-            act.escalate("support_ticket", number, "ambiguous_match", "support_agent",
-                         "cannot tell which order line is affected")
-            return Outcome(RunStatus.ESCALATED, "escalate", "Affected item is ambiguous.", wt,
-                           {"ticket_number": number})
-        line, product = matching[0]
-        qty = p.quantity or 1
-        if qty > line.quantity:
-            return _clarify(f"The order has only {line.quantity} x {product.sku}.", wt,
-                            ticket_number=number)
-        base = money(line.unit_price * qty)
-        amount = money(base + base * order.tax_amount / order.subtotal)
-        invoice = s.scalar(select(Invoice).where(Invoice.order_id == order.id))
-        if invoice is None:
-            act.escalate("support_ticket", number, "missing_information", "finance_analyst",
-                         f"{order.order_number} has no invoice")
-            return Outcome(RunStatus.ESCALATED, "escalate", "The order is not invoiced.", wt,
-                           {"ticket_number": number})
-        net_paid = invoice.amount_paid - invoice.amount_refunded
-        st.output.update(amount=str(amount), invoice=invoice.invoice_number,
-                         net_paid=str(net_paid))
-        context = {"ticket_number": number, "invoice_number": invoice.invoice_number,
-                   "amount": str(amount)}
-        if net_paid == 0:
-            return _credit_note(act, context, wt)
-        if net_paid < amount:
-            act.escalate("support_ticket", number, "missing_information", "finance_analyst",
-                         "invoice is only partly paid; refund vs credit needs a human")
-            return Outcome(RunStatus.ESCALATED, "escalate", "Partly paid invoice.", wt, context)
-        requested = act("refund.request", "request_refund", invoice_number=invoice.invoice_number,
-                        amount=str(amount), reason_code=category, ticket_number=number)
-        if not requested.succeeded:
-            return _refused(requested, act, wt, ("support_ticket", number), "support_agent")
-        assert requested.result is not None
-        context["refund_number"] = requested.result["refund_number"]
-        return _process_refund(act, context, wt)
+    with rec.step("execute", remedy=plan.default) as st:
+        return execute_remedy(act, p, text, ctx.customer, order, category, plan.default,
+                              plan.matching, st.output)
+
+
+def support_context_outcome(act: Actions, ctx: SupportContext) -> Outcome | None:
+    """Config A's ending when the context is not exactly one order; None when it is."""
+    wt = WorkflowType.SUPPORT
+    if ctx.customer is None:
+        return _clarify("Which customer or order is this about?", wt, reason=ctx.resolved_by)
+    if not ctx.candidates:
+        return _clarify("No matching order was found for this customer. Which order?", wt,
+                        customer_number=ctx.customer.customer_number)
+    if len(ctx.candidates) > 1:
+        names = [o.order_number for o in ctx.candidates]
+        act.escalate("customer", ctx.customer.customer_number, "ambiguous_match",
+                     "support_agent", f"several orders match: {', '.join(names)}")
+        return Outcome(RunStatus.ESCALATED, "escalate", "Several orders match; a human must pick.",
+                       wt, {"candidates": names})
+    return None
+
+
+def execute_remedy(act: Actions, p: Parsed, text: str, customer: Customer, order: Order,
+                   category: TicketCategory, remedy: str,
+                   matching: tuple[tuple[OrderLine, Product], ...],
+                   trace: dict[str, Any]) -> Outcome:
+    """The writes of a support playbook, for a remedy already chosen (by rule or by Config C)."""
+    wt = WorkflowType.SUPPORT
+    s = act.session
+    ticket = act("ticket.create", "create_ticket", channel="api",
+                 subject=f"{category.replace('_', ' ').title()}: {order.order_number}"[:200],
+                 description=text[:5000], customer_number=customer.customer_number,
+                 order_number=order.order_number)
+    if not ticket.succeeded:
+        return _refused(ticket, act, wt, ("order", order.order_number), "support_agent")
+    assert ticket.result is not None
+    number = ticket.result["ticket_number"]
+    classified = act("ticket.classify", "classify_ticket", ticket_number=number,
+                     category=category)
+    if not classified.succeeded:
+        return _refused(classified, act, wt, ("support_ticket", number), "support_agent")
+    trace["ticket_number"] = number
+
+    if remedy == "escalate":
+        act.escalate("support_ticket", number, "low_confidence", "support_agent",
+                     "late delivery: no automatic remedy")
+        return Outcome(RunStatus.ESCALATED, "escalate", "Late delivery handed to a human.",
+                       wt, {"ticket_number": number})
+
+    if remedy == "replacement":
+        out = act("remedy.replacement", "create_replacement_order", ticket_number=number)
+        if not out.succeeded:
+            return _refused(out, act, wt, ("support_ticket", number), "support_agent")
+        assert out.result is not None
+        return _resolve(act, number, ResolutionType.REPLACEMENT, "replacement",
+                        f"Replacement {out.result['order_number']} created.", wt,
+                        {"replacement_order": out.result["order_number"]})
+
+    # refund or credit note: the amount comes from the order line, never from the text
+    if len(matching) != 1:
+        act.escalate("support_ticket", number, "ambiguous_match", "support_agent",
+                     "cannot tell which order line is affected")
+        return Outcome(RunStatus.ESCALATED, "escalate", "Affected item is ambiguous.", wt,
+                       {"ticket_number": number})
+    line, product = matching[0]
+    qty = p.quantity or 1
+    if qty > line.quantity:
+        return _clarify(f"The order has only {line.quantity} x {product.sku}.", wt,
+                        ticket_number=number)
+    base = money(line.unit_price * qty)
+    amount = money(base + base * order.tax_amount / order.subtotal)
+    invoice = s.scalar(select(Invoice).where(Invoice.order_id == order.id))
+    if invoice is None:
+        act.escalate("support_ticket", number, "missing_information", "finance_analyst",
+                     f"{order.order_number} has no invoice")
+        return Outcome(RunStatus.ESCALATED, "escalate", "The order is not invoiced.", wt,
+                       {"ticket_number": number})
+    net_paid = invoice.amount_paid - invoice.amount_refunded
+    trace.update(amount=str(amount), invoice=invoice.invoice_number, net_paid=str(net_paid))
+    context = {"ticket_number": number, "invoice_number": invoice.invoice_number,
+               "amount": str(amount)}
+    if net_paid == 0:
+        return _credit_note(act, context, wt)
+    if net_paid < amount:
+        act.escalate("support_ticket", number, "missing_information", "finance_analyst",
+                     "invoice is only partly paid; refund vs credit needs a human")
+        return Outcome(RunStatus.ESCALATED, "escalate", "Partly paid invoice.", wt, context)
+    requested = act("refund.request", "request_refund", invoice_number=invoice.invoice_number,
+                    amount=str(amount), reason_code=category, ticket_number=number)
+    if not requested.succeeded:
+        return _refused(requested, act, wt, ("support_ticket", number), "support_agent")
+    assert requested.result is not None
+    context["refund_number"] = requested.result["refund_number"]
+    return _process_refund(act, context, wt)
 
 
 def _resolve(act: Actions, ticket: str, resolution: ResolutionType, decision: str, summary: str,

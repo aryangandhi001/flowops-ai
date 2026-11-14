@@ -105,10 +105,16 @@ def _actor_type(actor: User) -> ActorType:
 
 
 class ToolExecutor:
-    def __init__(self, registry: ToolRegistry, *, clock: Clock, gateway: Any = None) -> None:
+    def __init__(self, registry: ToolRegistry, *, clock: Clock, gateway: Any = None,
+                 reduced: bool = False) -> None:
+        """``reduced=True`` is Config B's executor (``01`` §4): argument validation, RBAC, the
+        domain handler's own checks, database constraints and audit, but **no** policy engine,
+        approval gate, idempotent replay or postcondition verification. It exists only so the
+        benchmark can measure what the control layer adds; nothing else may construct it."""
         self.registry = registry
         self.clock = clock
         self.gateway = gateway
+        self.reduced = reduced
 
     # --- public entry point --------------------------------------------------------------------
 
@@ -147,15 +153,17 @@ class ToolExecutor:
             return self._blocked(**base, status=S.UNAUTHORIZED, code="FORBIDDEN",
                                  detail=f"role '{actor.role}' lacks '{spec.permission}'")
 
+        ctx = ToolContext(session=session, actor=actor, run_id=run_id, clock=self.clock,
+                          policies=policies, step_id=step_id, gateway=self.gateway)
+        if self.reduced:
+            return self._run(ctx, spec, parsed, None, None, base, verify=False)
+
         replay = session.scalar(select(ToolExecution).where(
             ToolExecution.idempotency_key == base["op_key"],
             ToolExecution.status == S.SUCCEEDED))
         if replay is not None:
             session.rollback()          # nothing written; release the read snapshot
             return ToolOutcome(S.SUCCEEDED, tool, replay.id, replay.result, replayed=True)
-
-        ctx = ToolContext(session=session, actor=actor, run_id=run_id, clock=self.clock,
-                          policies=policies, step_id=step_id, gateway=self.gateway)
         try:
             decision = spec.policy(ctx, parsed) if spec.policy else None
         except FlowOpsError as exc:
@@ -231,7 +239,7 @@ class ToolExecutor:
 
     def _run(self, ctx: ToolContext, spec: ToolSpec, parsed: BaseModel,
              decision: PolicyDecision | None, approval: ApprovalRequest | None,
-             base: dict[str, Any]) -> ToolOutcome:
+             base: dict[str, Any], *, verify: bool = True) -> ToolOutcome:
         session = ctx.session
         started = time.monotonic()
         for attempt in range(1, MAX_TRANSIENT_RETRIES + 2):
@@ -243,7 +251,8 @@ class ToolExecutor:
                 session.flush()
                 if approval is not None:
                     self._consume_approval(session, approval)
-                violations = spec.postconditions(ctx, parsed, result) if spec.postconditions else []
+                violations = (spec.postconditions(ctx, parsed, result)
+                              if spec.postconditions and verify else [])
                 if violations:
                     savepoint.rollback()
                     return self._blocked(**base, status=S.VERIFICATION_FAILED,

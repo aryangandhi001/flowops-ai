@@ -20,11 +20,11 @@ db-up:  ## Start local PostgreSQL
 db-down:  ## Stop local PostgreSQL
 	@scripts/db.sh stop
 
-migrate:  ## Upgrade the dev database to head (owner role)
-	@$(ENV) alembic upgrade head
+migrate:  ## Upgrade the dev database to head and set up Config C checkpoint tables (owner role)
+	@$(ENV) alembic upgrade head && cd backend && python -m app.workflows.config_c.checkpoint --setup
 
 migrate-test:  ## Upgrade the test database to head (tests also rebuild it themselves)
-	@$(ENV) alembic -x test=1 upgrade head
+	@$(ENV) alembic -x test=1 upgrade head && cd backend && python -m app.workflows.config_c.checkpoint --setup --test
 
 seed:  ## Load policies + base world into the dev database (idempotent)
 	@$(ENV) cd backend && python -m app.seed

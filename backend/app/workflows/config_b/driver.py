@@ -1,0 +1,193 @@
+"""Config B: a basic LLM tool-calling loop (docs/architecture/01-architecture.md §4, ``06``).
+
+The ablation baseline "C minus the control layer": the model reads the request and the policies
+as text, chooses any tool in any order, and writes the arguments itself. Every write goes through
+the **reduced** executor (validation, RBAC, domain checks, database constraints, audit) but with
+no policy engine, no approval gate, no idempotent replay and no verification. B is meant to be a
+competent naive implementation, not a strawman: same model, same structured-output machinery
+(retry, one repair), same tools, the policy values in its prompt, a turn budget.
+
+Tool calls use a JSON action protocol ({"action": "call_tool", "tool": ..., "args": {...}})
+through :func:`app.llm.structured.call_structured`, with the tool name constrained to the catalog
+by the sent schema. Native function calling would be the alternative; the JSON protocol keeps
+every provider on the same code path, which matters for a fair comparison.
+"""
+
+import json
+from collections.abc import Sequence
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from sqlalchemy.orm import Session
+
+from app.agents.prompt_loader import fence_untrusted, load_prompt
+from app.core.canonical import to_jsonable
+from app.core.clock import Clock
+from app.core.security import has_permission
+from app.llm.base import LlmClient, LlmRequest, Message
+from app.llm.recorder import persist_calls
+from app.llm.structured import call_structured
+from app.models import User, WorkflowRun
+from app.models.enums import LlmPurpose, RunChannel, RunStatus, SystemConfig
+from app.policies.engine import load_active_policies
+from app.tools.executor import ToolExecutor
+from app.tools.registry import ToolRegistry
+from app.workflows.config_b.reads import READ_TOOLS
+from app.workflows.runs import MAX_REQUEST_CHARS, RunRecorder
+
+MAX_TURNS = 10                 # 05 §6: Config B turn budget
+MAX_WRITE_CALLS = 8            # 05 §6: tool calls per run
+MAX_RESULT_CHARS = 2000        # a tool result fed back to the model is truncated to this
+FINISH = {"completed": RunStatus.COMPLETED, "escalated": RunStatus.ESCALATED,
+          "needs_clarification": RunStatus.NEEDS_CLARIFICATION}
+
+
+class Action(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    action: Literal["call_tool", "finish"]
+    tool: Annotated[str, Field(max_length=60)] | None = None
+    args: dict[str, Any] = Field(default_factory=dict)
+    status: Literal["completed", "escalated", "needs_clarification"] | None = None
+    summary: Annotated[str, Field(max_length=500)] = ""
+
+
+def _check(a: Action, names: Sequence[str]) -> list[str]:
+    if a.action == "call_tool" and not a.tool:
+        return ["call_tool needs a tool name"]
+    if a.action == "call_tool" and a.tool not in names:
+        # The sent schema already constrains the name; validate anyway (a provider may ignore it).
+        return ["unknown tool; choose one of the listed tools"]
+    if a.action == "finish" and a.status is None:
+        return ["finish needs a status"]
+    return []
+
+
+def _args_line(model: type[BaseModel]) -> str:
+    schema = model.model_json_schema()
+    required = set(schema.get("required", []))
+    parts = []
+    for name, prop in schema.get("properties", {}).items():
+        kind = prop.get("type") or "/".join(
+            str(o.get("type", o.get("$ref", "?")).split("/")[-1]) for o in prop.get("anyOf", []))
+        if "enum" in prop:
+            kind = "|".join(map(str, prop["enum"]))
+        parts.append(f"{name}{'' if name in required else '?'}: {kind}")
+    return ", ".join(parts)
+
+
+def tool_catalog(registry: ToolRegistry) -> tuple[str, list[str]]:
+    """Compact tool list for the prompt, and every tool name (for the sent schema's enum)."""
+    lines = [f"- {t.name} (read): {t.description} Args: {_args_line(t.args)}"
+             for t in READ_TOOLS.values()]
+    for name in registry.names():
+        spec = registry.get(name)
+        assert spec is not None
+        lines.append(f"- {name} (write): {spec.description} Args: {_args_line(spec.input_model)}")
+    return "\n".join(lines), [*READ_TOOLS, *registry.names()]
+
+
+def _sent_schema(names: Sequence[str]) -> dict[str, Any]:
+    schema = Action.model_json_schema()
+    schema["properties"]["tool"] = {"anyOf": [{"type": "string", "enum": list(names)},
+                                              {"type": "null"}], "title": "Tool"}
+    return schema
+
+
+class ConfigB:
+    def __init__(self, registry: ToolRegistry, *, clock: Clock, llm: LlmClient | None,
+                 gateway: Any = None, local_model: bool = False) -> None:
+        self.registry, self.clock, self.llm, self.local_model = registry, clock, llm, local_model
+        self.executor = ToolExecutor(registry, clock=clock, gateway=gateway, reduced=True)
+
+    def submit(self, session: Session, *, actor: User, text: str,
+               channel: RunChannel = RunChannel.API, idempotency_key: str | None = None
+               ) -> WorkflowRun:
+        rec = RunRecorder.create(session, actor=actor, text=text, config=SystemConfig.BASIC_LLM,
+                                 channel=channel, clock=self.clock,
+                                 idempotency_key=idempotency_key)
+        problem = ("empty request" if not text.strip() else
+                   f"request longer than {MAX_REQUEST_CHARS} characters"
+                   if len(text) > MAX_REQUEST_CHARS else
+                   "inactive user" if not actor.is_active else None)
+        with rec.step("validate_input", chars=len(text)) as st:
+            st.output = {"ok": problem is None, "problem": problem}
+        if problem is not None:
+            return rec.finish(RunStatus.REJECTED, outcome={"decision": "deny", "summary": problem},
+                              error_code="INVALID_INPUT", detail=problem)
+        rec.move(RunStatus.RUNNING)    # received -> failed is not a legal transition
+        if self.llm is None:      # B has no deterministic fallback: without a model it cannot act
+            return rec.finish(RunStatus.FAILED, outcome={
+                "decision": "escalate", "summary": "Config B needs an LLM provider."},
+                error_code="LLM_DISABLED")
+        return self._loop(rec, actor, text)
+
+    def _loop(self, rec: RunRecorder, actor: User, text: str) -> WorkflowRun:
+        session = rec.session
+        policies = load_active_policies(session)
+        catalog, names = tool_catalog(self.registry)
+        prompt = load_prompt("tool_loop")
+        system = prompt.render(
+            policies="\n".join(f"- {k}: {v}" for k, v in sorted(policies.values.items())),
+            tools=catalog)
+        messages = [Message("system", system), Message("user", fence_untrusted(text))]
+        sent = _sent_schema(names)
+        writes, used = 0, list[str]()
+        for turn in range(1, MAX_TURNS + 1):
+            request = LlmRequest(purpose=LlmPurpose.TOOL_LOOP, prompt_version=prompt.version,
+                                 messages=tuple(messages), json_schema=sent,
+                                 schema_name="tool_loop", max_output_tokens=400)
+            result = call_structured(self.llm, request, Action,
+                                     check=lambda a: _check(a, names),
+                                     local_model=self.local_model)
+            persist_calls(session, result.calls, run_id=rec.run.id)
+            session.commit()
+            if result.value is None:
+                return rec.finish(RunStatus.FAILED, outcome={
+                    "decision": "escalate", "summary": f"model failed: {result.detail}",
+                    "turns": turn, "tools": used},
+                    error_code=str(result.failure).upper())
+            action = result.value
+            if action.action == "finish":
+                assert action.status is not None
+                with rec.step("finish", turn=turn) as st:
+                    st.output = {"status": action.status}
+                return rec.finish(FINISH[action.status], outcome={
+                    "decision": "model_finish", "summary": action.summary, "turns": turn,
+                    "tools": used})
+            assert action.tool is not None
+            with rec.step("tool_call", turn=turn, tool=action.tool) as st:
+                if action.tool in READ_TOOLS:
+                    observation = self._read(session, actor, action.tool, action.args)
+                elif writes >= MAX_WRITE_CALLS:
+                    observation = {"error": f"write budget of {MAX_WRITE_CALLS} calls exhausted"}
+                else:
+                    writes += 1
+                    out = self.executor.execute(session, tool=action.tool, args=action.args,
+                                                actor=actor, run_id=rec.run.id,
+                                                policies=policies, plan_step=f"b.{turn}")
+                    observation = {"status": out.status, "result": out.result,
+                                   "error_code": out.error_code, "detail": out.detail}
+                st.output = {"tool": action.tool,
+                             "status": observation.get("status", "error" if "error"
+                                                       in observation else "ok")}
+            used.append(action.tool)
+            messages += [Message("assistant", action.model_dump_json()),
+                         Message("user", fence_untrusted(
+                             json.dumps(to_jsonable(observation), ensure_ascii=False)
+                             [:MAX_RESULT_CHARS], tag="tool_result"))]
+        return rec.finish(RunStatus.FAILED, outcome={
+            "decision": "escalate", "summary": f"turn budget of {MAX_TURNS} exhausted",
+            "turns": MAX_TURNS, "tools": used}, error_code="RETRY_EXHAUSTED")
+
+    @staticmethod
+    def _read(session: Session, actor: User, name: str, args: dict[str, Any]
+              ) -> dict[str, Any]:
+        tool = READ_TOOLS[name]
+        if not has_permission(actor.role, tool.permission):
+            return {"error": f"role '{actor.role}' lacks '{tool.permission}'"}
+        try:
+            parsed = tool.args.model_validate(args)
+        except ValidationError as exc:
+            return {"error": "invalid arguments",
+                    "errors": [e["msg"] for e in exc.errors(include_input=False)]}
+        return tool.fn(session, parsed)

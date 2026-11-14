@@ -18,6 +18,8 @@ dependencies = [
     "pyjwt>=2.9",                # development JWTs
     "structlog>=24.4",           # structured JSON logging
     "pyyaml>=6.0",               # policy config and fixtures
+    "langgraph>=1,<2",
+    "langgraph-checkpoint-postgres>=3,<4",
 ]
 
 [project.optional-dependencies]

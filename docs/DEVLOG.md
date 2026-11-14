@@ -442,3 +442,37 @@ were never re-extracted.
 **Lesson.** A summary layer forces a re-read of everything it summarises, which is where the stale
 statements surfaced. Each phase now ends with rewriting the guide.
 
+---
+
+## 2026-11-14 (11:10–11:50) — Phase 5: Configs C and B run and pass
+
+**Installed.** `langgraph` 1.2.22, `langgraph-checkpoint-postgres` 3.2.1 (+ psycopg 3, pool).
+Every API name the code used was checked against the installed signatures first.
+
+**First run of the Config C tests: 24 of 25 failed. Three bugs, one at a time.**
+1. *Runtime injection is by parameter name.* Nodes declared `rt: Runtime[Deps]`; LangGraph passes
+   the runtime only to a parameter called `runtime`. Renamed; this also made `add_node`
+   type-check without a `type: ignore`.
+2. *An empty resume value is no resume.* After the rename, every approval-resume test still left
+   the run `awaiting_approval`. A ten-line standalone graph showed it: `Command(resume={})` leaves
+   the graph interrupted, `Command(resume={"x": 1})` resumes. The driver sent `value or {}`. It now
+   always sends a non-empty value (the value carries no authority; the approval row is re-read).
+3. *An enum was pickled into the checkpoint.* LangGraph warned it was deserializing
+   `ToolExecutionStatus` and that this will be blocked. The real issue is wider: the default
+   serializer imports any type named in checkpoint data, so write access to the checkpoint tables
+   means code execution. State now holds strings; the saver uses `allowed_msgpack_modules=None`
+   (strict); an autouse fixture fails a test on any serializer warning. **Negative control:** the
+   first version of that fixture did not fire with the enum put back, because after `yield`
+   `caplog.records` holds only teardown records; fixed with `caplog.get_records("call")`, and the
+   control then failed as it should.
+
+**Config B.** 14 tests, 13 passed first time. The 14th found a real bug: without a model, B moved
+the run `received → failed`, an illegal transition (the API would have returned 500). Two tests
+document what B deliberately lacks, since that is what the benchmark measures: a ₹14,160 refund
+is processed with no approval request and no policy decision, and the same call twice writes
+twice. Validation now also rejects tool names outside the catalog (the sent schema already
+constrains them; validate anyway).
+
+**Verified.** `make check`: 872 passed, 4 live skipped; ruff, `mypy --strict` clean. All four
+Phase 5 exit criteria map to passing tests (PROGRESS.md lists them). Dev DB migrated to 0002.
+
