@@ -18,6 +18,7 @@ papers are added with the chapters that use them (Phases 4–6).
 - PyJWT: https://pyjwt.readthedocs.io/en/stable/
 - uv: https://docs.astral.sh/uv/
 - LangChain (Python): https://python.langchain.com/
+- LangGraph (Python), used for Config C: https://github.com/langchain-ai/langgraph
 - tiktoken: https://github.com/openai/tiktoken
 - Hugging Face tokenizers: https://github.com/huggingface/tokenizers
 - llama.cpp GBNF grammars (what JSON-Schema constrained decoding compiles to): https://github.com/ggml-org/llama.cpp/blob/master/grammars/README.md
@@ -49,3 +50,8 @@ papers are added with the chapters that use them (Phases 4–6).
 - Reimers, Gurevych, 2019. Sentence-BERT. https://arxiv.org/abs/1908.10084
 - Malkov, Yashunin, 2016. Efficient and robust approximate nearest neighbor search using HNSW graphs. https://arxiv.org/abs/1603.09320
 - Cormack, Clarke, Büttcher, 2009. Reciprocal Rank Fusion outperforms Condorcet and individual rank learning methods. https://plg.uwaterloo.ca/~gvcormac/cormacksigir09-rrf.pdf
+
+## Papers (Phase 5: Chapters 9–10)
+
+- Yao et al., 2022. ReAct: Synergizing Reasoning and Acting in Language Models. https://arxiv.org/abs/2210.03629
+- Malewicz et al., 2010. Pregel: A System for Large-Scale Graph Processing (the super-step model LangGraph's runtime follows). https://doi.org/10.1145/1807167.1807184

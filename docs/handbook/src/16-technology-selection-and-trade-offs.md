@@ -2,8 +2,8 @@
 
 > **Chapter status.** Written for every technology chosen and in use after Phase 2
 > (**Implemented**, versions taken from `uv.lock` and the running tools). Technologies chosen but
-> not yet used (LangGraph, the LLM client design, React, Docker) are listed with their decision
-> records and marked **Planned**. No performance claims below come from benchmarks of this
+> not yet used (React, Docker) are listed with their decision records and marked **Planned**.
+> LangGraph is in use since Phase 5. No performance claims below come from benchmarks of this
 > project. None have been run; performance notes describe well-known characteristics.
 
 ## 16.1 Versions in use (Phase 2)
@@ -143,12 +143,12 @@ that first uses them.
 | `all-minilm` (384-d) embeddings via Ollama | sentence-transformers + PyTorch, larger embedders | 46 MB, no PyTorch, matches `vector(384)` | vector Recall@5 0.867, MRR 0.789 (§7.10) |
 | pgvector exact search, no ANN index; hybrid RRF k = 60 | dedicated vector DB, HNSW now | 38 searchable chunks; same database and transaction as business data | §7.5, §7.10 |
 | Experiments as a separate uv project (`experiments/pyproject.toml`) | dev dependencies in the app | The app can never import LangChain by accident; versions pinned with `exclude-newer` | `make exp-sync` |
+| LangGraph 1.2.22 + `langgraph-checkpoint-postgres` 3.2.1 (Phase 5, ADR-0003) | hand-written state machine (as Config A), Temporal-style workflow engine | Explicit conditional edges, reducers, durable `interrupt()` with a PostgreSQL checkpointer in the same database; no business logic inside it | `test_config_c.py` (every edge, restart, failure matrix); Chapter 9 |
 
 ## 16.3 Chosen but not yet in use (Planned)
 
 | Technology | Decision | Why (short) | Phase |
 |---|---|---|---|
-| LangGraph | ADR-0003 | Explicit graph, conditional edges, interrupts and a PostgreSQL checkpointer for Config C; the database stays the source of truth | 5 |
 | React + TypeScript + Vite + TanStack Query | `08` Phase 8 | Typed UI, generated API types, server-state caching | 8 |
 | Docker Compose + GitHub Actions | `08` Phase 9 | Reproducible deployment and CI on machines that have Docker | 9 |
 

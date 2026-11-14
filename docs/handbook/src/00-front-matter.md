@@ -6,10 +6,11 @@ PDF, DOCX and Markdown are rebuilt. A chapter whose evidence does not exist yet 
 invented content. It contains a status box that says what the chapter will cover, which phase
 supplies the evidence, and what (if anything) already exists.
 
-**Edition of this build:** Phases 1–4 of 10 are complete: architecture, the backend and database
-foundation, the deterministic business workflows with Config A, and the LLM layer with retrieval.
-827 automated tests pass against real PostgreSQL. The LLM tasks are built and tested but not yet
-called by a workflow (Phase 5); no benchmark has been run; there is no frontend. Every statement
+**Edition of this build:** Phases 1–4 of 10 are complete (architecture, backend and database,
+deterministic workflows with Config A, the LLM layer with retrieval) and Phase 5's code is done:
+Config C on LangGraph and the Config B baseline. 872 automated tests pass against real PostgreSQL,
+with a scripted model. Not yet: a live run of B and C on the local model, any benchmark, a
+frontend. Every statement
 below is meant to be true of the repository at the commit this edition was built from.
 
 ## Three volumes, and what to read first
@@ -54,7 +55,7 @@ MVP claim.
 |---|---|
 | Chapters 1–4 | The project, its architecture, the backend and the database: **written for Phases 1–3** |
 | Chapters 5–8 | LLM fundamentals, practical LLM engineering, RAG, LangChain: **written for Phase 4** |
-| Chapters 9–10 | LangGraph and agentic AI: written when Phase 5 builds them |
+| Chapters 9–10 | LangGraph and agentic AI: **written for Phase 5** |
 | Chapter 11 | The three business workflows and Config A: **written for Phase 3** |
 | Chapters 12–14 | Evaluation, reliability, security: methodology and the parts that exist are written now; results and the rest follow Phases 3–7 |
 | Chapter 15 | Frontend: Phase 8 |

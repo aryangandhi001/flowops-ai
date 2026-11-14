@@ -4,7 +4,7 @@ The FlowOps handbook is long on purpose: it records every detail so nothing has 
 reconstructed later. **Nobody should read it cover to cover.** This guide tells you what matters,
 in what order, and where the full explanation is. It is rewritten at the end of every phase.
 
-**Edition:** after Phase 4 of 10 (2026-11-14). 827 automated tests pass against real PostgreSQL.
+**Edition:** after Phase 5 code (2026-11-14). 872 automated tests pass against real PostgreSQL.
 
 ## The three volumes
 
@@ -32,9 +32,9 @@ The full ★ list is at the end of this guide.
 | You have | Read |
 |---|---|
 | **1 hour** | This guide, start to end |
-| **1 day** | This guide, then every ★ section of Chapters 1, 2, 6, 14 and 20 |
+| **1 day** | This guide, then every ★ section of Chapters 1, 2, 6, 9, 14 and 20 |
 | **1 week** | Every ★ section in order (the list at the end), then the ☆ sections of the chapters you will be asked about. Run the experiments in Chapter 21 §21.3 |
-| **The night before an interview** | "FlowOps in one page", "The twelve ideas", "Numbers to know", "Top 20 questions", "What not to claim", then Chapter 20 |
+| **The night before an interview** | "FlowOps in one page", "The twelve ideas", "Numbers to know", "Top interview questions", "What not to claim", then Chapter 20 |
 
 # FlowOps in one page
 
@@ -63,8 +63,9 @@ waits for a finance manager's approval, bound to this exact refund and amount, s
 not grantable by the requester. Once approved, one database transaction creates the refund, writes
 the audit row and queues the payout; the result is read back and verified before anyone is told
 "done". **Today Config A does all of this with rules instead of the LLM**
-(`test_damaged_item_refund_waits_for_approval_then_completes`); Phase 5 puts the LLM in the
-"understand" and "choose" steps.
+(`test_damaged_item_refund_waits_for_approval_then_completes`), and **Config C does it with the
+LLM in the "understand" and "choose" steps**, pausing durably for the approval
+(`test_scenario[refund_after_approval_across_restart]`), so far with a scripted model.
 
 **The experiment inside the project.** Three configurations do the same work: **A** rules only
 (no LLM), **B** a basic LLM that calls tools directly, **C** FlowOps (LLM inside a controlled
@@ -75,13 +76,15 @@ complexity. If B does as well as C, it does not.
 
 | Built and tested | Not built yet |
 |---|---|
-| Database: 29 tables, 107 CHECK constraints, 8 partial unique indexes, two database roles | Config C: the LangGraph workflow graph (Phase 5, code written, not yet tested) |
-| Domain services for the three departments, with transition tables | Config B: the basic LLM tool loop (Phase 5) |
+| Database: 29 tables, 107 CHECK constraints, 8 partial unique indexes, two database roles | A run of Configs B and C on a real model (next) |
+| Domain services for the three departments, with transition tables | |
 | ToolExecutor (the single write path), policy engine, approvals, 24 tools | The benchmark and any success-rate numbers (Phase 6) |
 | Hash-chained audit log, transactional outbox, worker, stuck-payout reconciler | Fault-injection campaign, observability dashboards (Phase 7) |
 | Config A: rule parser and playbooks, with workflow runs and approval resume | React dashboard (Phase 8) |
 | LLM client: local and hosted adapters, structured calls with retry, repair and fallback, cost records | Docker, CI, deployment (Phase 9) |
-| Four LLM tasks with grounding checks (not yet called by a workflow) | |
+| Four LLM tasks with grounding checks | |
+| Config C: LangGraph workflow with bounded LLM choices, durable pause for approval, restart-safe | |
+| Config B: the plain tool-calling agent, the benchmark's baseline | |
 | Policy retrieval: full-text, vector and hybrid search, measured on 60 queries | |
 
 The authoritative list, with file paths and test names for each row, is Chapter 1 §1.7.
@@ -91,7 +94,7 @@ The authoritative list, with file paths and test names for each row, is Chapter 
 ```mermaid
 flowchart TB
   U["User: sales / support / finance role"] --> API["FastAPI backend: auth, RBAC, routes"]
-  API --> WF["Workflows: Config A today, Config C in Phase 5"]
+  API --> WF["Workflows: Config A (rules), Config C (LangGraph)"]
   WF -. "understand, choose, explain" .-> AG["Agent tasks: validated output, rule fallback"]
   AG -. "structured calls" .-> LLM["LLM client: Ollama locally, hosted API optional"]
   WF --> EX["ToolExecutor: the only write path"]
@@ -143,8 +146,10 @@ The policy engine applies versioned business rules (refund and credit-note limit
 discount caps, credit holds). Above a limit, the action waits for an approval that is **payload-bound** (a hash of the
 action, the record, the amount and the exact arguments: approving ₹12,000 never authorises
 ₹50,000), **single-use** (consumed by a conditional update inside the business transaction) and
-**four-eyes** (the requester cannot approve their own request).
-**Read:** §14.4; Q43.
+**four-eyes** (the requester cannot approve their own request). In Config C the run waits with
+LangGraph's `interrupt()` and a PostgreSQL checkpoint, so it survives a restart; on resume the
+approval is re-read from its table, and whatever value the resume call carries is ignored.
+**Read:** §14.4, §9.9; Q43, Q65.
 
 ## 5. The database is the last line of defence
 
@@ -235,7 +240,7 @@ All measured on this project; dates and sources in the cited sections.
 
 | Fact | Value | Source |
 |---|---|---|
-| Automated tests (real PostgreSQL, no mocks of the database) | 827 passing, 4 live-LLM tests skipped by default | `make check`, 2026-11-14 |
+| Automated tests (real PostgreSQL, no mocks of the database) | 872 passing, 4 live-LLM tests skipped by default | `make check`, 2026-11-14 |
 | Schema | 29 tables, 107 CHECK constraints, 8 partial unique indexes | §1.7, Appendix C |
 | Tools behind the executor | 24 | §11.1 |
 | Local dev model | `qwen2.5:3b` via Ollama on a 4 GB laptop GPU; 3,085,938,688 parameters (computed from the model's shapes) | §5.9 |
@@ -245,7 +250,7 @@ All measured on this project; dates and sources in the cited sections.
 | Benchmark size (designed, not run) | 180 scenarios, 121 held out | §12.3 |
 | Success rate, latency, cost of the full system | **Not measured yet. Do not quote any.** | — |
 
-# Top 20 interview questions
+# Top interview questions
 
 Short answers. The full answers, with code references, are in Chapter 19 (Q numbers) or the
 cited section.
@@ -320,10 +325,18 @@ point; SQLite or mocks would not test them. (Q6)
 fault-injection campaign, observability, and scaling the worker. Chapter 18 lists the honest
 weaknesses. (§18.4, §18.7)
 
+**21. Config B has validation and RBAC. What does Config C add?** The policy engine, the approval
+gate, idempotent replay and verification, and the model never choosing tools or amounts. A test
+shows B processing a ₹14,160 refund with no approval. (Q69, §10.5)
+
+**22. What does a LangGraph checkpoint contain, and why is it not the source of truth?** State
+values, pending writes, next nodes and interrupts. It can be stale; every node re-reads the
+database, and approvals are re-read from their table. (§9.8, §9.16)
+
 # What not to claim
 
-- Do not say FlowOps runs AI-driven workflows end to end today. The LLM tasks are built and
-  tested; connecting them into the workflow graph is Phase 5.
+- Do not say FlowOps has been shown to work end to end on a real model. Configs B and C are built
+  and tested with a scripted model; live runs and the benchmark come next.
 - Do not quote any success rate, latency or cost for the full system. None has been measured.
 - Do not call the authentication production-grade. It is development auth with careful token
   checks.

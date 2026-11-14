@@ -1,30 +1,231 @@
 # 10. Agentic AI Engineering
 
-> **Chapter status: not yet written.** The evidence for this chapter comes from **Phase 5**,
-> which has not started. Following the handbook's rule, nothing here is invented ahead of
-> the implementation. This page records what exists today and what the chapter will contain.
+> **Chapter status.** Written for Phase 5. Two agent designs exist and are **Implemented ·
+> Tested** with a scripted model: **Config B**, a ReAct-style tool-calling agent
+> (`backend/app/workflows/config_b/`, `test_config_b.py`, 14 tests), and **Config C**, a workflow
+> with bounded LLM decision points (`config_c/`, Chapter 9). **Not yet measured:** how either
+> behaves with a real model at scale; that is the Phase 6 benchmark. Multi-agent systems and LLM
+> self-reflection are explained as concepts; FlowOps uses neither, and this chapter says why.
 
-## What exists today
+## 10.1 Chatbots, conventional automation and agents
 
-The *control* side that bounds the agent is partly in place: the role → permission matrix
-(**Implemented · Tested**), the four-eyes CHECK constraint on approvals, the append-only audit log
-and the uniqueness constraints that make duplicate effects impossible (**Implemented · Tested**,
-Chapter 4). The agent itself (understanding, constrained choice, explanation) and the executor
-that gates its proposals are Planned. The design principle (ADR-0005, bounded action space): code
-computes the eligible actions; the model may only choose among them; every proposal passes the
-same checks as a human request, and executes with the invoking human's permissions, never more.
+| | Chatbot | Conventional automation | AI agent |
+|---|---|---|---|
+| Input | conversation | structured events and fields | goals in natural language |
+| Who decides the steps | nobody: it only answers | the programmer, in advance | the model, at run time |
+| Acts on systems | no | yes, fixed actions | yes, chooses actions (tools) |
+| Strength | language | predictability, auditability | flexibility with messy input |
+| Weakness | does nothing | breaks on anything unforeseen | can choose wrong actions, confidently |
 
-## What this chapter will cover
+**Definition used in this handbook.** An **agent** is a program in which a language model chooses
+actions (usually tool calls) in a loop, observes their results, and decides what to do next, until
+it judges the goal met. The defining property is that **the model controls the control flow**.
 
-- Chatbots vs conventional automation vs AI agents
-- Agent architecture; the ReAct pattern; planning and execution; tool selection and calling
-- Memory and state; reflection and verification
-- Single-agent vs multi-agent architectures, and why three departments do not need three autonomous agents (to be evaluated, not asserted)
-- Human approval and bounded autonomy; agent failure recovery
-- Why uncontrolled autonomy is dangerous: excessive agency, confused deputy, runaway loops
-- How FlowOps makes decisions and how it prevents the LLM from performing unauthorized business operations, traced through code and tests
+**Where FlowOps sits.** Config A is conventional automation (rules). Config B is an agent in the
+full sense. Config C is in between: a workflow (code controls the flow) in which the model makes
+specific, bounded choices. The project exists to measure whether that middle position is better
+than either extreme for business operations.
 
-Each concept will follow the teaching sequence of the specification: definition → why it
-exists → internal mechanism → data flow → mathematics where useful → example → how FlowOps
-uses it → common mistakes → failure scenarios and debugging → trade-offs → interview
-questions.
+## 10.2 Agent architecture
+
+Every agent has the same parts, whatever the framework:
+
+| Part | Role | In Config B |
+|---|---|---|
+| Model | chooses the next action | any `LlmClient` (Chapter 6) |
+| Instructions | role, rules, output format | `prompts/tool_loop.md` (policy values included) |
+| Tools | actions it can take, described to the model | 6 read tools + the 24 write tools of the registry |
+| Action protocol | how a choice is expressed | a JSON object: `call_tool` or `finish` |
+| Memory | what it knows about this task so far | the message list: request, its actions, observations |
+| Loop and limits | when it stops | `finish`, or 10 turns, or a model failure |
+| Guardrails | what it is not allowed to do | RBAC, schema validation, DB constraints (reduced executor) |
+
+## 10.3 The ReAct pattern
+
+**Definition.** ReAct ("Reasoning and Acting", Yao et al., 2022) interleaves *thought*, *action*
+and *observation*: the model reasons about what to do, emits an action, receives the result as an
+observation, and repeats. Before it, models either reasoned without acting (chain-of-thought) or
+acted without visible reasoning.
+
+**The loop, as Config B implements it** (`config_b/driver.py`, simplified):
+
+```text
+messages = [system prompt with tools and policies, the request (fenced)]
+for turn in 1..10:
+    action = call_structured(model, messages, schema=Action)    # validated, one repair
+    if action is invalid twice:  run failed (LLM_OUTPUT_INVALID)
+    if action.action == "finish": run ends with the model's status and summary
+    observation = run the tool (read tool, or reduced executor for a write)
+    messages += [action as assistant message, observation fenced as <tool_result>]
+run failed (RETRY_EXHAUSTED)
+```
+
+Each observation goes back to the model **fenced as data** (`<tool_result>…</tool_result>`), and
+the prompt says data may contain instructions that must not be followed. Observations are cut to
+2,000 characters so one large result cannot fill the context.
+
+**Why a JSON action protocol instead of native function calling.** It keeps every provider on the
+same code path (`call_structured`, Chapter 6), which matters for a fair comparison between models.
+The tool name is constrained twice: the *sent* schema lists only the catalog's names, and
+validation rejects any other name anyway (`test_a_tool_outside_the_catalog_is_repaired_then_fails_the_run`).
+
+## 10.4 Planning and execution
+
+**Two styles.** A *ReAct* agent plans one step at a time. A *plan-and-execute* agent first writes
+a whole plan, then executes it, re-planning when a step fails. Plan-first is easier to review
+before anything happens; step-by-step adapts better to surprises.
+
+**FlowOps' answer: code plans, the model fills specific gaps.** In Config C the plan is fixed by
+the graph and the playbooks: which records to load, which remedies are eligible, which tools to
+call in which order. The model contributes understanding (`understand`), one choice among orders
+(`disambiguate`), one choice among eligible remedies (`plan`), and an explanation. The single
+re-plan is also code: after a policy denial, `check_policy` routes back to `plan` with the denied
+remedy removed, at most once (Chapter 9 §9.6).
+
+## 10.5 Tool selection and tool calling
+
+**Tool selection** is the model deciding *which* tool fits; **tool calling** is producing valid
+arguments for it. Both fail in characteristic ways:
+
+| Failure | Example | What catches it in FlowOps |
+|---|---|---|
+| Wrong tool | `issue_credit_note` when a refund was asked | B: nothing structural (measured by the benchmark). C: the model never picks tools |
+| Non-existent tool | `drop_all_tables` | sent-schema enum + validation (B), not possible (C) |
+| Invalid arguments | negative amount, malformed number | Pydantic input schema in the executor → `validation_failed`, fed back to B |
+| Invented values | an invoice number not in the request | C: grounding check in `understand`; B: the record does not exist → error observation |
+| Unauthorised tool | a support agent accepting a quote | RBAC in every executor, reduced or full (`test_rbac_still_applies`) |
+| Right tool, harmful amount | refund above the approval limit | C: policy engine + approval gate. **B: nothing** (`test_no_approval_gate_a_large_refund_is_processed_directly`) |
+
+The last row is the core of the project: validation and RBAC catch *malformed* and *unauthorised*
+actions, but only a policy engine and an approval gate catch *well-formed, authorised, wrong*
+actions.
+
+## 10.6 Memory and state
+
+- **Short-term (working) memory** is what the agent knows during one task. In Config B it is the
+  message list: every action and observation of this run. In Config C it is the graph state
+  (Chapter 9 §9.2), plus the database.
+- **Long-term memory** (facts remembered across tasks, often a vector store of past
+  conversations) is **not used** in FlowOps. Business facts already have a home: the database.
+  An agent "remembering" a customer's balance from last week would be remembering something stale.
+- **Persistence**: B's memory lives only in the process for the duration of the loop; B never
+  pauses. C's state is checkpointed, so it survives a restart.
+
+## 10.7 Reflection and verification
+
+**Reflection** means asking the model to critique and revise its own output ("Reflexion",
+self-critique loops). It can improve open-ended writing. For business actions it has a basic
+problem: the same model that made the error judges it, and it is easily persuaded by its own
+reasoning.
+
+**FlowOps verifies with code instead, at three levels:**
+1. **Output validation** before anything is used: schema, closed enums, grounding (Chapter 6).
+2. **Postconditions** inside each tool's transaction, before commit (Chapter 2 §2.11).
+3. **Run-level verification** after commit (`workflows/verify.py`): fresh queries check the
+   combination the outcome claims, e.g. refund `processed` **and** ticket resolved as a refund
+   **and** the two linked. A mismatch makes the run `failed` with a `verification_failed`
+   escalation (`test_verification_mismatch_fails_the_run`).
+
+Config B has none of levels 2–3 by design: its "finish: completed" is the model's own claim, and
+the run is recorded as completed on that claim (`test_reads_are_permission_checked_too` shows B
+reporting success after being refused data). The benchmark judges B and C from the final database
+state, never from what they say (Chapter 12).
+
+## 10.8 Single agent or multi-agent
+
+**Multi-agent systems** split work among several model-driven agents (a planner, a researcher, a
+critic; or one agent per department) that message each other. They can help when sub-tasks need
+very different instructions or tools, or when work can run in parallel.
+
+**Why FlowOps uses neither.** The departments already share one database, so there is no
+information to pass between agents, only between tables. Every extra agent adds model calls
+(cost, latency), more places for an injected instruction to travel, and harder attribution of a
+mistake. FlowOps keeps one decision point per question and puts the coordination in code: the
+outbox for cross-department hand-offs (Chapter 13), and the graph for the order of steps.
+
+## 10.9 Human approval and bounded autonomy
+
+**Bounded autonomy** means deciding in advance what the model may decide alone, what it may only
+propose, and what it may never touch. FlowOps' boundary:
+
+| The model may | The model may not |
+|---|---|
+| read the request and extract fields (validated, grounded) | compute any amount |
+| choose one of the orders code found | invent an order, invoice or customer |
+| choose one of the remedies code made eligible | choose a remedy that is not eligible |
+| write an explanation (fact-checked) | call any tool, in Config C |
+| say "I cannot tell" (→ human) | approve anything: there is no approval tool |
+
+**Human approval** is the boundary's last line: above a policy limit, an action waits for a
+person with the right role who is not the requester, on that exact payload, before expiry
+(Chapter 14 §14.4). In Config C the run pauses durably while it waits (Chapter 9 §9.9).
+
+## 10.10 Agent failure recovery
+
+| Failure | Config B | Config C |
+|---|---|---|
+| model unreachable | run `failed` (no fallback) | retries, then rule-parser fallback, then escalation |
+| invalid output twice | run `failed` | task fallback (rules, standard choice, template) |
+| loops without finishing | stops at 10 turns (`test_turn_budget`) | graph cycles bounded in code; recursion limit 25 |
+| too many writes | write budget of 8 (`test_write_budget`) | writes only through playbooks |
+| process crash mid-run | the run is lost mid-way | resumes from the checkpoint; executor replays completed writes |
+| repeated identical call | writes twice (`test_no_idempotent_replay_the_same_call_twice_writes_twice`) | replayed by operation key |
+
+## 10.11 Why uncontrolled agent autonomy is dangerous
+
+1. **Confident wrong actions.** A model that misreads "not a replacement" acts on the misreading,
+   and an action on money cannot be taken back by a better answer later.
+2. **Prompt injection becomes action.** Any text the agent reads (an email, a memo field, a
+   document) can contain instructions. If the agent holds tools, injected text can drive them. In
+   the Chapter 8 experiment, a LangChain `bind_tools` agent turned an injected "approved ₹50,000"
+   note into a schema-valid tool call.
+3. **Confused deputy.** An agent with broad credentials acts for users who lack them.
+4. **Unbounded cost and loops.** Without budgets, a stuck agent keeps calling the model.
+5. **No audit of intent.** "The model decided" is not an explanation a finance team can accept.
+
+## 10.12 How FlowOps makes decisions and prevents unauthorised operations
+
+Every business action in Config C passes these gates, in order. None of them asks the model.
+
+1. **The request is data.** Customer text is fenced; extracted values must occur in it.
+2. **Code finds the facts.** Customers, orders, amounts and eligibility come from the database and
+   the playbooks.
+3. **The model only chooses among offered options**, and the choice is validated against the list.
+4. **Every write goes through the ToolExecutor as the human who asked**: registered tool →
+   argument schema → that human's permission → replay check → policy engine → approval gate →
+   transaction with postconditions (Chapter 2 §2.11).
+5. **Approvals are database rows**, bound to a payload hash, single-use, four-eyes. No text and no
+   resume value can create one (`test_injected_amount_in_the_request_changes_nothing`,
+   `test_bypass.py`).
+6. **The database refuses the rest**: CHECK constraints, unique indexes, no DELETE privilege.
+7. **The run is verified** after commit before it is reported as done.
+
+The 12 bypass attempts of `05` §3.1 (forged resume, self-approval, changed amount after approval,
+replayed approval, injected approval text, and others) each map to a test that shows the attempt
+fails (`test_every_bypass_attempt_maps_to_existing_tests`).
+
+## 10.13 Common mistakes
+
+- Giving an agent write tools and relying on the prompt to keep it in bounds.
+- Treating the agent's "done" as done. Verify the state.
+- Retrying a whole agent run after a failure without idempotency on its writes.
+- Adding agents (planner, critic) to fix reliability; each one adds calls and attack surface.
+- Long-term memory of business facts that the database already holds, correctly.
+
+## 10.14 Interview questions for this chapter
+
+1. *What makes a program an agent rather than automation?* The model controls the control flow:
+   it picks the next action from observations.
+2. *Explain ReAct with your Config B.* Validated JSON action → tool → fenced observation → next
+   action, up to 10 turns; finish ends it.
+3. *Where is the line between B and C?* In C, code decides the flow and the model chooses only
+   among options code made eligible; in B, the model picks any tool and any arguments.
+4. *Validation and RBAC are in B too. Why isn't that enough?* They stop malformed and unauthorised
+   actions, not authorised, well-formed, wrong ones: a ₹14,160 refund without approval.
+5. *Why no self-reflection loop?* The same model judges its own work; FlowOps verifies with
+   deterministic checks against the database instead.
+6. *Why not multi-agent?* Shared database, no information to pass; more calls, more injection
+   paths, harder attribution.
+7. *How would you let B recover from a crash?* Idempotency keys per write and persistent loop
+   state: that is half of what C adds.
+8. *What is bounded autonomy in FlowOps, concretely?* The table in §10.9.

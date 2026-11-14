@@ -5,16 +5,15 @@
 > statement of fact with its impact, whether it is acceptable for an MVP, and what fixing it
 > would cost.
 
-## 18.1 The biggest limitation right now: the AI parts are not yet connected
+## 18.1 The biggest limitation right now: nothing has been measured end to end
 
-After four of ten phases, FlowOps has its foundation (schema, constraints, roles, auth), the
-deterministic business system (services, policy engine, approvals, ToolExecutor, audit chain,
-outbox, Config A), and the LLM building blocks (provider-neutral client, four validated agent
-tasks, hybrid retrieval with measured metrics). What it does **not** have yet: the Config C graph
-that connects the agent tasks to the workflows (Phase 5), the Config B baseline, any benchmark
-results (Phase 6), and a UI (Phase 8). So no end-to-end AI-assisted workflow can be demonstrated
-today; each LLM task can be demonstrated on its own (`make test-live`, `make exp-trace`).
-Chapter 1 §1.7 is the authoritative status list.
+After Phase 5 (code), FlowOps has its foundation, the deterministic business system with Config A,
+the LLM building blocks, and the two LLM configurations: Config C (the LangGraph workflow with
+bounded LLM choices) and Config B (the tool-calling baseline). All are tested with a **scripted**
+model. What it does **not** have yet: a run of B and C on a real model (Phase 5 part 2), any
+benchmark results comparing A, B and C (Phase 6), and a UI (Phase 8). So whether C's control layer
+is worth its complexity is still an open question; the project is built to answer it, not to
+assume it. Chapter 1 §1.7 is the authoritative status list.
 
 ## 18.2 Current limitations
 

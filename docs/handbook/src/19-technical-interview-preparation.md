@@ -1,10 +1,10 @@
 # 19. Technical Interview Preparation
 
 > **Chapter status.** Growing every phase toward the required ≥ 80 questions. This edition has
-> **64 questions** in this chapter, plus the 105 chapter-specific questions at the end of Chapters
-> 1–8, 11–14 and 16–18, for **169 in total**. LLM fundamentals, Transformer architecture, prompt
-> engineering, RAG and LangChain were filled in Phase 4 with answers that cite real code and
-> measurements; LangGraph and agentic AI are filled when Phase 5 implements them.
+> **70 questions** in this chapter, plus the 122 chapter-specific questions at the end of Chapters
+> 1–14 and 16–18, for **192 in total**. LLM fundamentals, Transformer architecture, prompt
+> engineering, RAG and LangChain were filled in Phase 4; LangGraph and agentic AI in Phase 5, with
+> answers that cite real code, tests and the bugs found.
 > Every answer below cites code that exists today, or states that a part is Planned.
 
 Each question is tagged with its type: **[C]** conceptual, **[I]** implementation, **[D]**
@@ -325,7 +325,43 @@ trace and fixed with a test (§6.10).
 slow, at tens or hundreds of thousands of chunks; measure ANN recall against exact search first.
 At 38 chunks an index is pure overhead (§7.5).
 
-## 19.10 Coverage tracker
+## 19.10 Phase 5: orchestration and agents
+
+**Q65 [A] Walk through what happens between "approval required" and "refund processed" in Config
+C.** `execute` gets `approval_required` from the executor and routes to `await_approval`, which
+marks the run `awaiting_approval` and calls `interrupt()`; the checkpoint is saved and the request
+returns. A finance manager decides through the approval endpoint (role, four-eyes, expiry
+checked), which calls `ConfigC.resume`. A new graph instance loads the checkpoint, `await_approval`
+re-runs, re-reads the approval row, routes to `execute`; the executor consumes the approval by
+payload hash and processes the refund; `verify` reads the result back; `finalize` completes the run
+(§9.7).
+
+**Q66 [D] Every approval-resume test left the run `awaiting_approval`, with no error. How did you
+find the cause?** The trace showed `await_approval` never re-ran. A ten-line standalone graph
+isolated it: `Command(resume={})` leaves the graph interrupted in LangGraph 1.2.22, while
+`Command(resume={"x": 1})` resumes. The driver had sent `value or {}`. Fix: always a non-empty
+value (§9.10).
+
+**Q67 [C] Why must LangGraph nodes be idempotent?** A resumed or retried node restarts from its
+first line, so anything before an `interrupt()` or a failure runs again. FlowOps relies on
+executor operation keys for writes and status checks for run moves (§9.4).
+
+**Q68 [I] What does the checkpoint serializer have to do with security?** LangGraph's default can
+import and call any type named in checkpoint data, so write access to those tables means code
+execution. FlowOps keeps state JSON-like and uses the strict allowlist; a test fixture fails on any
+serializer warning, and a negative control proved the fixture fires (§9.8, §9.15).
+
+**Q69 [T] Config B has validation and RBAC. What exactly does Config C add?** The policy engine,
+the approval gate, idempotent replay, postconditions and run-level verification, and the model
+never choosing tools or amounts. Tests show B processing a ₹14,160 refund with no approval and
+writing twice on a repeated call (§9.13, §10.5).
+
+**Q70 [S] An interviewer asks: "Why not just give GPT your API and let it work?"** That is Config
+B, and it is built so the comparison is fair: same model, tools and structured-output machinery.
+The benchmark will say whether the control layer pays for itself. The tests already show the
+failure class it targets: authorised, well-formed, wrong actions (§10.11).
+
+## 19.11 Coverage tracker
 
 | Category | Questions so far | Filled further in |
 |---|---:|---|
@@ -338,4 +374,4 @@ At 38 chunks an index is pure overhead (§7.5).
 | Evaluation | 3 (+ Ch. 12) | Phase 6 |
 | FlowOps-specific | 2 (+ Ch. 1) | every phase |
 | LLM fundamentals, Transformer, prompt engineering, RAG, LangChain | 12 (+ Ch. 5–8) | Phases 5, 6 |
-| LangGraph, agentic AI | 0 | Phase 5 |
+| LangGraph, agentic AI | 6 (+ Ch. 9–10) | Phases 6, 7 |

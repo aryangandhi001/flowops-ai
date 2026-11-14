@@ -476,3 +476,22 @@ constrains them; validate anyway).
 **Verified.** `make check`: 872 passed, 4 live skipped; ruff, `mypy --strict` clean. All four
 Phase 5 exit criteria map to passing tests (PROGRESS.md lists them). Dev DB migrated to 0002.
 
+---
+
+## 2026-11-14 (12:00–12:25) — Phase 5 handbook: Chapters 9 and 10
+
+**Chapter 9 (LangGraph)**, from the code: StateGraph and the JSON-only state, reducers
+(`operator.add` on `executions`/`errors`), node re-entrancy, the `EDGES` table and its coverage
+test, the two bounded cycles and the recursion limit (longest legitimate path 10 + 4 steps), the
+refund run traced through all 13 steps including a restart, checkpointing (schema `langgraph`,
+no DELETE grant, `durability="sync"`, strict serializer), interrupt semantics, resume/recover,
+node-level retry only on `execute`, subgraphs as a concept, A/B/C comparison, the three bugs and
+the guard that did not fire. **Chapter 10 (agentic AI)**: agents vs automation, ReAct as Config B,
+plan-and-execute vs code-planned, a tool-failure table mapping each failure to what catches it,
+memory, verification instead of reflection, why not multi-agent, bounded autonomy, failure
+recovery B vs C, and the seven gates that stop unauthorised operations.
+
+Also: priorities for 30 new sections; Ch. 19 Q65–Q70 (192 questions in total); Ch. 1 §1.7, 16,
+18.1, 20, front matter and the Start-here guide updated for Phase 5. Build: 16 / 157 / 117 pages,
+QA 0 problems.
+

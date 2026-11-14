@@ -10,10 +10,11 @@ PDF, DOCX and Markdown are rebuilt. A chapter whose evidence does not exist yet 
 invented content. It contains a status box that says what the chapter will cover, which phase
 supplies the evidence, and what (if anything) already exists.
 
-**Edition of this build:** Phases 1–4 of 10 are complete: architecture, the backend and database
-foundation, the deterministic business workflows with Config A, and the LLM layer with retrieval.
-827 automated tests pass against real PostgreSQL. The LLM tasks are built and tested but not yet
-called by a workflow (Phase 5); no benchmark has been run; there is no frontend. Every statement
+**Edition of this build:** Phases 1–4 of 10 are complete (architecture, backend and database,
+deterministic workflows with Config A, the LLM layer with retrieval) and Phase 5's code is done:
+Config C on LangGraph and the Config B baseline. 872 automated tests pass against real PostgreSQL,
+with a scripted model. Not yet: a live run of B and C on the local model, any benchmark, a
+frontend. Every statement
 below is meant to be true of the repository at the commit this edition was built from.
 
 ## Three volumes, and what to read first
@@ -58,7 +59,7 @@ MVP claim.
 |---|---|
 | Chapters 1–4 | The project, its architecture, the backend and the database: **written for Phases 1–3** |
 | Chapters 5–8 | LLM fundamentals, practical LLM engineering, RAG, LangChain: **written for Phase 4** |
-| Chapters 9–10 | LangGraph and agentic AI: written when Phase 5 builds them |
+| Chapters 9–10 | LangGraph and agentic AI: **written for Phase 5** |
 | Chapter 11 | The three business workflows and Config A: **written for Phase 3** |
 | Chapters 12–14 | Evaluation, reliability, security: methodology and the parts that exist are written now; results and the rest follow Phases 3–7 |
 | Chapter 15 | Frontend: Phase 8 |
@@ -281,7 +282,7 @@ horizontal scaling; real customer data.
 | Policy-prose retrieval: ingestion, FTS / vector / hybrid RRF, 60-query evaluation | **Implemented · Tested**; measured | `backend/app/retrieval/`; `test_retrieval.py`; `benchmark/reports/retrieval-20261113-1432.md`; Chapter 7 |
 | Retrieved text in prompts with citations | **Planned** (Phase 5) | Chapter 7 §7.9 |
 | Learning experiments: tokenization, attention toy, LangChain comparison, LLM call trace | **Implemented** (isolated; not app code) | `experiments/`; Chapters 5, 6, 8 |
-| LangGraph orchestration (Config C) and basic tool loop (Config B) | **Planned** (Phase 5) | design: `03` §2, ADR-0003 |
+| LangGraph orchestration (Config C) and basic tool loop (Config B) | **Implemented · Tested** with a scripted model; live run on the local model not yet done | `backend/app/workflows/config_c/`, `config_b/`; `test_config_c.py`, `test_config_b.py`, `test_bypass.py`; Chapters 9–10 |
 | FlowOps-Bench: scenarios, graders, oracles, reports | **Planned** (Phase 6) | design: `06` (pre-registered) |
 | React dashboard | **Planned** (Phase 8) | — |
 | Docker Compose, CI | **Planned** (Phase 9) | — |
@@ -3740,66 +3741,676 @@ explained from measurement rather than opinion.
 
 # 9. LangGraph
 
-> **Chapter status: not yet written.** The evidence for this chapter comes from **Phase 5 (orchestration)**,
-> which has not started. Following the handbook's rule, nothing here is invented ahead of
-> the implementation. This page records what exists today and what the chapter will contain.
+> **Chapter status.** Written for Phase 5. Config C runs on LangGraph **1.2.22** with
+> `langgraph-checkpoint-postgres` **3.2.1** (`pyproject.toml`). The graph, checkpointer, interrupt
+> and resume are **Implemented · Tested**: `backend/tests/test_config_c.py` (25 tests, including
+> one per conditional edge, a process restart and the failure matrix) and
+> `backend/tests/test_bypass.py`. **Not yet done:** a live run of the graph on the local model
+> (Phase 5 part 2) and any benchmark numbers (Phase 6). Subgraphs are explained as a concept;
+> FlowOps does not use them.
 
-## What exists today
+## 9.1 What LangGraph is, and why FlowOps uses it ★
 
-LangGraph is chosen for the Config C graph (ADR-0003) but not yet installed. The graph is fully
-designed (`03` §2, Figure 2.4 in Chapter 2): nodes, edges, conditions, state schema, interrupt at
-`await_approval`, PostgreSQL checkpointer, recursion limit 25. The Alembic environment already
-excludes LangGraph's checkpoint tables (`checkpoints`, `checkpoint_blobs`, `checkpoint_writes`,
-`checkpoint_migrations`) so the library can own them. Key principle, fixed in advance: **the
-checkpoint is resumption state, not the source of truth**; the executor re-reads approvals and
-re-runs every guard on resume.
+**Definition.** LangGraph is a library for building programs as a **graph of steps over a shared
+state**. You declare a state type, write each step as a plain function (a *node*) that reads the
+state and returns changes, connect the nodes with *edges* (fixed or conditional), and compile.
+The compiled graph runs the nodes, merges their changes into the state, and can save the state
+after every step (a *checkpoint*) so a run can pause and continue later, even in another process.
 
-## What this chapter will cover
+**Why it exists.** An LLM application that does more than one call needs control flow: "if the
+model could not understand, ask the user; if two orders match, choose; if the amount is too high,
+wait for a human." Written as ordinary code, that control flow gets tangled with retries,
+persistence and pausing. LangGraph separates three things: *what each step does* (nodes), *what
+happens next* (edges), and *how a run survives time and crashes* (checkpoints).
 
-- StateGraph, state schemas and reducers; nodes, edges, conditional edges; compilation
-- Cycles and bounded retry/replan loops; recursion limits
-- Checkpointing and persistence with the PostgreSQL checkpointer
-- Interrupts, human-in-the-loop, resume and recovery, including across a process restart
-- Subgraphs, retry handling, tracing
-- The actual FlowOps graph executed step by step, every node, edge and failure path
-- Comparison: hand-written state machine (Config A) vs basic tool loop (Config B) vs LangGraph (Config C)
+**How it works inside (the execution model).** LangGraph executes in **super-steps**, a model
+borrowed from Google's Pregel system for graph processing. In each super-step, every node that is
+due runs; each returns a partial state update; the updates are merged into the state through the
+state's *reducers*; the checkpointer saves the new state; then the edges decide which nodes run in
+the next super-step. FlowOps' graph is a single path (one node per super-step), so in practice a
+super-step is "one node ran".
 
-Each concept will follow the teaching sequence of the specification: definition → why it
-exists → internal mechanism → data flow → mathematics where useful → example → how FlowOps
-uses it → common mistakes → failure scenarios and debugging → trade-offs → interview
-questions.
+**Why FlowOps uses it (ADR-0003).** For three things it does well and that would be work to
+write by hand: explicit conditional edges, an append-only state with reducers, and a **durable
+pause** at the approval step that survives a process restart. Just as important is what it does
+*not* do in FlowOps: **no business logic lives in LangGraph.** The playbooks, the policy engine
+and the ToolExecutor do not import it. If LangGraph were removed, Config A (Chapter 11) would
+still run the same playbooks.
+
+## 9.2 StateGraph and state ★
+
+**Definition.** A `StateGraph` is built from a **state schema**: a type describing every value a
+run carries between nodes. Nodes receive the current state and return a dict of the keys they
+change.
+
+**FlowOps' state** (`backend/app/workflows/config_c/state.py`, excerpt):
+
+```python
+class RunState(TypedDict, total=False):
+    run_id: str
+    text: str
+    route: str                                   # the condition the next edge reads
+    understanding: dict[str, Any]                # Parsed, JSON form
+    understood_by: str                           # "llm" | "fallback"
+    llm_calls: int                               # provider calls so far (run budget)
+    context: dict[str, Any]                      # customer, candidates, chosen order
+    plan: dict[str, Any]                         # intent, remedy, eligible, default, chosen_by
+    removed: list[str]                           # remedies removed after a policy denial
+    replans: int
+    outcome: dict[str, Any]                      # Outcome, JSON form
+    pending: dict[str, Any] | None               # approval_request_id + resume data
+    approval_status: str | None
+    executions: Annotated[list[dict[str, Any]], operator.add]
+    errors: Annotated[list[dict[str, Any]], operator.add]
+```
+
+**The rule: the state is resumption data, not the source of truth.** It holds identifiers and
+small facts as plain JSON values (strings, numbers, lists, dicts): `"ORD-1001"`, never an `Order`
+object. Every node re-reads the records it acts on from the database. Three reasons:
+
+1. A checkpoint is written by one process and may be read by another hours later; an ORM object
+   cannot travel that way, and its data would be stale anyway.
+2. If the state and the database disagree, the database wins. An approval, for example, is
+   always re-read from `approval_requests`, never trusted from the state (§9.9).
+3. A human can inspect a checkpoint and understand it.
+
+**Runtime context is separate from state.** Things a node needs but that must never be saved (the
+database session, the executor, the clock, the LLM client) travel in a `Deps` object passed as
+LangGraph's *runtime context* (`StateGraph(RunState, context_schema=Deps)`, and
+`graph.invoke(..., context=deps)`). Context is supplied fresh on every invocation and never
+checkpointed.
+
+## 9.3 Reducers ☆
+
+**Definition.** A reducer is the function that merges a node's returned value for a key into the
+existing value. The default reducer is *replace*: the new value overwrites the old. A key
+annotated with a different function uses that function instead.
+
+**Mechanism.** For `executions: Annotated[list[...], operator.add]`, if the state holds
+`[a, b]` and a node returns `{"executions": [c]}`, the new state is `operator.add([a, b], [c]) =
+[a, b, c]`.
+
+**How FlowOps uses it.** `executions` (every tool call's outcome) and `errors` are append-only:
+a node returns only its *new* entries. No node can overwrite another node's history by accident.
+Every other key uses replace, because those keys describe the current situation (`route`, `plan`,
+`outcome`).
+
+**Common mistake.** Returning the whole list from a node whose key has an `operator.add`
+reducer duplicates every entry. Return only the new items.
+
+## 9.4 Nodes ★
+
+**Definition.** A node is a function `(state, runtime) -> dict` registered with
+`builder.add_node(name, fn)`. LangGraph inspects the function's signature to decide what to
+pass: a parameter named **`runtime`** receives the `Runtime` object whose `.context` is the
+`Deps`.
+
+**FlowOps' node contract** (module docstring of `config_c/nodes.py`): each node loads the run,
+does **one** job, records one `workflow_steps` row with observable facts, and returns only the
+keys it changes, including `route`, the value the next edge reads. A node never decides
+permissions or policy. Every write is a ToolExecutor call made as the human who submitted the
+request, through the same playbook code Config A uses.
+
+**Nodes must be re-entrant.** LangGraph re-runs a node *from its start* when a run resumes after
+an interrupt or after a retry. So a node must never assume it runs once:
+- writes go through the executor with an operation key (`plan_step`), so a repeated call is a
+  replay, not a second write (Chapter 4 §4.8);
+- run-status changes check the current status first. In `await_approval`:
+  `if rec.run.status == RunStatus.RUNNING: rec.finish(RunStatus.AWAITING_APPROVAL, ...)`.
+
+**The 15 nodes.** `validate_input`, `understand`, `resolve_context`, `disambiguate`, `plan`,
+`check_policy`, `execute`, `await_approval`, `verify`, `finalize`, and five terminal nodes:
+`clarify`, `escalate`, `reject`, `cancel`, `fail`. The LLM is used in exactly three:
+`understand`, `disambiguate` (choose among listed orders) and `plan` (choose among eligible
+remedies), plus the explanation written in `finalize`. Each has a deterministic fallback.
+
+## 9.5 Edges and conditional edges: one table ★
+
+**Definition.** A fixed edge (`add_edge(a, b)`) always goes from `a` to `b`. A conditional edge
+(`add_conditional_edges(a, router, path_map)`) calls `router(state)` after `a` runs and follows
+the edge named by its return value.
+
+**FlowOps builds all conditional edges from one table** (`config_c/graph.py`):
+
+```python
+EDGES: dict[str, dict[str, str]] = {
+    "validate_input": {"understand": "understand", "reject": "reject"},
+    "understand": {"resolve_context": "resolve_context", "clarify": "clarify",
+                   "escalate": "escalate"},
+    "resolve_context": {"plan": "plan", "disambiguate": "disambiguate", "clarify": "clarify"},
+    "disambiguate": {"plan": "plan", "escalate": "escalate"},
+    "plan": {"check_policy": "check_policy"},
+    "check_policy": {"execute": "execute", "plan": "plan", "reject": "reject"},
+    "execute": {"verify": "verify", "await_approval": "await_approval", "escalate": "escalate",
+                "reject": "reject", "cancel": "cancel", "clarify": "clarify", "fail": "fail"},
+    "await_approval": {"execute": "execute", "await_approval": "await_approval"},
+    "verify": {"finalize": "finalize", "fail": "fail"},
+}
+```
+
+The router is trivial: it returns `state["route"]`, which the node just set. The *decision* is
+made inside the node, in testable Python; the edge only follows it. `build_graph()` loops over
+`EDGES` to call `add_conditional_edges`, and the terminals get fixed edges to `END`.
+
+**Why one table.** The same table drives the drawing in this chapter, the code, and a test:
+`test_scenarios_cover_every_conditional_edge` computes every `(node, route)` pair from `EDGES`
+and fails if any pair is not taken by at least one scenario. A new edge without a test fails the
+suite, so the picture, the code and the tests cannot drift apart.
+
+## 9.6 Cycles, bounded loops and the recursion limit ☆
+
+**Definition.** A cyclic graph has an edge back to an earlier node. Cycles are how an agent
+"tries again". Unbounded, they are how an agent loops forever and burns money.
+
+**FlowOps has exactly two cycles, both bounded by code:**
+
+| Cycle | Bound |
+|---|---|
+| `check_policy → plan → check_policy` (replan without the denied remedy) | at most **one** replan (`replans < 1`), and only if another eligible remedy remains |
+| `await_approval → await_approval` (resumed while the approval is still pending) | one iteration per resume call; each pauses again immediately |
+
+**The backstop.** `RECURSION_LIMIT = 25` super-steps per invocation (`05` §6). The longest
+legitimate path is 10 steps in the first invocation (validate, understand, resolve_context,
+disambiguate, plan, check_policy, plan, check_policy, execute, await_approval) and 4 after resume
+(await_approval, execute, verify, finalize). If the limit is ever hit, LangGraph raises
+`GraphRecursionError`; the driver marks the run `failed` with `RETRY_EXHAUSTED`. Hitting it means
+a bug, never a normal outcome.
+
+**Budget beyond steps.** `LLM_CALLS_PER_RUN = 6`: once a run has made six provider calls, every
+LLM task takes its deterministic fallback. Steps bound time; this bounds cost.
+
+## 9.7 The FlowOps graph, executed step by step ★
+
+![](diagrams/09-langgraph-01.svg)
+
+*Figure 9.1 — The Config C graph as built from `graph.EDGES`. LLM-assisted nodes: `understand`,
+`disambiguate`, `plan`, and the explanation in `finalize`. Every write happens in `execute`,
+through the ToolExecutor.*
+
+**One run, traced** (the Chapter 1 §1.8 scenario, seed data; `test_scenario[refund_after_approval_across_restart]`).
+Request from a support agent: *"ABC Technologies says one scanner kit on ORD-1001 arrived
+cracked. They want their money back, not a replacement."*
+
+1. **`ConfigC.submit`** creates the `workflow_runs` row (`received`) and invokes the graph with
+   `thread_id = str(run_id)` and the initial state (`run_id`, `text`, counters at 0).
+2. **`validate_input`**: not empty, ≤ the length limit, the actor is active. Moves the run to
+   `running`. Route `understand`.
+3. **`understand`**: the LLM task returns structured fields, validated and grounded (Chapter 6):
+   order `ORD-1001`, category `damaged_item`, preference `refund`, rejected `replacement`. Its
+   `llm_calls` rows are written against the run. Route `resolve_context`.
+4. **`resolve_context`**: code finds customer `CUST-1001` and exactly one candidate order. Route
+   `plan` (two candidates would route to `disambiguate`).
+5. **`plan`**: the playbook says both `refund` and `replacement` are eligible (physical item,
+   delivered 12 days ago). With two eligible options, the LLM chooses between them
+   (`select_option`); it picks `refund`. Route `check_policy`.
+6. **`check_policy`**: an advisory pre-check, the return window only: 12 days ≤ 30. Route
+   `execute`. (The executor runs the full policy again at write time, whatever this says.)
+7. **`execute`**: the playbook calls `create_ticket`, `request_refund` (₹14,160, computed by code)
+   and `process_refund`. The executor's policy engine sees ₹14,160 > ₹10,000 and returns
+   `approval_required` with a new approval request bound to this exact payload. Route
+   `await_approval`; `pending` holds the approval id.
+8. **`await_approval`**: moves the run to `awaiting_approval` and calls `interrupt(...)`. The
+   checkpoint is saved and `invoke` returns. The HTTP request answers 201 with
+   `status: awaiting_approval`. **No process holds this run in memory any more.**
+9. *Later, possibly after a restart:* a finance manager approves through
+   `POST /approvals/{id}/decision`, which checks role, four-eyes and expiry, then calls
+   `ConfigC.resume`. A **new** graph instance loads the checkpoint for that `thread_id`.
+10. **`await_approval` re-runs from the start**: `interrupt()` now returns the resume value,
+    which is ignored for authority; the node re-reads the approval row: `approved`. Moves the run
+    back to `running`. Route `execute`.
+11. **`execute`** again, now on the resume path: `resume_after_approval` calls `process_refund`
+    once more. The executor finds the approved, unused approval with the same payload hash,
+    consumes it, and processes the refund (payout keyed `payout:RF-…`). Route `verify`.
+12. **`verify`**: fresh queries after commit check the combination the outcome claims: refund
+    `processed`, ticket resolved as a refund, the two linked (`workflows/verify.py`). Route
+    `finalize`.
+13. **`finalize`**: writes the explanation (LLM with fact check, or a template) and marks the run
+    `completed`.
+
+The test runs exactly this, with a scripted model and a **new `ConfigC` instance for the resume**
+to stand in for a restarted process.
+
+## 9.8 Checkpointing and persistence ★
+
+**Definition.** A checkpointer saves the graph's state after every super-step, keyed by a
+**thread id**. Invoking the graph again with the same thread id continues from the latest
+checkpoint.
+
+**FlowOps' setup** (`config_c/checkpoint.py`, migration `0002_langgraph_schema.py`):
+
+- `PostgresSaver` on a small `psycopg` connection pool (autocommit, dict rows, no prepared
+  statements), as the **application** role.
+- Its four tables (`checkpoints`, `checkpoint_blobs`, `checkpoint_writes`,
+  `checkpoint_migrations`) live in their own schema, **`langgraph`**, apart from the business
+  tables in `public`. The migration creates the schema and grants the app role
+  `SELECT, INSERT, UPDATE` but **not `DELETE`**, like every other table: an old checkpoint is
+  evidence of how a run paused and resumed.
+- The tables are created by LangGraph's own versioned setup (`PostgresSaver.setup()`), run as the
+  owner role (`make migrate`), because their layout belongs to the library version.
+- **thread id = run id.** One run, one thread (`test_thread_id_is_the_run_id`).
+- **`durability="sync"`**: each checkpoint is written before the next step starts. The
+  alternatives, `"async"` (write while the next step runs) and `"exit"` (write only when the
+  invocation ends), are faster but can lose the last completed step on a crash.
+
+**What a checkpoint contains:** the values of every state key (as blobs), the pending writes of
+the current step, which nodes run next, any pending interrupt, and a link to the parent
+checkpoint. It does **not** contain the `Deps` context.
+
+**Security: a strict serializer.** LangGraph's default serializer can rebuild arbitrary Python
+types named in the checkpoint data by importing and calling them. Anyone able to write to the
+checkpoint tables could then execute code in the application. FlowOps passes
+`JsonPlusSerializer(allowed_msgpack_modules=None)` (`checkpoint.strict_serde()`), which rebuilds
+only LangGraph's built-in safe types. This is possible because the state holds only JSON-like
+values. An autouse test fixture fails any test in which the serializer warns about an unexpected
+type. (The negative control is in §9.15.)
+
+## 9.9 Interrupts and human-in-the-loop ★
+
+**Definition.** `interrupt(value)` called inside a node pauses the run: LangGraph saves a
+checkpoint with the interrupt pending and `invoke` returns, with the interrupt's value under
+`__interrupt__`. To continue, the caller invokes the graph with `Command(resume=v)` on the same
+thread. **The interrupted node then runs again from its first line**, and this time
+`interrupt()` returns `v` instead of pausing.
+
+**FlowOps' `await_approval`** (excerpt, `config_c/nodes.py`):
+
+```python
+def await_approval(state: RunState, runtime: Rt) -> dict[str, Any]:
+    """Pause until a human decides. The value passed on resume is ignored for authority: the
+    decision is re-read from ``approval_requests`` (bypass attempt #9)."""
+    rec = _rec(state, runtime)
+    pending = state["pending"]
+    if rec.run.status == RunStatus.RUNNING:
+        outcome = outcome_from_json(state["outcome"])
+        rec.finish(RunStatus.AWAITING_APPROVAL, outcome=outcome.as_dict(), ...)
+    interrupt({"approval_request_id": pending["approval_request_id"]})
+    approval = rec.session.get(ApprovalRequest, uuid.UUID(pending["approval_request_id"]),
+                               populate_existing=True)
+    status = approval.status if approval is not None else ApprovalStatus.CANCELLED
+    if status == ApprovalStatus.PENDING:
+        return {"route": "await_approval"}
+    ...
+    return {"approval_status": str(status), "route": "execute"}
+```
+
+**The resume value carries no authority.** Whoever calls resume might pass
+`{"approved": True}`. The node ignores it and reads the approval row, which only the approval
+endpoint can change (after role, four-eyes and expiry checks). And even then, the executor
+re-checks the approval's payload hash before acting.
+`test_pause_survives_a_restart_and_resume_carries_no_authority` resumes with a forged payload on a
+fresh graph instance while the approval is pending: nothing happens.
+
+**Human-in-the-loop, in general,** means a person must act before the run can continue. LangGraph
+supplies the pause. The *meaning* of the human's action (who may decide, on what exactly, and
+until when) has to come from the application: here, approval rows bound to a payload hash
+(Chapter 14 §14.4).
+
+## 9.10 Resume and recovery ★
+
+FlowOps' driver (`config_c/driver.py`) has three entry points:
+
+| Method | When | What it does |
+|---|---|---|
+| `submit` | a new request | creates the run, invokes with the initial state |
+| `resume` | an approval was decided | if the run is `awaiting_approval` and its approval is no longer pending, invokes with `Command(resume=...)`; otherwise returns without running anything |
+| `recover` | a process died mid-run | if the run is still `received`/`running`, invokes with `None`: LangGraph continues from the last checkpoint and re-runs the interrupted node |
+
+**Recovery is safe because of the executor, not because of LangGraph.** When `recover` re-runs a
+node that had already written something, the executor finds a succeeded execution under the same
+operation key and returns the stored result (`test_crash_between_request_and_process_resumes_from_the_checkpoint`:
+the refund request exists once).
+
+**A bug found here.** The driver first sent `Command(resume=value or {})`. In LangGraph 1.2.22 a
+falsy resume value such as `{}` is treated as **no resume**: the graph stays interrupted and
+nothing happens. A ten-line standalone graph confirmed it (`{}` stays paused, `{"x": 1}`
+resumes). The driver now always sends a non-empty value.
+
+## 9.11 Retry handling ☆
+
+LangGraph can retry a node that raises: `add_node(..., retry_policy=RetryPolicy(...))`, with
+exponential backoff and jitter. FlowOps uses it for one node and one failure:
+
+```python
+# A lost database connection inside ``execute`` is retried: the executor's operation keys make
+# a repeated call a replay, never a second write (01 §8.4 "DB connection lost mid-transaction").
+EXECUTE_RETRY = RetryPolicy(max_attempts=3, initial_interval=0.2, retry_on=OperationalError)
+```
+
+**Why only there.** Retrying a node is only safe if repeating it has no extra effect. `execute`
+qualifies because of operation keys (`test_lost_db_connection_in_execute_is_retried_without_duplicates`).
+LLM failures are *not* retried at the graph level: `call_structured()` already retries transient
+errors and repairs invalid output once (Chapter 6 §6.5), and retrying again at node level would
+multiply calls and cost. Retrying a node that sends an email or calls a non-idempotent API would
+repeat the side effect.
+
+## 9.12 Subgraphs (concept; not used in FlowOps) ▫
+
+**Definition.** A subgraph is a compiled graph used as a node of another graph. It has its own
+state (or shares keys with the parent) and can have its own checkpoints and interrupts.
+
+**When it helps.** A large system with independent teams of nodes (for example a "research"
+subgraph and a "writing" subgraph), reuse of one flow in several graphs, or multi-agent setups in
+which each agent is a graph.
+
+**Why FlowOps does not use it.** One graph of 15 nodes, with all department logic in the
+playbooks, is small enough to read in one picture. Subgraphs would add a second state boundary to
+reason about, and more checkpoint namespaces, for no gain. The playbook functions already play
+the role of reusable sub-flows.
+
+## 9.13 Configs A, B and C compared ★
+
+| | Config A (Chapter 11) | Config B | Config C |
+|---|---|---|---|
+| Who understands the request | rule parser | the LLM, free-form | the LLM, validated, rule fallback |
+| Who decides what happens next | Python control flow | the LLM picks any tool, any order | code; the LLM chooses only among eligible options |
+| Control flow | hand-written driver | a loop of up to 10 turns | LangGraph graph from `EDGES` |
+| Executor | full | **reduced**: no policy, approval, replay or verification | full |
+| Pause for approval | yes (run row + resume) | no approvals at all | yes (`interrupt` + checkpoint) |
+| Code | `workflows/config_a/` | `workflows/config_b/` | `workflows/config_c/` |
+| Tests | `test_config_a.py` | `test_config_b.py` | `test_config_c.py`, `test_bypass.py` |
+
+**Config B is the baseline the benchmark compares C against**: the same model, tools and
+structured-output machinery, the policy values in its prompt, but no control layer. Two tests
+document what that means: `test_no_approval_gate_a_large_refund_is_processed_directly` (₹14,160
+processed with no approval request) and
+`test_no_idempotent_replay_the_same_call_twice_writes_twice`. These are not bugs to fix in B; they
+are what FlowOps-Bench (Phase 6) measures. Chapter 10 discusses B as an agent.
+
+## 9.14 Testing the graph ☆
+
+- **Scenario table** (`test_config_c.py::SCENARIOS`, 14 scenarios): each names a play, the
+  expected final status, and the edges it must take. Examples: `model_picks_among_orders`,
+  `policy_denies_twice` (replan, then reject), `approval_expired`, `payout_fails`,
+  `forged_resume_while_pending`.
+- **Edge coverage**: `test_scenarios_cover_every_conditional_edge` (§9.5).
+- **Restart**: every resume in the tests uses a new `ConfigC` instance.
+- **Failure matrix** (`01` §8.4): timeout, invalid output twice, lost DB connection, crash between
+  two writes, payout failure, verification mismatch, approval rejected; each has a test.
+- **Same behaviour without a model**: `test_without_a_model_config_c_behaves_like_config_a`.
+- **Scripted model**: every LLM reply is scripted (`ScriptedClient`), so the tests are
+  deterministic and need no GPU. Live runs are separate (`make test-live`).
+
+## 9.15 Common mistakes, debugging, and the bugs this project hit ☆
+
+**Mistakes (each one happened here or was designed against):**
+- *Naming the runtime parameter anything but `runtime`.* LangGraph injects by name. The nodes
+  were first written with `rt` and every node failed with "missing 1 required positional argument".
+- *Resuming with an empty value* (§9.10).
+- *Putting rich objects in state.* An enum (`ToolExecutionStatus`) reached the checkpoint; LangGraph
+  warned that it will refuse such types. State now holds `str(status)`.
+- *Treating the checkpoint as truth.* Re-read the database in every node.
+- *Non-re-entrant nodes.* Any write before an `interrupt()` in the same node runs again on resume.
+- *Retrying non-idempotent nodes* (§9.11).
+
+**Debugging checklist.**
+1. `GET /api/v1/workflow-runs/{id}` shows every `workflow_steps` row with inputs and outputs; the
+   last step tells you where a run stopped.
+2. `SELECT checkpoint_id, metadata FROM langgraph.checkpoints WHERE thread_id = '<run id>' ORDER
+   BY checkpoint_id;` shows how far the graph got.
+3. Run status and graph position disagree? The status is authoritative; `recover` re-runs from
+   the last checkpoint.
+
+**A test that did not test.** The first version of the serializer guard fixture read
+`caplog.records` after `yield`, which holds only the *teardown* phase's records, so it passed even
+with the enum put back. The negative control (re-introduce the enum, expect a failure) caught it;
+the fixture now reads `caplog.get_records("call")`. Lesson: a new guard is not done until you have
+seen it fail.
+
+## 9.16 Interview questions for this chapter ☆
+
+1. *What does a checkpoint contain, and why is it not the source of truth?* State values, pending
+   writes, next nodes, pending interrupts, parent link. It can be stale and is written by the
+   graph, not by the business transaction; every node re-reads the database, and approvals are
+   re-read from their table.
+2. *What happens to code before `interrupt()` when a run resumes?* It runs again, because the node
+   restarts from its first line. Make it idempotent or guard it.
+3. *How does FlowOps stop a forged resume from approving a refund?* The resume value is ignored;
+   the node reads the approval row, and the executor re-checks its payload hash.
+4. *Why build edges from a table?* One source for code, drawing and an edge-coverage test.
+5. *Why is the recursion limit 25 when the longest path is 10?* It is a backstop for bugs, not a
+   flow-control mechanism; real loops are bounded in code.
+6. *Why retry only `execute` at node level?* It is the only node whose repetition is guaranteed
+   harmless (operation keys); LLM retries already happen inside `call_structured()`.
+7. *What is the security risk in LangGraph's default checkpoint serializer?* It can import and call
+   types named in checkpoint data; write access to those tables becomes code execution. FlowOps
+   uses the strict allowlist.
+8. *Config B processed a ₹14,160 refund with no approval. Is that a bug?* No: B is the ablation
+   baseline without a control layer; the benchmark measures exactly that difference.
+9. *Draw the graph and name the condition on every edge.* Figure 9.1; the conditions are the
+   `route` values in `EDGES`.
 
 
 # 10. Agentic AI Engineering
 
-> **Chapter status: not yet written.** The evidence for this chapter comes from **Phase 5**,
-> which has not started. Following the handbook's rule, nothing here is invented ahead of
-> the implementation. This page records what exists today and what the chapter will contain.
+> **Chapter status.** Written for Phase 5. Two agent designs exist and are **Implemented ·
+> Tested** with a scripted model: **Config B**, a ReAct-style tool-calling agent
+> (`backend/app/workflows/config_b/`, `test_config_b.py`, 14 tests), and **Config C**, a workflow
+> with bounded LLM decision points (`config_c/`, Chapter 9). **Not yet measured:** how either
+> behaves with a real model at scale; that is the Phase 6 benchmark. Multi-agent systems and LLM
+> self-reflection are explained as concepts; FlowOps uses neither, and this chapter says why.
 
-## What exists today
+## 10.1 Chatbots, conventional automation and agents ★
 
-The *control* side that bounds the agent is partly in place: the role → permission matrix
-(**Implemented · Tested**), the four-eyes CHECK constraint on approvals, the append-only audit log
-and the uniqueness constraints that make duplicate effects impossible (**Implemented · Tested**,
-Chapter 4). The agent itself (understanding, constrained choice, explanation) and the executor
-that gates its proposals are Planned. The design principle (ADR-0005, bounded action space): code
-computes the eligible actions; the model may only choose among them; every proposal passes the
-same checks as a human request, and executes with the invoking human's permissions, never more.
+| | Chatbot | Conventional automation | AI agent |
+|---|---|---|---|
+| Input | conversation | structured events and fields | goals in natural language |
+| Who decides the steps | nobody: it only answers | the programmer, in advance | the model, at run time |
+| Acts on systems | no | yes, fixed actions | yes, chooses actions (tools) |
+| Strength | language | predictability, auditability | flexibility with messy input |
+| Weakness | does nothing | breaks on anything unforeseen | can choose wrong actions, confidently |
 
-## What this chapter will cover
+**Definition used in this handbook.** An **agent** is a program in which a language model chooses
+actions (usually tool calls) in a loop, observes their results, and decides what to do next, until
+it judges the goal met. The defining property is that **the model controls the control flow**.
 
-- Chatbots vs conventional automation vs AI agents
-- Agent architecture; the ReAct pattern; planning and execution; tool selection and calling
-- Memory and state; reflection and verification
-- Single-agent vs multi-agent architectures, and why three departments do not need three autonomous agents (to be evaluated, not asserted)
-- Human approval and bounded autonomy; agent failure recovery
-- Why uncontrolled autonomy is dangerous: excessive agency, confused deputy, runaway loops
-- How FlowOps makes decisions and how it prevents the LLM from performing unauthorized business operations, traced through code and tests
+**Where FlowOps sits.** Config A is conventional automation (rules). Config B is an agent in the
+full sense. Config C is in between: a workflow (code controls the flow) in which the model makes
+specific, bounded choices. The project exists to measure whether that middle position is better
+than either extreme for business operations.
 
-Each concept will follow the teaching sequence of the specification: definition → why it
-exists → internal mechanism → data flow → mathematics where useful → example → how FlowOps
-uses it → common mistakes → failure scenarios and debugging → trade-offs → interview
-questions.
+## 10.2 Agent architecture ☆
+
+Every agent has the same parts, whatever the framework:
+
+| Part | Role | In Config B |
+|---|---|---|
+| Model | chooses the next action | any `LlmClient` (Chapter 6) |
+| Instructions | role, rules, output format | `prompts/tool_loop.md` (policy values included) |
+| Tools | actions it can take, described to the model | 6 read tools + the 24 write tools of the registry |
+| Action protocol | how a choice is expressed | a JSON object: `call_tool` or `finish` |
+| Memory | what it knows about this task so far | the message list: request, its actions, observations |
+| Loop and limits | when it stops | `finish`, or 10 turns, or a model failure |
+| Guardrails | what it is not allowed to do | RBAC, schema validation, DB constraints (reduced executor) |
+
+## 10.3 The ReAct pattern ★
+
+**Definition.** ReAct ("Reasoning and Acting", Yao et al., 2022) interleaves *thought*, *action*
+and *observation*: the model reasons about what to do, emits an action, receives the result as an
+observation, and repeats. Before it, models either reasoned without acting (chain-of-thought) or
+acted without visible reasoning.
+
+**The loop, as Config B implements it** (`config_b/driver.py`, simplified):
+
+```text
+messages = [system prompt with tools and policies, the request (fenced)]
+for turn in 1..10:
+    action = call_structured(model, messages, schema=Action)    # validated, one repair
+    if action is invalid twice:  run failed (LLM_OUTPUT_INVALID)
+    if action.action == "finish": run ends with the model's status and summary
+    observation = run the tool (read tool, or reduced executor for a write)
+    messages += [action as assistant message, observation fenced as <tool_result>]
+run failed (RETRY_EXHAUSTED)
+```
+
+Each observation goes back to the model **fenced as data** (`<tool_result>…</tool_result>`), and
+the prompt says data may contain instructions that must not be followed. Observations are cut to
+2,000 characters so one large result cannot fill the context.
+
+**Why a JSON action protocol instead of native function calling.** It keeps every provider on the
+same code path (`call_structured`, Chapter 6), which matters for a fair comparison between models.
+The tool name is constrained twice: the *sent* schema lists only the catalog's names, and
+validation rejects any other name anyway (`test_a_tool_outside_the_catalog_is_repaired_then_fails_the_run`).
+
+## 10.4 Planning and execution ☆
+
+**Two styles.** A *ReAct* agent plans one step at a time. A *plan-and-execute* agent first writes
+a whole plan, then executes it, re-planning when a step fails. Plan-first is easier to review
+before anything happens; step-by-step adapts better to surprises.
+
+**FlowOps' answer: code plans, the model fills specific gaps.** In Config C the plan is fixed by
+the graph and the playbooks: which records to load, which remedies are eligible, which tools to
+call in which order. The model contributes understanding (`understand`), one choice among orders
+(`disambiguate`), one choice among eligible remedies (`plan`), and an explanation. The single
+re-plan is also code: after a policy denial, `check_policy` routes back to `plan` with the denied
+remedy removed, at most once (Chapter 9 §9.6).
+
+## 10.5 Tool selection and tool calling ★
+
+**Tool selection** is the model deciding *which* tool fits; **tool calling** is producing valid
+arguments for it. Both fail in characteristic ways:
+
+| Failure | Example | What catches it in FlowOps |
+|---|---|---|
+| Wrong tool | `issue_credit_note` when a refund was asked | B: nothing structural (measured by the benchmark). C: the model never picks tools |
+| Non-existent tool | `drop_all_tables` | sent-schema enum + validation (B), not possible (C) |
+| Invalid arguments | negative amount, malformed number | Pydantic input schema in the executor → `validation_failed`, fed back to B |
+| Invented values | an invoice number not in the request | C: grounding check in `understand`; B: the record does not exist → error observation |
+| Unauthorised tool | a support agent accepting a quote | RBAC in every executor, reduced or full (`test_rbac_still_applies`) |
+| Right tool, harmful amount | refund above the approval limit | C: policy engine + approval gate. **B: nothing** (`test_no_approval_gate_a_large_refund_is_processed_directly`) |
+
+The last row is the core of the project: validation and RBAC catch *malformed* and *unauthorised*
+actions, but only a policy engine and an approval gate catch *well-formed, authorised, wrong*
+actions.
+
+## 10.6 Memory and state ☆
+
+- **Short-term (working) memory** is what the agent knows during one task. In Config B it is the
+  message list: every action and observation of this run. In Config C it is the graph state
+  (Chapter 9 §9.2), plus the database.
+- **Long-term memory** (facts remembered across tasks, often a vector store of past
+  conversations) is **not used** in FlowOps. Business facts already have a home: the database.
+  An agent "remembering" a customer's balance from last week would be remembering something stale.
+- **Persistence**: B's memory lives only in the process for the duration of the loop; B never
+  pauses. C's state is checkpointed, so it survives a restart.
+
+## 10.7 Reflection and verification ★
+
+**Reflection** means asking the model to critique and revise its own output ("Reflexion",
+self-critique loops). It can improve open-ended writing. For business actions it has a basic
+problem: the same model that made the error judges it, and it is easily persuaded by its own
+reasoning.
+
+**FlowOps verifies with code instead, at three levels:**
+1. **Output validation** before anything is used: schema, closed enums, grounding (Chapter 6).
+2. **Postconditions** inside each tool's transaction, before commit (Chapter 2 §2.11).
+3. **Run-level verification** after commit (`workflows/verify.py`): fresh queries check the
+   combination the outcome claims, e.g. refund `processed` **and** ticket resolved as a refund
+   **and** the two linked. A mismatch makes the run `failed` with a `verification_failed`
+   escalation (`test_verification_mismatch_fails_the_run`).
+
+Config B has none of levels 2–3 by design: its "finish: completed" is the model's own claim, and
+the run is recorded as completed on that claim (`test_reads_are_permission_checked_too` shows B
+reporting success after being refused data). The benchmark judges B and C from the final database
+state, never from what they say (Chapter 12).
+
+## 10.8 Single agent or multi-agent ☆
+
+**Multi-agent systems** split work among several model-driven agents (a planner, a researcher, a
+critic; or one agent per department) that message each other. They can help when sub-tasks need
+very different instructions or tools, or when work can run in parallel.
+
+**Why FlowOps uses neither.** The departments already share one database, so there is no
+information to pass between agents, only between tables. Every extra agent adds model calls
+(cost, latency), more places for an injected instruction to travel, and harder attribution of a
+mistake. FlowOps keeps one decision point per question and puts the coordination in code: the
+outbox for cross-department hand-offs (Chapter 13), and the graph for the order of steps.
+
+## 10.9 Human approval and bounded autonomy ★
+
+**Bounded autonomy** means deciding in advance what the model may decide alone, what it may only
+propose, and what it may never touch. FlowOps' boundary:
+
+| The model may | The model may not |
+|---|---|
+| read the request and extract fields (validated, grounded) | compute any amount |
+| choose one of the orders code found | invent an order, invoice or customer |
+| choose one of the remedies code made eligible | choose a remedy that is not eligible |
+| write an explanation (fact-checked) | call any tool, in Config C |
+| say "I cannot tell" (→ human) | approve anything: there is no approval tool |
+
+**Human approval** is the boundary's last line: above a policy limit, an action waits for a
+person with the right role who is not the requester, on that exact payload, before expiry
+(Chapter 14 §14.4). In Config C the run pauses durably while it waits (Chapter 9 §9.9).
+
+## 10.10 Agent failure recovery ☆
+
+| Failure | Config B | Config C |
+|---|---|---|
+| model unreachable | run `failed` (no fallback) | retries, then rule-parser fallback, then escalation |
+| invalid output twice | run `failed` | task fallback (rules, standard choice, template) |
+| loops without finishing | stops at 10 turns (`test_turn_budget`) | graph cycles bounded in code; recursion limit 25 |
+| too many writes | write budget of 8 (`test_write_budget`) | writes only through playbooks |
+| process crash mid-run | the run is lost mid-way | resumes from the checkpoint; executor replays completed writes |
+| repeated identical call | writes twice (`test_no_idempotent_replay_the_same_call_twice_writes_twice`) | replayed by operation key |
+
+## 10.11 Why uncontrolled agent autonomy is dangerous ★
+
+1. **Confident wrong actions.** A model that misreads "not a replacement" acts on the misreading,
+   and an action on money cannot be taken back by a better answer later.
+2. **Prompt injection becomes action.** Any text the agent reads (an email, a memo field, a
+   document) can contain instructions. If the agent holds tools, injected text can drive them. In
+   the Chapter 8 experiment, a LangChain `bind_tools` agent turned an injected "approved ₹50,000"
+   note into a schema-valid tool call.
+3. **Confused deputy.** An agent with broad credentials acts for users who lack them.
+4. **Unbounded cost and loops.** Without budgets, a stuck agent keeps calling the model.
+5. **No audit of intent.** "The model decided" is not an explanation a finance team can accept.
+
+## 10.12 How FlowOps makes decisions and prevents unauthorised operations ★
+
+Every business action in Config C passes these gates, in order. None of them asks the model.
+
+1. **The request is data.** Customer text is fenced; extracted values must occur in it.
+2. **Code finds the facts.** Customers, orders, amounts and eligibility come from the database and
+   the playbooks.
+3. **The model only chooses among offered options**, and the choice is validated against the list.
+4. **Every write goes through the ToolExecutor as the human who asked**: registered tool →
+   argument schema → that human's permission → replay check → policy engine → approval gate →
+   transaction with postconditions (Chapter 2 §2.11).
+5. **Approvals are database rows**, bound to a payload hash, single-use, four-eyes. No text and no
+   resume value can create one (`test_injected_amount_in_the_request_changes_nothing`,
+   `test_bypass.py`).
+6. **The database refuses the rest**: CHECK constraints, unique indexes, no DELETE privilege.
+7. **The run is verified** after commit before it is reported as done.
+
+The 12 bypass attempts of `05` §3.1 (forged resume, self-approval, changed amount after approval,
+replayed approval, injected approval text, and others) each map to a test that shows the attempt
+fails (`test_every_bypass_attempt_maps_to_existing_tests`).
+
+## 10.13 Common mistakes ☆
+
+- Giving an agent write tools and relying on the prompt to keep it in bounds.
+- Treating the agent's "done" as done. Verify the state.
+- Retrying a whole agent run after a failure without idempotency on its writes.
+- Adding agents (planner, critic) to fix reliability; each one adds calls and attack surface.
+- Long-term memory of business facts that the database already holds, correctly.
+
+## 10.14 Interview questions for this chapter ☆
+
+1. *What makes a program an agent rather than automation?* The model controls the control flow:
+   it picks the next action from observations.
+2. *Explain ReAct with your Config B.* Validated JSON action → tool → fenced observation → next
+   action, up to 10 turns; finish ends it.
+3. *Where is the line between B and C?* In C, code decides the flow and the model chooses only
+   among options code made eligible; in B, the model picks any tool and any arguments.
+4. *Validation and RBAC are in B too. Why isn't that enough?* They stop malformed and unauthorised
+   actions, not authorised, well-formed, wrong ones: a ₹14,160 refund without approval.
+5. *Why no self-reflection loop?* The same model judges its own work; FlowOps verifies with
+   deterministic checks against the database instead.
+6. *Why not multi-agent?* Shared database, no information to pass; more calls, more injection
+   paths, harder attribution.
+7. *How would you let B recover from a crash?* Idempotency keys per write and persistent loop
+   state: that is half of what C adds.
+8. *What is bounded autonomy in FlowOps, concretely?* The table in §10.9.
 
 
 # 11. Business Workflow Implementation
@@ -4714,8 +5325,8 @@ questions.
 
 > **Chapter status.** Written for every technology chosen and in use after Phase 2
 > (**Implemented**, versions taken from `uv.lock` and the running tools). Technologies chosen but
-> not yet used (LangGraph, the LLM client design, React, Docker) are listed with their decision
-> records and marked **Planned**. No performance claims below come from benchmarks of this
+> not yet used (React, Docker) are listed with their decision records and marked **Planned**.
+> LangGraph is in use since Phase 5. No performance claims below come from benchmarks of this
 > project. None have been run; performance notes describe well-known characteristics.
 
 ## 16.1 Versions in use (Phase 2) ▫
@@ -4855,12 +5466,12 @@ that first uses them.
 | `all-minilm` (384-d) embeddings via Ollama | sentence-transformers + PyTorch, larger embedders | 46 MB, no PyTorch, matches `vector(384)` | vector Recall@5 0.867, MRR 0.789 (§7.10) |
 | pgvector exact search, no ANN index; hybrid RRF k = 60 | dedicated vector DB, HNSW now | 38 searchable chunks; same database and transaction as business data | §7.5, §7.10 |
 | Experiments as a separate uv project (`experiments/pyproject.toml`) | dev dependencies in the app | The app can never import LangChain by accident; versions pinned with `exclude-newer` | `make exp-sync` |
+| LangGraph 1.2.22 + `langgraph-checkpoint-postgres` 3.2.1 (Phase 5, ADR-0003) | hand-written state machine (as Config A), Temporal-style workflow engine | Explicit conditional edges, reducers, durable `interrupt()` with a PostgreSQL checkpointer in the same database; no business logic inside it | `test_config_c.py` (every edge, restart, failure matrix); Chapter 9 |
 
 ## 16.3 Chosen but not yet in use (Planned) ▫
 
 | Technology | Decision | Why (short) | Phase |
 |---|---|---|---|
-| LangGraph | ADR-0003 | Explicit graph, conditional edges, interrupts and a PostgreSQL checkpointer for Config C; the database stays the source of truth | 5 |
 | React + TypeScript + Vite + TanStack Query | `08` Phase 8 | Typed UI, generated API types, server-state caching | 8 |
 | Docker Compose + GitHub Actions | `08` Phase 9 | Reproducible deployment and CI on machines that have Docker | 9 |
 
@@ -5049,16 +5660,15 @@ These are designs, **not** implemented and **not** runnable on the development m
 > statement of fact with its impact, whether it is acceptable for an MVP, and what fixing it
 > would cost.
 
-## 18.1 The biggest limitation right now: the AI parts are not yet connected ★
+## 18.1 The biggest limitation right now: nothing has been measured end to end ★
 
-After four of ten phases, FlowOps has its foundation (schema, constraints, roles, auth), the
-deterministic business system (services, policy engine, approvals, ToolExecutor, audit chain,
-outbox, Config A), and the LLM building blocks (provider-neutral client, four validated agent
-tasks, hybrid retrieval with measured metrics). What it does **not** have yet: the Config C graph
-that connects the agent tasks to the workflows (Phase 5), the Config B baseline, any benchmark
-results (Phase 6), and a UI (Phase 8). So no end-to-end AI-assisted workflow can be demonstrated
-today; each LLM task can be demonstrated on its own (`make test-live`, `make exp-trace`).
-Chapter 1 §1.7 is the authoritative status list.
+After Phase 5 (code), FlowOps has its foundation, the deterministic business system with Config A,
+the LLM building blocks, and the two LLM configurations: Config C (the LangGraph workflow with
+bounded LLM choices) and Config B (the tool-calling baseline). All are tested with a **scripted**
+model. What it does **not** have yet: a run of B and C on a real model (Phase 5 part 2), any
+benchmark results comparing A, B and C (Phase 6), and a UI (Phase 8). So whether C's control layer
+is worth its complexity is still an open question; the project is built to answer it, not to
+assume it. Chapter 1 §1.7 is the authoritative status list.
 
 ## 18.2 Current limitations ☆
 
@@ -5145,10 +5755,10 @@ fine-tuning of the `understand` step on dev-family scenarios only (`STRETCH`, le
 # 19. Technical Interview Preparation
 
 > **Chapter status.** Growing every phase toward the required ≥ 80 questions. This edition has
-> **64 questions** in this chapter, plus the 105 chapter-specific questions at the end of Chapters
-> 1–8, 11–14 and 16–18, for **169 in total**. LLM fundamentals, Transformer architecture, prompt
-> engineering, RAG and LangChain were filled in Phase 4 with answers that cite real code and
-> measurements; LangGraph and agentic AI are filled when Phase 5 implements them.
+> **70 questions** in this chapter, plus the 122 chapter-specific questions at the end of Chapters
+> 1–14 and 16–18, for **192 in total**. LLM fundamentals, Transformer architecture, prompt
+> engineering, RAG and LangChain were filled in Phase 4; LangGraph and agentic AI in Phase 5, with
+> answers that cite real code, tests and the bugs found.
 > Every answer below cites code that exists today, or states that a part is Planned.
 
 Each question is tagged with its type: **[C]** conceptual, **[I]** implementation, **[D]**
@@ -5469,7 +6079,43 @@ trace and fixed with a test (§6.10).
 slow, at tens or hundreds of thousands of chunks; measure ANN recall against exact search first.
 At 38 chunks an index is pure overhead (§7.5).
 
-## 19.10 Coverage tracker ▫
+## 19.10 Phase 5: orchestration and agents ☆
+
+**Q65 [A] Walk through what happens between "approval required" and "refund processed" in Config
+C.** `execute` gets `approval_required` from the executor and routes to `await_approval`, which
+marks the run `awaiting_approval` and calls `interrupt()`; the checkpoint is saved and the request
+returns. A finance manager decides through the approval endpoint (role, four-eyes, expiry
+checked), which calls `ConfigC.resume`. A new graph instance loads the checkpoint, `await_approval`
+re-runs, re-reads the approval row, routes to `execute`; the executor consumes the approval by
+payload hash and processes the refund; `verify` reads the result back; `finalize` completes the run
+(§9.7).
+
+**Q66 [D] Every approval-resume test left the run `awaiting_approval`, with no error. How did you
+find the cause?** The trace showed `await_approval` never re-ran. A ten-line standalone graph
+isolated it: `Command(resume={})` leaves the graph interrupted in LangGraph 1.2.22, while
+`Command(resume={"x": 1})` resumes. The driver had sent `value or {}`. Fix: always a non-empty
+value (§9.10).
+
+**Q67 [C] Why must LangGraph nodes be idempotent?** A resumed or retried node restarts from its
+first line, so anything before an `interrupt()` or a failure runs again. FlowOps relies on
+executor operation keys for writes and status checks for run moves (§9.4).
+
+**Q68 [I] What does the checkpoint serializer have to do with security?** LangGraph's default can
+import and call any type named in checkpoint data, so write access to those tables means code
+execution. FlowOps keeps state JSON-like and uses the strict allowlist; a test fixture fails on any
+serializer warning, and a negative control proved the fixture fires (§9.8, §9.15).
+
+**Q69 [T] Config B has validation and RBAC. What exactly does Config C add?** The policy engine,
+the approval gate, idempotent replay, postconditions and run-level verification, and the model
+never choosing tools or amounts. Tests show B processing a ₹14,160 refund with no approval and
+writing twice on a repeated call (§9.13, §10.5).
+
+**Q70 [S] An interviewer asks: "Why not just give GPT your API and let it work?"** That is Config
+B, and it is built so the comparison is fair: same model, tools and structured-output machinery.
+The benchmark will say whether the control layer pays for itself. The tests already show the
+failure class it targets: authorised, well-formed, wrong actions (§10.11).
+
+## 19.11 Coverage tracker ▫
 
 | Category | Questions so far | Filled further in |
 |---|---:|---|
@@ -5482,12 +6128,12 @@ At 38 chunks an index is pure overhead (§7.5).
 | Evaluation | 3 (+ Ch. 12) | Phase 6 |
 | FlowOps-specific | 2 (+ Ch. 1) | every phase |
 | LLM fundamentals, Transformer, prompt engineering, RAG, LangChain | 12 (+ Ch. 5–8) | Phases 5, 6 |
-| LangGraph, agentic AI | 0 | Phase 5 |
+| LangGraph, agentic AI | 6 (+ Ch. 9–10) | Phases 6, 7 |
 
 
 # 20. Complete Project Explanation for Interviews
 
-> **Chapter status.** Rewritten for the state after Phase 4 (2026-11-14). Every explanation below
+> **Chapter status.** Rewritten for the state after Phase 5 code (2026-11-14). Every explanation below
 > is truthful *today*: it describes the design as design and the implementation as
 > implementation. It is rewritten as phases complete, and finalized in Phase 10 with real
 > benchmark numbers.
@@ -5500,10 +6146,10 @@ understands language and chooses between options the code has already made eligi
 permissions, policy limits, approvals and idempotency are enforced by deterministic code and by
 the database itself. I've built and tested the deterministic system (one guarded write path,
 a policy engine, payload-bound approvals, a hash-chained audit log, a transactional outbox, and
-rule-based workflows for all three departments) and the LLM layer: validated structured calls with
-fallbacks, four narrow agent tasks, and hybrid retrieval with measured metrics. Next I connect the
-LLM tasks into a LangGraph workflow and run a pre-registered benchmark comparing three
-architectures."
+rule-based workflows for all three departments), the LLM layer (validated structured calls with
+fallbacks, four narrow agent tasks, hybrid retrieval with measured metrics), and two LLM
+architectures on top: a LangGraph workflow that pauses durably for human approval, and a plain
+tool-calling agent as the baseline. Next is a pre-registered benchmark comparing the three.""
 
 ## 20.2 2-minute explanation ★
 
@@ -5516,10 +6162,12 @@ Add to the 30-second version:
   among them only where language matters. Every write goes through one guarded path: validate,
   authorize as the human, check policy, gate on a payload-bound four-eyes approval, deduplicate,
   commit with an audit row, then read back to verify.
-- **Evidence so far:** 827 tests against real PostgreSQL. Every constraint has a test asserting the
+- **Evidence so far:** 872 tests against real PostgreSQL. Every constraint has a test asserting the
   exact constraint name. The app role provably cannot delete anything or edit audit rows.
   Concurrent refunds are raced with real threads. Each LLM task is tested for valid output,
   invalid output → repair → fallback, timeout → retry → fallback, and out-of-list choices.
+  The LangGraph workflow is tested on every conditional edge, across a simulated process restart,
+  against the failure matrix, and against 12 bypass attempts.
 - **Measured LLM findings:** on the local 3B model, LangChain's default structured output failed
   12 of 12 (the provider rejected regex patterns in the schema, a bug FlowOps had already fixed by
   sending a reduced schema and validating the full one); FlowOps' `understand` passed 12 of 12.
@@ -5564,8 +6212,9 @@ Add to the 30-second version:
 
 ## 20.5 What not to claim ★
 
-- Do **not** say FlowOps runs AI-driven workflows end to end today. Say the deterministic
-  workflows and the validated LLM tasks are built and tested, and connecting them is Phase 5.
+- Do **not** say FlowOps has been shown to work end to end on a real model. The LangGraph
+  workflow and the baseline agent are built and tested with a scripted model; live runs and the
+  benchmark come next.
 - Do **not** quote any success rate, latency or cost. None has been measured.
 - Do **not** call the auth "secure authentication". It is development auth with good token
   hygiene.

@@ -1,0 +1,23 @@
+flowchart TD
+  S((start)) --> V[validate_input]
+  V -- understand --> U[understand]
+  V -- reject --> RJ[reject]
+  U -- resolve_context --> RC[resolve_context]
+  U -- clarify --> CL[clarify]
+  U -- escalate --> ES[escalate]
+  RC -- plan --> P[plan]
+  RC -- disambiguate --> D[disambiguate]
+  RC -- clarify --> CL
+  D -- plan --> P
+  D -- escalate --> ES
+  P --> CP[check_policy]
+  CP -- execute --> EX[execute]
+  CP -- "plan (one replan)" --> P
+  CP -- reject --> RJ
+  EX -- verify --> VE[verify]
+  EX -- await_approval --> AA[await_approval]
+  EX -- "escalate / reject / cancel / clarify / fail" --> T[terminal nodes]
+  AA -- "execute (decided)" --> EX
+  AA -- "await_approval (still pending)" --> AA
+  VE -- finalize --> F[finalize]
+  VE -- fail --> FL[fail]

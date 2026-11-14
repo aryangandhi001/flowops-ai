@@ -1,4 +1,4 @@
-*Generated from the PostgreSQL 16.15 catalogs of the migrated test database (Alembic revision `0001`) by `scripts/handbook/generate_reference.py`. Do not edit by hand.*
+*Generated from the PostgreSQL 16.15 catalogs of the migrated test database (Alembic revision `0002`) by `scripts/handbook/generate_reference.py`. Do not edit by hand.*
 
 **Totals:** 29 tables · 107 CHECK constraints · extensions: `pg_trgm` 1.6, `vector` 0.7.4.
 

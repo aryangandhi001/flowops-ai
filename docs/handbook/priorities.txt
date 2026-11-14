@@ -127,6 +127,38 @@
 8.10 G
 8.11 G
 
+9.1 M   what LangGraph is, why FlowOps uses it
+9.2 M   state is resumption data
+9.3 G
+9.4 M   nodes must be re-entrant
+9.5 M   edges from one table
+9.6 G
+9.7 M   the graph executed step by step
+9.8 M   checkpointing, strict serializer
+9.9 M   interrupts, resume carries no authority
+9.10 M  resume and recovery
+9.11 G
+9.12 R  subgraphs: concept, not used
+9.13 M  Configs A, B, C compared
+9.14 G
+9.15 G
+9.16 G
+
+10.1 M  chatbot vs automation vs agent
+10.2 G
+10.3 M  ReAct, as Config B
+10.4 G
+10.5 M  tool selection failures and what catches them
+10.6 G
+10.7 M  verification instead of reflection
+10.8 G
+10.9 M  bounded autonomy
+10.10 G
+10.11 M dangers of uncontrolled autonomy
+10.12 M how FlowOps prevents unauthorised operations
+10.13 G
+10.14 G
+
 11.1 M  shape every workflow shares
 11.2 G
 11.3 G
@@ -204,7 +236,8 @@
 19.7 G
 19.8 G
 19.9 G
-19.10 R
+19.10 G
+19.11 R
 
 20.1 M  30-second introduction
 20.2 M  2-minute explanation

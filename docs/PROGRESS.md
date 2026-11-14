@@ -51,14 +51,12 @@ output `test_invalid_output_twice_falls_back_to_the_rule_parser_in_the_graph`; D
 `test_crash_between_request_and_process_resumes_from_the_checkpoint`; gateway
 `test_reconciliation.py`, `test_scenario[payout_fails]`; verification
 `test_verification_mismatch_fails_the_run`; rejected `test_scenario[approval_rejected]`.
-Not yet: live run of B and C on the local model (Ollama off during ORION's window), handbook.
+Committed: code `a28239b` (branch `phase-5-orchestration`), handbook Ch. 9–10 + updates in "Phase 5 (part 2)". Not yet: live run of B and C on the local model.
 
 **Resume order (important):**
-1. Commit Phase 5 code (ask the owner first).
-2. Live smoke run of Configs B and C on `qwen2.5:3b` (`make llm-up`; only when ORION is not
-   running a window).
-3. Handbook: Chapters 9 (LangGraph) and 10 (agentic AI) in full; priorities for their sections;
-   update Ch. 1 §1.7, 11, 13, 14, 18, 19, 20; rewrite `start-here.md`; `make handbook` + QA.
+1. Live smoke run of Configs B and C on `qwen2.5:3b` (`make llm-up`; only when ORION has no
+   window open), record what happens (DEVLOG + Ch. 9/10 status boxes).
+2. Then Phase 5 is closed. Phase 6: FlowOps-Bench (`docs/architecture/06`).
 
 ## Phase status
 
@@ -68,7 +66,7 @@ Not yet: live run of B and C on the local model (Ollama off during ORION's windo
 | 2 Backend and database foundation | **Done**, committed `954c083` | all exit criteria in `08` §Phase 2 pass; see below |
 | 3 Deterministic workflows + Config A | **Done** (gate reviewed 2026-11-13 19:45): executor, policy engine, approvals, audit chain, outbox + worker, gateway + stuck-payout reconciler, 24 tools, direct-action API, Config A. Part 1 `fc9b91f`, part 2 `4afbfd0`, part 3 "Phase 3 (part 3)" | 737 tests pass; the ten required tests, transition tables, thread races and audit-chain tamper tests are mapped in handbook §11.7 (every cited test checked to exist) |
 | 4 LLM integration and retrieval | **Done** 2026-11-14: LLM layer, agent tasks, Anthropic adapter, retrieval + measured metrics, local model (part 1 `390d6f7`); experiments, handbook Ch. 5–8 (part 2). Exit criterion 2 met at task level; the Config C half moves to Phase 5 | `test_llm.py`, `test_agents.py` (each task: valid, invalid → repair → fallback, timeout → retry → fallback, out-of-list choice rejected) |
-| 5 LangGraph Config C, Config B | **Code done, exit criteria met** (uncommitted); handbook Ch. 9–10 owed | `test_config_c.py`, `test_bypass.py`, `test_config_b.py`; 872 tests |
+| 5 LangGraph Config C, Config B | **Code + handbook done, exit criteria met**; live local-model run owed | `test_config_c.py`, `test_bypass.py`, `test_config_b.py`; 872 tests; handbook Ch. 9–10 |
 | 6–10 | Not started | — |
 
 ### Phase 2 exit criteria: evidence
@@ -102,7 +100,7 @@ Also verified by hand on 2026-11-13: the real server (uvicorn, app role, dev DB)
 | `reconcile_invoice`; stuck-payout reconciler (`outbox/reconciler.py`); worker (`python -m app.worker [--once]`, `make run-worker`) | `IMPLEMENTED` | `test_reconciliation.py` (6); `--once` run against the dev DB exits 0 |
 | Lint / types | ruff clean; `mypy --strict backend/app` clean (95 files) | `make lint typecheck` |
 | Benchmark results | **None. Nothing has been run.** | — |
-| Handbook | Three volumes: Start Here (16 pp.), Technical Handbook (142 pp., Ch. 1–8, 11–14, 16–22 written; 169 interview questions; 9, 10, 15 status pages), Reference (115 pp.); every section prioritised | `make handbook`, `documentation_qa.md` |
+| Handbook | Three volumes: Start Here (16 pp.), Technical Handbook (157 pp., Ch. 1–14, 16–22 written; 192 interview questions; 15 is a status page), Reference (117 pp.); every section prioritised | `make handbook`, `documentation_qa.md` |
 
 ## Decisions
 

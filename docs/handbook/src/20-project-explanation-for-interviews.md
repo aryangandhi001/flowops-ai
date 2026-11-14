@@ -1,6 +1,6 @@
 # 20. Complete Project Explanation for Interviews
 
-> **Chapter status.** Rewritten for the state after Phase 4 (2026-11-14). Every explanation below
+> **Chapter status.** Rewritten for the state after Phase 5 code (2026-11-14). Every explanation below
 > is truthful *today*: it describes the design as design and the implementation as
 > implementation. It is rewritten as phases complete, and finalized in Phase 10 with real
 > benchmark numbers.
@@ -13,10 +13,10 @@ understands language and chooses between options the code has already made eligi
 permissions, policy limits, approvals and idempotency are enforced by deterministic code and by
 the database itself. I've built and tested the deterministic system (one guarded write path,
 a policy engine, payload-bound approvals, a hash-chained audit log, a transactional outbox, and
-rule-based workflows for all three departments) and the LLM layer: validated structured calls with
-fallbacks, four narrow agent tasks, and hybrid retrieval with measured metrics. Next I connect the
-LLM tasks into a LangGraph workflow and run a pre-registered benchmark comparing three
-architectures."
+rule-based workflows for all three departments), the LLM layer (validated structured calls with
+fallbacks, four narrow agent tasks, hybrid retrieval with measured metrics), and two LLM
+architectures on top: a LangGraph workflow that pauses durably for human approval, and a plain
+tool-calling agent as the baseline. Next is a pre-registered benchmark comparing the three.""
 
 ## 20.2 2-minute explanation
 
@@ -29,10 +29,12 @@ Add to the 30-second version:
   among them only where language matters. Every write goes through one guarded path: validate,
   authorize as the human, check policy, gate on a payload-bound four-eyes approval, deduplicate,
   commit with an audit row, then read back to verify.
-- **Evidence so far:** 827 tests against real PostgreSQL. Every constraint has a test asserting the
+- **Evidence so far:** 872 tests against real PostgreSQL. Every constraint has a test asserting the
   exact constraint name. The app role provably cannot delete anything or edit audit rows.
   Concurrent refunds are raced with real threads. Each LLM task is tested for valid output,
   invalid output → repair → fallback, timeout → retry → fallback, and out-of-list choices.
+  The LangGraph workflow is tested on every conditional edge, across a simulated process restart,
+  against the failure matrix, and against 12 bypass attempts.
 - **Measured LLM findings:** on the local 3B model, LangChain's default structured output failed
   12 of 12 (the provider rejected regex patterns in the schema, a bug FlowOps had already fixed by
   sending a reduced schema and validating the full one); FlowOps' `understand` passed 12 of 12.
@@ -77,8 +79,9 @@ Add to the 30-second version:
 
 ## 20.5 What not to claim
 
-- Do **not** say FlowOps runs AI-driven workflows end to end today. Say the deterministic
-  workflows and the validated LLM tasks are built and tested, and connecting them is Phase 5.
+- Do **not** say FlowOps has been shown to work end to end on a real model. The LangGraph
+  workflow and the baseline agent are built and tested with a scripted model; live runs and the
+  benchmark come next.
 - Do **not** quote any success rate, latency or cost. None has been measured.
 - Do **not** call the auth "secure authentication". It is development auth with good token
   hygiene.
