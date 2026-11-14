@@ -3,7 +3,7 @@
 **Read this first when resuming work.** Updated at the end of every working session.
 Status labels: `DESIGNED`, `PARTIAL`, `IMPLEMENTED` (code + passing tests), `PLANNED`, `STRETCH`.
 
-_Last updated: 2026-11-14 10:45. **Phase 4 complete** and committed ("Phase 4 (part 2)"): 827 tests, handbook rebuilt and QA'd. Phase 5 work-in-progress is in `git stash` (see Resume order)._
+_Last updated: 2026-11-14 11:05. **Phase 4 complete** and committed ("Phase 4 (part 2)"): 827 tests, handbook rebuilt and QA'd. Phase 5 work-in-progress is in `git stash` (see Resume order)._
 
 ## Resume here
 
@@ -29,11 +29,11 @@ with `qwen2.5:3b` + `all-minilm` (`make llm-up`, `scripts/llm.sh`); live smoke t
 18, 19, 21, 22 and `references.md` updated, redaction bug fixed (None under a sensitive key).
 Phase 4 exit criteria: 1, 3, 4 met; 2 met at task level (the Config C half needs the Phase 5
 graph).
-**Phase 4 closed 2026-11-14 10:45:** `make check` 827 passed / 4 live skipped; `make handbook` QA 0 problems after fixing broken SVG figures (see `docs/handbook/documentation_qa.md`).
+**Phase 4 closed 2026-11-14 10:27:** `make check` 827 passed / 4 live skipped; `make handbook` QA 0 problems after fixing broken SVG figures (see `docs/handbook/documentation_qa.md`).
 Small open item from Phase 3: a negative control for `test_concurrency.py`.
 Ollama is stopped (`make llm-up` before live work).
 
-**Phase 5 code complete (2026-11-14 11:50), uncommitted on `phase-4-llm`; all four exit criteria
+**Phase 5 code complete (2026-11-14 10:50), committed on `phase-5-orchestration`; all four exit criteria
 met by tests.** `make check`: 872 passed, 4 live skipped; ruff + `mypy --strict` clean (125 files).
 LangGraph 1.2.22 + `langgraph-checkpoint-postgres` 3.2.1. Dev DB migrated to 0002 (4 checkpoint
 tables in schema `langgraph`).

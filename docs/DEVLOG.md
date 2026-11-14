@@ -390,7 +390,7 @@ in total), 21, 22 and `references.md` (15 papers) updated.
 
 ---
 
-## 2026-11-14 (10:20–10:45) — Phase 4 closed
+## 2026-11-14 (10:20–10:27) — Phase 4 closed
 
 After a reboot (D: mounted cleanly this time), the Phase 5 files were stashed so Phase 4 could be
 checked and committed on its own. `make check`: ruff and `mypy --strict` clean, **827 passed**,
@@ -415,7 +415,7 @@ References 37/37 reachable; 169 interview questions confirmed (64 + 105).
 
 ---
 
-## 2026-11-14 (10:45–11:10) — Handbook made readable: three volumes and section priorities
+## 2026-11-14 (10:27–10:39) — Handbook made readable: three volumes and section priorities
 
 **Owner's concern.** "it will be gonna 500 pages pdf, how person can read all of these ... i dont
 know whats imp". At 252 pages, about 45% was appendices meant for lookup. Owner chose: a short
@@ -444,7 +444,7 @@ statements surfaced. Each phase now ends with rewriting the guide.
 
 ---
 
-## 2026-11-14 (11:10–11:50) — Phase 5: Configs C and B run and pass
+## 2026-11-14 (10:39–10:50) — Phase 5: Configs C and B run and pass
 
 **Installed.** `langgraph` 1.2.22, `langgraph-checkpoint-postgres` 3.2.1 (+ psycopg 3, pool).
 Every API name the code used was checked against the installed signatures first.
@@ -478,7 +478,7 @@ Phase 5 exit criteria map to passing tests (PROGRESS.md lists them). Dev DB migr
 
 ---
 
-## 2026-11-14 (12:00–12:25) — Phase 5 handbook: Chapters 9 and 10
+## 2026-11-14 (10:50–11:01) — Phase 5 handbook: Chapters 9 and 10
 
 **Chapter 9 (LangGraph)**, from the code: StateGraph and the JSON-only state, reducers
 (`operator.add` on `executions`/`errors`), node re-entrancy, the `EDGES` table and its coverage

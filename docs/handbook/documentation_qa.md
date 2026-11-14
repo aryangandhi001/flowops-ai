@@ -3,7 +3,7 @@
 | Check | Result |
 |---|---|
 | All 22 chapters present with `# N.` headings | Pass (build QA: 0 problems) |
-| PDF opens; page count | Pass: Start Here 16 pages, Technical Handbook 157, Reference 117 (2026-11-14 12:20). Inspected: handbook p. 96 (Fig. 9.1), earlier p. 2 (TOC marks), p. 22 (Fig. 2.7), guide p. 6; running header names each volume |
+| PDF opens; page count | Pass: Start Here 16 pages, Technical Handbook 157, Reference 117 (2026-11-14 11:01). Inspected: handbook p. 96 (Fig. 9.1), earlier p. 2 (TOC marks), p. 22 (Fig. 2.7), guide p. 6; running header names each volume |
 | DOCX generated with TOC | Pass (generated; not opened in Word/LibreOffice) |
 | Markdown: balanced code fences, images resolve | Pass (build QA) |
 | Diagrams render | **Failed, then fixed.** Figures 5.1, 6.1 and 7.1 showed as broken images in the PDF although build QA passed: Mermaid writes `<br>` inside labels, which is not valid XML, and an SVG loaded as an image must be XML. Fix: `render_mermaid.py` closes void tags; build QA now parses every SVG image as XML. Figure 5.1 also showed "Unsupported markdown: list" (a label starting with `+ `); label changed. All 36 SVGs parse; pages re-inspected |
