@@ -132,14 +132,23 @@ that first uses them.
 - **Costs:** page-layout control is weaker than LaTeX, and diagram labels need PNG rasterization
   for Word.
 
+## 16.2b Phase 4 choices, now in use
+
+| Choice | Alternatives | Why | Evidence |
+|---|---|---|---|
+| Own LLM client (`app/llm/`, ~780 lines), no LangChain in the app (ADR-0004) | LangChain, provider SDKs everywhere, LiteLLM | One retry/repair/validation policy for every provider, per-attempt cost rows, fault injection, typed failures | LangChain's default structured output failed 12/12 on the local model; its `json_mode` accepted an invented invoice number; retrieval identical (§8.5–8.8) |
+| OpenAI-compatible adapter on `urllib` | `openai` SDK, `httpx` | One POST does not justify a dependency; error mapping visible | `test_llm.py` adapter tests against a local fake server |
+| Ollama 0.32.15 (conda-forge) + `qwen2.5:3b` Q4_K_M | llama.cpp server, vLLM, LM Studio; larger models | Fits a 4 GB RTX 3050; OpenAI-compatible API; installs without root | 0.7–1.8 s per call warm, ~5.4 s cold (§6.10). Note the Qwen Research licence of the 3B size (§5.1) |
+| Anthropic adapter, official SDK, optional extra | none | Paid comparison path of D3; not required to run anything | `test_llm_anthropic.py` with the real SDK against a fake server |
+| `all-minilm` (384-d) embeddings via Ollama | sentence-transformers + PyTorch, larger embedders | 46 MB, no PyTorch, matches `vector(384)` | vector Recall@5 0.867, MRR 0.789 (§7.10) |
+| pgvector exact search, no ANN index; hybrid RRF k = 60 | dedicated vector DB, HNSW now | 38 searchable chunks; same database and transaction as business data | §7.5, §7.10 |
+| Experiments as a separate uv project (`experiments/pyproject.toml`) | dev dependencies in the app | The app can never import LangChain by accident; versions pinned with `exclude-newer` | `make exp-sync` |
+
 ## 16.3 Chosen but not yet in use (Planned)
 
 | Technology | Decision | Why (short) | Phase |
 |---|---|---|---|
 | LangGraph | ADR-0003 | Explicit graph, conditional edges, interrupts and a PostgreSQL checkpointer for Config C; the database stays the source of truth | 5 |
-| Own LLM client (no LangChain in the app) | ADR-0004 | Timeouts, validation, cost accounting and fault injection explicit and testable; LangChain studied in isolated experiments | 4 |
-| Open-weight models via an OpenAI-compatible API (Ollama locally) | D3, `07` E3 | No paid API required; the 4 GB GPU forces small quantized models for development; benchmark on a cloud GPU notebook | 4 |
-| Local 384-dimension embedding model | `07` R11 | Small footprint on a nearly full disk; full-text fallback | 4 |
 | React + TypeScript + Vite + TanStack Query | `08` Phase 8 | Typed UI, generated API types, server-state caching | 8 |
 | Docker Compose + GitHub Actions | `08` Phase 9 | Reproducible deployment and CI on machines that have Docker | 9 |
 

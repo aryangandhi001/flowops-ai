@@ -193,7 +193,11 @@ horizontal scaling; real customer data.
 | Simulated payout gateway and stuck-payout reconciler | **Implemented · Tested** | `gateway/simulated.py`, `outbox/reconciler.py`; `test_reconciliation.py`. Systematic fault injection at every crash point is Phase 7 |
 | Config A rule parser and playbooks; workflow runs with step trace; approval resume | **Implemented · Tested** | `workflows/`; `test_config_a.py`, `test_config_a_parser.py` |
 | Direct-action, approval, audit-verification and workflow-run API endpoints | **Implemented · Tested** | `api/routes/`; `test_api_actions.py` |
-| LLM client, agents (understand, select, explain), retrieval | **Planned** (Phase 4) | design: `01` §5, ADR-0004; tables `llm_calls`, `policy_chunks` exist |
+| LLM client (provider protocol; OpenAI-compatible, Anthropic, scripted and fault-injecting adapters; retry / one repair / typed failure; cost; `llm_calls`) | **Implemented · Tested** | `backend/app/llm/`; `test_llm.py`, `test_llm_anthropic.py`; Chapter 6 |
+| Agent tasks `understand`, `disambiguate`, `select_option`, `explain` with grounding checks and fallbacks | **Implemented · Tested**; not yet called by a workflow (Phase 5) | `backend/app/agents/`; `test_agents.py`; live: `make test-live` |
+| Policy-prose retrieval: ingestion, FTS / vector / hybrid RRF, 60-query evaluation | **Implemented · Tested**; measured | `backend/app/retrieval/`; `test_retrieval.py`; `benchmark/reports/retrieval-20261113-1432.md`; Chapter 7 |
+| Retrieved text in prompts with citations | **Planned** (Phase 5) | Chapter 7 §7.9 |
+| Learning experiments: tokenization, attention toy, LangChain comparison, LLM call trace | **Implemented** (isolated; not app code) | `experiments/`; Chapters 5, 6, 8 |
 | LangGraph orchestration (Config C) and basic tool loop (Config B) | **Planned** (Phase 5) | design: `03` §2, ADR-0003 |
 | FlowOps-Bench: scenarios, graders, oracles, reports | **Planned** (Phase 6) | design: `06` (pre-registered) |
 | React dashboard | **Planned** (Phase 8) | — |

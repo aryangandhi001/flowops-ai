@@ -354,3 +354,62 @@ one list ranks first. Small set; not tuned. Report: `benchmark/reports/retrieval
 
 **Verified.** ruff, `mypy --strict`, 826 tests passing, 4 live tests skipped by default and
 passing with `-m live_llm`.
+
+---
+
+## 2026-11-14 (00:05–01:00) — Phase 4: experiments, measured traces, handbook Chapters 5–8
+
+**Interruption.** A reboot at 00:08 left D: unmounted (`ntfs3: volume is dirty`); the owner
+cleared it (`ntfsfix -d`) and remounted. Two ORION quiet windows were honoured (Ollama stopped,
+doc edits only).
+
+**Experiments** (`experiments/`, separate uv project; `make exp-sync exp-tokens exp-langchain
+exp-transformer exp-trace`):
+- LangChain live comparison re-run with a `json_mode` variant. On `qwen2.5:3b`: LangChain's default
+  `json_schema` failed 12/12 (Ollama "failed to parse grammar": regex `pattern`s in the sent
+  schema, the same bug FlowOps fixed in part 1); `json_mode` accepted 9/12, one of them with an
+  invented `INV-90001`; FlowOps `understand()` 12/12 (13 calls, one repair). Retrieval with
+  LangChain's in-memory store: identical to pgvector. `bind_tools` turned an injected "approved
+  ₹50,000" note into a schema-valid tool call.
+- New `transformer/attention_toy.py`: one causal head + sampling in NumPy, all claims asserted.
+- New `llm_trace/trace_calls.py`: live calls → `llm_calls` rows read back, then rolled back.
+- Qwen2.5-3B dimensions read from Ollama `/api/show`; parameter count reproduced exactly from the
+  shapes (3,085,938,688). Its licence is the Qwen Research licence (noted in Ch. 5 and 16).
+
+**Found by the trace.**
+1. *Bug, fixed:* `redact()` turned `None` under a sensitive key into `"[REDACTED]"`, so a stored
+   `llm_calls` output claimed an email was present. Now `None` stays `None`;
+   `test_redact_keeps_none_under_a_sensitive_key`.
+2. *Recorded:* identical input (same `request_hash`) at temperature 0 gave `preference: null`
+   (cold start, 5.4 s) and then `replacement` (0.8 s).
+
+**Handbook.** Chapters 5–8 written; 1, 16, 18 (incl. a stale §18.1), 19 (Q53–Q64; 169 questions
+in total), 21, 22 and `references.md` (15 papers) updated.
+
+**Not yet run** (host reserved for ORION): `make check`, `make handbook` and its QA checklist.
+
+---
+
+## 2026-11-14 (10:20–10:45) — Phase 4 closed
+
+After a reboot (D: mounted cleanly this time), the Phase 5 files were stashed so Phase 4 could be
+checked and committed on its own. `make check`: ruff and `mypy --strict` clean, **827 passed**,
+4 live tests skipped.
+
+**Handbook QA found two real defects the automated check missed.**
+1. *Broken figures.* Figures 5.1, 6.1 and 7.1 were broken-image icons in the PDF while build QA
+   reported 0 problems (it only checked that the files exist). Root cause: Mermaid emits HTML
+   `<br>` inside node labels; inline in a page a browser accepts it, but an SVG used as an image
+   must be well-formed XML. Older diagrams had no line breaks, so they were unaffected. Fix:
+   `render_mermaid.py` closes void tags; `build.py` QA now parses every SVG image as XML.
+   A label starting with `+ ` also rendered as "Unsupported markdown: list" (Mermaid reads it as a
+   bullet); changed to "add residual".
+2. *Duplicate figure numbers.* Appendix A reprints the architecture documents, which number
+   figures per document; doc 05's "Figure 5.1" collided with Chapter 5's. Appendix A figures are
+   now `A5.1` etc.
+
+**Lesson.** "File exists" is not "renders". Look at the pages, and make QA check the property you
+care about (valid XML), not a proxy.
+
+References 37/37 reachable; 169 interview questions confirmed (64 + 105).
+

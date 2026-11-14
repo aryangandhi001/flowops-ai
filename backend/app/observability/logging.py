@@ -25,7 +25,8 @@ _BEARER = re.compile(r"Bearer\s+[A-Za-z0-9._~+/=-]+", re.IGNORECASE)
 def redact(value: Any, *, key: str = "") -> Any:
     """Return ``value`` with sensitive content masked. Recurses into dicts and lists."""
     if key and _SENSITIVE_KEY.search(key):
-        return REDACTED
+        # None hides nothing; masking it would make a stored record claim a value was present.
+        return None if value is None else REDACTED
     if isinstance(value, Mapping):
         return {k: redact(v, key=str(k)) for k, v in value.items()}
     if isinstance(value, list | tuple):

@@ -80,7 +80,10 @@ mermaid.initialize({json.dumps(CONFIG)});
         if "error" in result:
             failed.append(f"{source.name}: {result['error'].splitlines()[0]}")
             continue
-        source.with_suffix(".svg").write_text(result["svg"], encoding="utf-8")
+        # Mermaid writes HTML void tags (<br>) inside labels. Inline that is fine, but an SVG
+        # loaded as an image must be strict XML, or the PDF shows a broken image.
+        svg = re.sub(r"<(br|hr|img)((?:\s[^<>]*?)?)\s*(?<!/)>", r"<\1\2/>", result["svg"])
+        source.with_suffix(".svg").write_text(svg, encoding="utf-8")
         print(f"  rendered {source.with_suffix('.svg').name}")
     if failed:
         sys.exit("Mermaid syntax errors:\n  " + "\n  ".join(failed))

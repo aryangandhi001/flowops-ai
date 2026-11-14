@@ -1,0 +1,14 @@
+flowchart TD
+  S([call]) --> C{client is None?}
+  C -- yes --> D[Failure: llm_disabled]
+  C -- no --> P[client.complete]
+  P -- LlmRefused --> I1[Failure: llm_output_invalid]
+  P -- transient error --> T{retries left?}
+  T -- yes --> B["sleep uniform(0, 0.5·2^n) s"] --> P
+  T -- no --> U[Failure: llm_unavailable]
+  P -- permanent error --> U
+  P -- reply --> V{parse JSON, Pydantic, check}
+  V -- ok --> OK[return validated value]
+  V -- invalid --> R{repair used?}
+  R -- no --> RP[append bad reply + error list<br/>as assistant + user turns] --> P
+  R -- yes --> I2[Failure: llm_output_invalid]

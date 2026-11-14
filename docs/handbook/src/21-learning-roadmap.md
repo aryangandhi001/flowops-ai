@@ -48,11 +48,11 @@ and agents) fills in Phases 4–5.*
 | Testing with real databases | Debug and modify | `tests/conftest.py` | Available now | Explain savepoint isolation and why no cleanup is needed |
 | State machines and transition tables | Debug and modify | `services/*/states.py` | Phase 3 | Walk every refund transition |
 | Idempotency and the outbox | Debug and modify | `tools/`, worker | Phase 3 | Crash between gateway call and commit: what happens? |
-| Tokenization and embeddings | Theory + experiment | `experiments/` | Phase 4 | Count tokens of an Indian-English request with ₹ amounts |
-| Transformer and attention | Theory (with maths) | Ch. 5 | Phase 4 | Derive the shapes of Q, K, V and the attention matrix |
-| Structured output and validation | Implementation | `llm/`, `agents/` | Phase 4 | Explain JSON mode vs schema-constrained vs validated output |
-| RAG, hybrid retrieval | Implementation + experiment | `retrieval/` | Phase 4 | Compute Recall@k and MRR by hand on three queries |
-| LangChain | Experiment only | `experiments/` | Phase 4 | When is a direct SDK call simpler? |
+| Tokenization and embeddings | Theory + experiment | `experiments/tokenization/` (`make exp-tokens`) | Available now | Count tokens of an Indian-English request with ₹ amounts |
+| Transformer and attention | Theory (with maths) + experiment | Ch. 5, `experiments/transformer/` | Available now | Derive the shapes of Q, K, V and the attention matrix |
+| Structured output and validation | Implementation | `llm/`, `agents/`; `make exp-trace` | Available now | Explain JSON mode vs schema-constrained vs validated output |
+| RAG, hybrid retrieval | Implementation + experiment | `retrieval/`; `make eval-retrieval` | Available now | Compute Recall@k and MRR by hand on three queries |
+| LangChain | Experiment only | `experiments/langchain/` (`make exp-langchain`) | Available now | When is a direct SDK call simpler? |
 | LangGraph | Debug and modify | `workflows/` | Phase 5 | Draw the graph and the condition on every edge |
 | Agent architectures, ReAct | Theory | Ch. 10 | Phase 5 | Why is Config C not a ReAct loop? |
 | Evaluation statistics (Wilson, McNemar) | Implementation | `evaluation/` | Phase 6 | Compute a Wilson interval for 97/121 |
@@ -70,3 +70,13 @@ and agents) fills in Phases 4–5.*
    transactions. Watch the second block, then fail when the first commits.
 5. Run `pytest -k violates -q` and read `backend/tests/test_constraints.py` to see how each case is
    built.
+6. `make exp-tokens`: count the tokens of your own Hinglish or Hindi request with four tokenizers;
+   then change `₹` to `Rs.` and see which costs more.
+7. In `experiments/transformer/attention_toy.py`, remove the causal mask and watch the assertion
+   fail; change `D_K` and see the score scale change.
+8. `make exp-trace`, then script the same garbage reply in a test with `ScriptedClient` and assert
+   the repair, exactly as `test_llm.py::test_invalid_output_gets_one_repair_with_the_errors` does.
+9. Add a paraphrase query to `benchmark/datasets/retrieval_queries.yaml`, label it *before*
+   searching, run `make eval-retrieval`, and see which method finds it.
+10. Set `rrf_k` to 10 in `search.py::rrf`, re-run the evaluation and compare paraphrase Recall@1
+    with the committed report (then revert).

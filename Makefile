@@ -3,8 +3,13 @@
 SHELL := /bin/bash
 .SHELLFLAGS := -euo pipefail -c
 ENV := source scripts/env.sh &&
+# Where `make handbook` also drops a copy for the owner (override: make handbook HANDBOOK_EXPORT_DIR=...)
+HANDBOOK_EXPORT_DIR ?= $(HOME)/Downloads/FlowOps-Handbook
+# Learning experiments: separate uv project and venv (experiments/pyproject.toml); never imported by the app
+EXP := $(ENV) export UV_PROJECT_ENVIRONMENT="$$FLOWOPS_STORE/venv-experiments" &&
+EXP_PY = "$$FLOWOPS_STORE/venv-experiments/bin/python"
 
-.PHONY: help db-up db-down migrate migrate-test seed seed-test test lint typecheck check run-api run-worker llm-up llm-down ingest-policies eval-retrieval test-live handbook
+.PHONY: help db-up db-down migrate migrate-test seed seed-test test lint typecheck check run-api run-worker llm-up llm-down ingest-policies eval-retrieval test-live exp-sync exp-tokens exp-langchain exp-transformer exp-trace handbook
 
 help:  ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-13s %s\n", $$1, $$2}'
@@ -59,5 +64,21 @@ eval-retrieval:  ## Retrieval metrics (FTS / vector / hybrid) on the labelled se
 test-live:  ## Budgeted live LLM smoke test (local model by default)
 	@$(ENV) cd backend && python -m pytest tests/test_live_llm.py -m live_llm -s -q
 
+exp-sync:  ## Create/refresh the experiments venv (separate lock; not an app dependency)
+	@$(EXP) cd experiments && uv sync --frozen
+
+exp-tokens:  ## Tokenization experiment -> experiments/tokenization/results.md (uses llm-up if running)
+	@$(EXP) $(EXP_PY) experiments/tokenization/count_tokens.py
+
+exp-langchain:  ## LangChain primitives (offline) then live comparison (needs llm-up)
+	@$(EXP) $(EXP_PY) experiments/langchain/primitives.py && $(EXP_PY) experiments/langchain/live_compare.py
+
+exp-transformer:  ## One attention head + sampling in NumPy -> experiments/transformer/results.md
+	@$(EXP) $(EXP_PY) experiments/transformer/attention_toy.py
+
+exp-trace:  ## Trace live LLM calls and their llm_calls rows (rolled back) -> experiments/llm_trace/results.md
+	@$(EXP) $(EXP_PY) experiments/llm_trace/trace_calls.py
+
 handbook:  ## Regenerate reference appendices and build the handbook (PDF, DOCX, MD)
 	@$(ENV) python scripts/handbook/generate_reference.py && python scripts/handbook/build.py
+	@mkdir -p "$(HANDBOOK_EXPORT_DIR)" && cp -p docs/handbook/FlowOps_AI_Technical_Handbook.{pdf,docx,md} "$(HANDBOOK_EXPORT_DIR)/" && echo "  copied to $(HANDBOOK_EXPORT_DIR)"

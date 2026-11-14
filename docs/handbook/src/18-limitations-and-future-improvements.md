@@ -5,12 +5,16 @@
 > statement of fact with its impact, whether it is acceptable for an MVP, and what fixing it
 > would cost.
 
-## 18.1 The biggest limitation right now: most of the system does not exist yet
+## 18.1 The biggest limitation right now: the AI parts are not yet connected
 
-After two of ten phases, FlowOps has a strong foundation (schema, constraints, roles, API
-skeleton, auth, tests) and **no business behaviour**: no workflows, no executor, no LLM, no
-orchestration, no benchmark results, no UI. Any description of FlowOps as an "AI system" is
-currently a description of its design. Chapter 1 §1.7 is the authoritative status list.
+After four of ten phases, FlowOps has its foundation (schema, constraints, roles, auth), the
+deterministic business system (services, policy engine, approvals, ToolExecutor, audit chain,
+outbox, Config A), and the LLM building blocks (provider-neutral client, four validated agent
+tasks, hybrid retrieval with measured metrics). What it does **not** have yet: the Config C graph
+that connects the agent tasks to the workflows (Phase 5), the Config B baseline, any benchmark
+results (Phase 6), and a UI (Phase 8). So no end-to-end AI-assisted workflow can be demonstrated
+today; each LLM task can be demonstrated on its own (`make test-live`, `make exp-trace`).
+Chapter 1 §1.7 is the authoritative status list.
 
 ## 18.2 Current limitations
 
@@ -27,6 +31,11 @@ currently a description of its design. Chapter 1 §1.7 is the authoritative stat
 | Single global audit hash chain (planned) | Simplicity | Serializes audit inserts; contention at scale | Yes | Per-entity or per-partition chains | Verification becomes more complex |
 | Local environment differs from CI/Docker | No Docker locally | "Works on my machine" risk | Yes, with same tests in both | Docker locally when available | — |
 | Synchronous runs, sync DB driver | Simplicity | Long LLM runs hold HTTP workers | Yes at low concurrency | Job queue or async | Complexity; harder tracing |
+| Development model is a 3B quantized model | 4 GB GPU (D3) | Misses negated preferences; same input can give different answers at temperature 0 (§6.10) | Yes: every task has a deterministic fallback and decides nothing | Stronger open model for benchmarks (Phase 6) | Cloud GPU time |
+| Retrieval evaluated on 60 queries written by the documents' author | Small synthetic corpus | Method differences are a few queries each; possible author bias | Yes, stated in the report | Independent labellers, more queries | Time |
+| No reranker; hybrid RRF weak at rank 1 on paraphrases (0.214) | Not built yet | First retrieved chunk is often not the best | Yes; top-5 recall is 0.900 | Cross-encoder reranker, weighted fusion, measured on the same set | Extra model call per query |
+| Grounding checks are string checks | Cheap and deterministic | A sentence can be wrong without a wrong id or amount | Yes, combined with closed schemas | LLM-judge or entailment check (measured) | Cost, a second model |
+| Prompt caching not enabled | Not needed for a local model | Repeated 619-token system prompts are re-processed | Yes locally | Cache breakpoints on paid providers | Small |
 | uvicorn access log not JSON; no run_id correlation | Not reached yet (Phase 7) | Harder log analysis | Temporarily | structlog-configured access logging | Small |
 
 ## 18.3 Technical debt (known, tracked)

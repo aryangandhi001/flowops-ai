@@ -1,0 +1,18 @@
+flowchart LR
+  subgraph Offline["Ingestion (offline, python -m app.retrieval.ingest)"]
+    MD["policy_docs/*.md<br/>front matter + sections"] --> P["parse_document()"]
+    P --> C["chunk_markdown()<br/>heading path + body"]
+    C --> DB1[("policy_documents<br/>policy_chunks<br/>tsv GENERATED")]
+    C --> E["embed_missing()<br/>all-minilm, 384-d"]
+    E --> DB1
+  end
+  subgraph Online["Query time"]
+    Q["question"] --> F["fts_search()<br/>to_tsquery OR, ts_rank_cd"]
+    Q --> V["vector_search()<br/>cosine <=>"]
+    F --> R["rrf(), k = 60"]
+    V --> R
+    R --> H["top-k Hits<br/>slug#Section, text"]
+    H -.Planned, Phase 5.-> G["explain / classify prompt<br/>with citations"]
+  end
+  DB1 --> F
+  DB1 --> V

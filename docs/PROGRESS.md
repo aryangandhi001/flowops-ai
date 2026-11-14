@@ -3,7 +3,7 @@
 **Read this first when resuming work.** Updated at the end of every working session.
 Status labels: `DESIGNED`, `PARTIAL`, `IMPLEMENTED` (code + passing tests), `PLANNED`, `STRETCH`.
 
-_Last updated: 2026-11-13 20:35. Phase 4 part 1 committed on `phase-4-llm` (826 tests)._ _Earlier: Phase 3 **complete** on `phase-3-workflows`: all exit criteria pass, 737 tests. Config A committed (`4afbfd0`); remainder committed in "Phase 3 (part 3)"._
+_Last updated: 2026-11-14 10:45. **Phase 4 complete** and committed ("Phase 4 (part 2)"): 827 tests, handbook rebuilt and QA'd. Phase 5 work-in-progress is in `git stash` (see Resume order)._
 
 ## Resume here
 
@@ -11,7 +11,7 @@ _Last updated: 2026-11-13 20:35. Phase 4 part 1 committed on `phase-4-llm` (826 
 cd ~/flowops-ai
 source scripts/env.sh        # Python 3.12, PostgreSQL, uv on PATH; unsets ROS PYTHONPATH
 make db-up                   # start PostgreSQL (port 5433)
-make check                   # ruff + mypy --strict + 737 tests (rebuilds the test DB itself)
+make check                   # ruff + mypy --strict + 827 tests (rebuilds the test DB itself)
 make run-api                 # http://localhost:8000/docs
 make run-worker              # outbox dispatcher + stuck-payout reconciler loop
 make llm-up                  # local Ollama (qwen2.5:3b, all-minilm); models on D:
@@ -24,10 +24,38 @@ failure; cost; `llm_calls`); `app/agents/` (understand, disambiguate, select_opt
 queries, metrics, report `benchmark/reports/retrieval-20261113-1432.md`); local Ollama 0.32.15
 with `qwen2.5:3b` + `all-minilm` (`make llm-up`, `scripts/llm.sh`); live smoke test passes
 (`make test-live`). 826 tests.
-**Next:** `experiments/` (tokenization, LangChain primitives); handbook Chapters 5–8 with the
-measured results; then the Phase 4 gate. The `LLM_PROVIDER=none` → Config C criterion is checked
-at task level now; the Config C half needs the Phase 5 graph.
+**Done 2026-11-14:** experiments (tokenization, attention toy, LangChain comparison re-run with
+`json_mode`, live `llm_calls` trace; `make exp-*`), handbook Chapters 5–8 written, Chapters 1, 16,
+18, 19, 21, 22 and `references.md` updated, redaction bug fixed (None under a sensitive key).
+Phase 4 exit criteria: 1, 3, 4 met; 2 met at task level (the Config C half needs the Phase 5
+graph).
+**Phase 4 closed 2026-11-14 10:45:** `make check` 827 passed / 4 live skipped; `make handbook` QA 0 problems after fixing broken SVG figures (see `docs/handbook/documentation_qa.md`).
 Small open item from Phase 3: a negative control for `test_concurrency.py`.
+Ollama is stopped (`make llm-up` before live work).
+
+**Phase 5 started 2026-11-14 ~00:35 (paused ~00:55; nothing run, nothing installed: host reserved for ORION).**
+Written, untested: Config C graph (`app/workflows/config_c/`: state, nodes, graph with `EDGES`
+table, PostgresSaver checkpointer in schema `langgraph`, driver with submit/resume/recover),
+migration `0002_langgraph_schema.py`, run-level `workflows/verify.py`, API wiring
+(`system_config=flowops`, inline resume on approval), `tests/test_config_c.py` (14 edge
+scenarios + restart/forged-resume/failure-matrix/HTTP tests), `tests/test_bypass.py` (12 attempts
+mapped), Config B started (`app/workflows/config_b/`: read tools, JSON tool loop, reduced executor
+mode `ToolExecutor(reduced=True)`, prompt `tool_loop.md`; no tests yet, route still refuses
+`basic_llm`). Also: Config A `delivery_issue` split into `support_context` / `remedy_plan` /
+`execute_remedy` (behaviour-preserving); latent bug fixed (expired approval resume went
+running→cancelled, an illegal transition); `FORBIDDEN_ROLE` error added (spec 04/05);
+`pe.return_window`; `RunRecorder.step` marks BaseException as failed.
+
+**Resume order (important):**
+1. ~~Commit Phase 4 without Phase 5~~ (done). The Phase 5 files are in `stash@{0}` ("phase5-wip");
+   a tarball copy was made in the session scratchpad. `git stash pop` brings them back, including
+   the Makefile `migrate`/`migrate-test` lines (they were reverted before the Phase 4 commit and
+   must be re-added: `&& cd backend && python -m app.workflows.config_c.checkpoint --setup [--test]`).
+2. `uv add "langgraph>=1,<2" langgraph-checkpoint-postgres` (pinned cores 8-11, nice 19), verify the
+   API names used (`context_schema`/`Runtime`, `retry_policy=`, `durability="sync"`,
+   `PostgresSaver(pool)`), run the Config A tests first (refactor), then Config C, then bypass.
+3. Config B tests + enable `basic_llm` in the route; handbook Chapters 9–10.
+4. Handbook readability (owner, 2026-11-14): 252 pages, ~45% appendices; proposal pending.
 
 ## Phase status
 
@@ -36,8 +64,9 @@ Small open item from Phase 3: a negative control for `test_concurrency.py`.
 | 1 Requirements and architecture | **Done**, committed `f924d2d` | `docs/architecture/01–08`, ADRs, handbook outline |
 | 2 Backend and database foundation | **Done**, committed `954c083` | all exit criteria in `08` §Phase 2 pass; see below |
 | 3 Deterministic workflows + Config A | **Done** (gate reviewed 2026-11-13 19:45): executor, policy engine, approvals, audit chain, outbox + worker, gateway + stuck-payout reconciler, 24 tools, direct-action API, Config A. Part 1 `fc9b91f`, part 2 `4afbfd0`, part 3 "Phase 3 (part 3)" | 737 tests pass; the ten required tests, transition tables, thread races and audit-chain tamper tests are mapped in handbook §11.7 (every cited test checked to exist) |
-| 4 LLM integration and retrieval | **In progress**: LLM layer, agent tasks, Anthropic adapter, retrieval + measured metrics, local model done (part 1 committed on `phase-4-llm`); experiments, handbook ch. 5–8 remaining | `test_llm.py`, `test_agents.py` (each task: valid, invalid → repair → fallback, timeout → retry → fallback, out-of-list choice rejected) |
-| 5–10 | Not started | — |
+| 4 LLM integration and retrieval | **Done** 2026-11-14: LLM layer, agent tasks, Anthropic adapter, retrieval + measured metrics, local model (part 1 `390d6f7`); experiments, handbook Ch. 5–8 (part 2). Exit criterion 2 met at task level; the Config C half moves to Phase 5 | `test_llm.py`, `test_agents.py` (each task: valid, invalid → repair → fallback, timeout → retry → fallback, out-of-list choice rejected) |
+| 5 LangGraph Config C, Config B | **In progress** (code written, untested, stashed) | — |
+| 6–10 | Not started | — |
 
 ### Phase 2 exit criteria: evidence
 
@@ -70,7 +99,7 @@ Also verified by hand on 2026-11-13: the real server (uvicorn, app role, dev DB)
 | `reconcile_invoice`; stuck-payout reconciler (`outbox/reconciler.py`); worker (`python -m app.worker [--once]`, `make run-worker`) | `IMPLEMENTED` | `test_reconciliation.py` (6); `--once` run against the dev DB exits 0 |
 | Lint / types | ruff clean; `mypy --strict backend/app` clean (95 files) | `make lint typecheck` |
 | Benchmark results | **None. Nothing has been run.** | — |
-| Handbook | Phases 1–3 chapters written (1–4, 11, 13, 14 extended for Phase 3; 123 interview questions); 5–10, 15 are status pages | `make handbook` |
+| Handbook | Phases 1–4 chapters written (1–8, 11–14, 16–22; 169 interview questions); 9, 10, 15 are status pages; 252 pages | `make handbook`, `documentation_qa.md` |
 
 ## Decisions
 
@@ -93,6 +122,8 @@ wording ("404 in prod").
 
 ## Warnings
 
+- **D: dirty flag (2026-11-14).** After a reboot at 00:08, D: did not mount (`ntfs3: volume is dirty`). The owner ran `sudo ntfsfix -d /dev/nvme0n1p5 && sudo mount /mnt/d`, which only clears the flag. **Owed:** a real `chkdsk D: /f` from Windows, then a full shutdown (Fast Startup off).
+- **Model licence.** `qwen2.5:3b` is under the **Qwen Research licence** (Ollama `/api/show`), not Apache 2.0: fine for this learning project; re-check before any commercial use or when choosing the benchmark model (Phase 6).
 - `/home` has **~0.9 GB free** (was 1.3 GB at session start). The project is not the cause
   (`.pgdata` is 80 MB): a Claude Code auto-update added 346 MB. Old Claude Code versions in
   `~/.local/share/claude/versions/` (2.1.312, .316, .322) hold ~920 MB and could be removed by

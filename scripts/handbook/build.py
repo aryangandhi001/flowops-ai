@@ -29,6 +29,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from xml.etree import ElementTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import render_mermaid  # noqa: E402
@@ -50,6 +51,9 @@ FENCE = re.compile(r"^(```|~~~)")
 HEADING = re.compile(r"^(#{1,6}) ")
 MD_LINK = re.compile(r"\[([^\]]+)\]\((?!https?://|#|/)([^)\s]+\.md)(#[^)]*)?\)")
 CHAPTER_FILE = re.compile(r"^(\d\d)-.+\.md$")
+# Architecture documents number figures per document ("Figure 5.1" = doc 05); in Appendix A
+# they become "Figure A5.1" so they never collide with the chapters' own figure numbers.
+ARCH_FIGURE = re.compile(r"\b(Fig(?:ure|\.)) (\d+\.\d+)\b")
 EXPECTED_CHAPTERS = 22
 
 
@@ -142,7 +146,7 @@ def assemble(image_ext: str) -> str:
                  "since. They are included in full: this appendix is the specification the "
                  "chapters refer to as `01`–`08`.\n")
     for doc in sorted((DOCS / "architecture").glob("0*.md")):
-        parts.append(include(doc, shift=1, image_ext=image_ext))
+        parts.append(ARCH_FIGURE.sub(r"\1 A\2", include(doc, shift=1, image_ext=image_ext)))
 
     parts.append("# Appendix B — Architecture decision records (complete)\n")
     readme = DOCS / "decisions" / "README.md"
@@ -194,8 +198,15 @@ def qa(markdown: str) -> list[str]:
     if markdown.count("```") % 2:
         problems.append("odd number of code fences")
     for image in re.findall(r"!\[[^\]]*\]\(([^)]+)\)", markdown):
-        if not image.startswith(("http", "#")) and not Path(image).exists():
+        if image.startswith(("http", "#")):
+            continue
+        if not Path(image).exists():
             problems.append(f"image not found: {image}")
+        elif image.endswith(".svg"):
+            try:                     # a browser shows a non-XML SVG image as a broken icon
+                ElementTree.parse(image)
+            except ElementTree.ParseError as exc:
+                problems.append(f"SVG is not valid XML: {Path(image).name}: {exc}")
     return problems
 
 

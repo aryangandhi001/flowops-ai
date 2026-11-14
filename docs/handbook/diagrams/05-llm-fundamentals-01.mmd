@@ -1,0 +1,12 @@
+flowchart TB
+  T["token ids (T)"] --> E["embedding lookup → X (T × d_model)"]
+  E --> B1
+  subgraph B1["decoder block × N (Qwen2.5-3B: N = 36)"]
+    direction TB
+    N1["RMSNorm"] --> A["causal multi-head self-attention<br/>(RoPE on Q, K)"]
+    A --> R1(("add residual"))
+    R1 --> N2["RMSNorm"] --> F["feed-forward (SwiGLU)<br/>d_model → d_ff → d_model"]
+    F --> R2(("add residual"))
+  end
+  B1 --> NF["final RMSNorm"] --> L["output projection → logits (T × vocab)"]
+  L --> S["softmax at the last position → P(next token)"]

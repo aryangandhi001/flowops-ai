@@ -204,6 +204,12 @@ def test_redact_masks_sensitive_keys_and_values() -> None:
     assert out["password"] == REDACTED
 
 
+def test_redact_keeps_none_under_a_sensitive_key() -> None:
+    # An llm_calls row for a request without an email must not claim one was present.
+    assert redact({"contact_email": None, "password": "x"}) == {"contact_email": None,
+                                                                "password": REDACTED}
+
+
 def test_logging_pipeline_redacts_and_emits_json(capsys: pytest.CaptureFixture[str]) -> None:
     structlog.reset_defaults()
     configure_logging(level=logging.INFO)

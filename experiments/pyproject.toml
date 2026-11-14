@@ -1,0 +1,30 @@
+# Learning experiments (docs/architecture/01-architecture.md §10, ADR-0004).
+# A separate uv project with its own lock and virtualenv: the application never imports anything
+# from here, and nothing here becomes an application dependency. Experiments may import the
+# application (to compare against the real thing), never the reverse.
+#   make exp-sync        create/refresh the venv ($FLOWOPS_STORE/venv-experiments)
+#   make exp-tokens      tokenization experiment  -> experiments/tokenization/results.md
+#   make exp-langchain   LangChain primitives (offline) + live comparison -> experiments/langchain/results.md
+[project]
+name = "flowops-experiments"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "flowops-ai",                      # the application itself, for side-by-side comparisons
+    "langchain-core>=1,<2",            # Runnables/LCEL, prompts, parsers, tools, retrievers
+    "langchain-ollama>=1,<2",          # ChatOllama / OllamaEmbeddings against the local server
+    "langchain-text-splitters>=1,<2",  # MarkdownHeaderTextSplitter vs our heading chunker
+    "tiktoken>=0.12",                  # OpenAI BPE encodings (cl100k_base, o200k_base)
+    "tokenizers>=0.22",                # Hugging Face tokenizer runtime, for the Qwen2.5 tokenizer
+    "regex>=2024.11",                  # Unicode classes (\p{L}) in the toy BPE pre-tokenizer
+    "numpy>=2",                        # needed by InMemoryVectorStore; langchain-core does not declare it
+]
+
+[tool.uv]
+package = false
+# Only releases at least two weeks old at the time of writing (2026-11-13); keeps the lock
+# reproducible and avoids brand-new releases.
+exclude-newer = "2026-10-30T00:00:00Z"
+
+[tool.uv.sources]
+flowops-ai = { path = "..", editable = true }

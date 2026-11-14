@@ -1,0 +1,23 @@
+sequenceDiagram
+  autonumber
+  participant Task as agents.understand()
+  participant SC as llm.call_structured()
+  participant Ad as OpenAICompatibleClient
+  participant O as Ollama (qwen2.5:3b)
+  participant DB as llm_calls
+  Task->>Task: load_prompt("understand") → understand-v1, render enums/catalog
+  Task->>Task: fence_untrusted(request) → <request>…</request>
+  Task->>SC: LlmRequest(purpose, prompt_version, [system, user], schema)
+  SC->>Ad: complete(request)
+  Ad->>Ad: build_body: strip_keywords(schema) → response_format json_schema
+  Ad->>O: POST /v1/chat/completions (timeout 30 s)
+  O-->>Ad: choices[0].message.content, usage
+  Ad-->>SC: LlmResponse(text, Usage(prompt, completion))
+  SC->>SC: extract_json → Understanding.model_validate → check_understanding
+  alt valid
+    SC-->>Task: value + CallRecord(ok)
+  else invalid (once)
+    SC->>Ad: repair turn: bad reply + error list
+  end
+  Task-->>Task: to_parsed() → same Parsed shape as the rule parser
+  Task->>DB: persist_calls() in the step's transaction (Phase 5: by the run recorder)
