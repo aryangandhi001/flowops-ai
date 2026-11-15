@@ -47,12 +47,18 @@ class Meta:
     notes: list[str] = field(default_factory=list)
 
 
+RESULT_PATHS = ("backend", "benchmark/scenarios", "benchmark/datasets", "config",
+                "pyproject.toml", "uv.lock", "alembic.ini")
+
+
 def git_state() -> tuple[str, bool]:
     try:
         sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=REPO_ROOT,
                              capture_output=True, text=True, check=True).stdout.strip()
-        dirty = bool(subprocess.run(["git", "status", "--porcelain"], cwd=REPO_ROOT,
-                                    capture_output=True, text=True, check=True).stdout.strip())
+        # Only paths that can change a result; documentation edits do not make a run dirty.
+        dirty = bool(subprocess.run(["git", "status", "--porcelain", "--", *RESULT_PATHS],
+                                    cwd=REPO_ROOT, capture_output=True, text=True,
+                                    check=True).stdout.strip())
     except (OSError, subprocess.CalledProcessError):
         return "unknown", True
     return sha, dirty
