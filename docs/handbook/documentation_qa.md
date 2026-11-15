@@ -1,4 +1,4 @@
-# Documentation QA — edition after Phase 5 code (2026-11-14)
+# Documentation QA — edition after Phase 5 (2026-11-15; live run added)
 
 | Check | Result |
 |---|---|
@@ -10,12 +10,13 @@
 | Figure numbers unique | **Fixed.** Appendix A reprints the architecture documents, which number figures per document, so "Figure 5.1" existed twice. Appendix A figures are now `A5.1` etc. |
 | Code snippets / cited paths match the repository | Pass: every `backend/`, `experiments/`, `scripts/`, `benchmark/` path cited in Chapters 5–8 exists |
 | Status labels | Pass: every chapter has a status box. Stale ones found and fixed: front matter edition note (said Phases 1–3, 737 tests, no LLM), Ch. 20 (said after Phase 2, 172 tests), §1.8 ("every step Planned" although Config A runs it), §2.7/§2.11 headings ("Planned"), Q26, Q40 |
-| Section priorities | Pass: 227 numbered sections, each ★/☆/▫ (74 / 122 / 31); build QA fails on a missing or unknown entry |
+| Section priorities | Pass: 228 numbered sections, each ★/☆/▫ (75 / 122 / 31; §10.13 added 2026-11-15); build QA fails on a missing or unknown entry |
 | Code vs. docs: executor stage order | **Fixed.** Fig. 2.7 / doc `01` Fig. 1.4 drew the Phase 1 order (replay after the approval gate, verification after commit); redrawn to the order in `tools/executor.py` |
 | Architecture diagrams current | **Fixed.** The build did not re-extract Mermaid blocks from `docs/architecture/`; `03-state-machines-08` had drifted from its source. Now extracted every build |
-| Interview question count | Pass: Ch. 19 has 70; chapter-end sections have 122 (Ch. 1–14, 16–18); 192 total as stated |
+| Interview question count | Pass: Ch. 19 has 70; chapter-end sections have 123 (Ch. 1–14, 16–18; Ch. 10 Q9 added 2026-11-15); 193 total |
 | References reachable | Pass: 39/40 HTTP 200 on 2026-11-14; the Pregel paper DOI (doi.org → ACM) answers 403 to automated checks, a bot block, not a dead link |
 | Chapters 9–10 claims vs code | Pass: every test name cited exists (`test_config_c.py`, `test_config_b.py`, `test_bypass.py`); code excerpts copied from `config_c/` at commit `a28239b` |
+| §10.13 live-run claims (2026-11-15) | Pass: every path, tool status, latency and outcome copied from the printed output of `test_live_workflows.py` (runs at 19:07–19:10); cited tests exist; page 107 inspected (table fits) |
 | Numbers match measurements | Pass: retrieval metrics match `benchmark/reports/retrieval-20261113-1432.md`; experiment numbers match `experiments/*/results.md` |
 
 ## Known issues
@@ -26,4 +27,5 @@
 - Chapter 2 Figure 2.2 still shows the implemented state "after Phase 2" (labelled as such);
   a current picture is in the Start-here guide.
 - Chapter 15 is a status page by design (Phase 8).
-- Chapters 11, 13, 14 do not yet mention Config C in their text (they cross-reference Chapters 9–10 via §1.7); to be extended with the live-run evidence.
+- Chapters 11, 13, 14 do not yet mention Config C in their text (they cross-reference Chapters 9–10 via §1.7). The live-run evidence is in §10.13 and the Ch. 9 status box only.
+- Ch. 19's count (70) and the Start-here top-20 do not yet include the live-run question (it is Ch. 10 Q9).

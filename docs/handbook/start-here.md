@@ -4,7 +4,7 @@ The FlowOps handbook is long on purpose: it records every detail so nothing has 
 reconstructed later. **Nobody should read it cover to cover.** This guide tells you what matters,
 in what order, and where the full explanation is. It is rewritten at the end of every phase.
 
-**Edition:** after Phase 5 code (2026-11-14). 872 automated tests pass against real PostgreSQL.
+**Edition:** after Phase 5 (2026-11-15). 873 automated tests pass against real PostgreSQL; Configs B and C have had a live smoke run on the local model.
 
 ## The three volumes
 
@@ -65,7 +65,8 @@ the audit row and queues the payout; the result is read back and verified before
 "done". **Today Config A does all of this with rules instead of the LLM**
 (`test_damaged_item_refund_waits_for_approval_then_completes`), and **Config C does it with the
 LLM in the "understand" and "choose" steps**, pausing durably for the approval
-(`test_scenario[refund_after_approval_across_restart]`), so far with a scripted model.
+(`test_scenario[refund_after_approval_across_restart]`). On the local 3B model it did exactly
+this in all three live runs (Chapter 10 §10.13).
 
 **The experiment inside the project.** Three configurations do the same work: **A** rules only
 (no LLM), **B** a basic LLM that calls tools directly, **C** FlowOps (LLM inside a controlled
@@ -76,7 +77,7 @@ complexity. If B does as well as C, it does not.
 
 | Built and tested | Not built yet |
 |---|---|
-| Database: 29 tables, 107 CHECK constraints, 8 partial unique indexes, two database roles | A run of Configs B and C on a real model (next) |
+| Database: 29 tables, 107 CHECK constraints, 8 partial unique indexes, two database roles | |
 | Domain services for the three departments, with transition tables | |
 | ToolExecutor (the single write path), policy engine, approvals, 24 tools | The benchmark and any success-rate numbers (Phase 6) |
 | Hash-chained audit log, transactional outbox, worker, stuck-payout reconciler | Fault-injection campaign, observability dashboards (Phase 7) |
@@ -85,6 +86,7 @@ complexity. If B does as well as C, it does not.
 | Four LLM tasks with grounding checks | |
 | Config C: LangGraph workflow with bounded LLM choices, durable pause for approval, restart-safe | |
 | Config B: the plain tool-calling agent, the benchmark's baseline | |
+| Live smoke run of B and C on the local `qwen2.5:3b`: C as designed; B wandered into unrelated tools and once claimed a refund it never made (§10.13) | |
 | Policy retrieval: full-text, vector and hybrid search, measured on 60 queries | |
 
 The authoritative list, with file paths and test names for each row, is Chapter 1 §1.7.
@@ -240,7 +242,7 @@ All measured on this project; dates and sources in the cited sections.
 
 | Fact | Value | Source |
 |---|---|---|
-| Automated tests (real PostgreSQL, no mocks of the database) | 872 passing, 4 live-LLM tests skipped by default | `make check`, 2026-11-14 |
+| Automated tests (real PostgreSQL, no mocks of the database) | 873 passing, 7 live-LLM tests skipped by default | `make check`, 2026-11-15 |
 | Schema | 29 tables, 107 CHECK constraints, 8 partial unique indexes | §1.7, Appendix C |
 | Tools behind the executor | 24 | §11.1 |
 | Local dev model | `qwen2.5:3b` via Ollama on a 4 GB laptop GPU; 3,085,938,688 parameters (computed from the model's shapes) | §5.9 |
@@ -335,8 +337,9 @@ database, and approvals are re-read from their table. (§9.8, §9.16)
 
 # What not to claim
 
-- Do not say FlowOps has been shown to work end to end on a real model. Configs B and C are built
-  and tested with a scripted model; live runs and the benchmark come next.
+- Do not say FlowOps has been shown to work reliably on a real model. Configs B and C are tested
+  with a scripted model and have had one live smoke run (three runs each) on a 3B local model;
+  that shows the machinery works, not how often it is right. The benchmark comes next.
 - Do not quote any success rate, latency or cost for the full system. None has been measured.
 - Do not call the authentication production-grade. It is development auth with careful token
   checks.

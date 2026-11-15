@@ -4,8 +4,9 @@
 > `langgraph-checkpoint-postgres` **3.2.1** (`pyproject.toml`). The graph, checkpointer, interrupt
 > and resume are **Implemented · Tested**: `backend/tests/test_config_c.py` (25 tests, including
 > one per conditional edge, a process restart and the failure matrix) and
-> `backend/tests/test_bypass.py`. **Not yet done:** a live run of the graph on the local model
-> (Phase 5 part 2) and any benchmark numbers (Phase 6). Subgraphs are explained as a concept;
+> `backend/tests/test_bypass.py`. **Live run (2026-11-15):** the graph ran end to end on the local
+> `qwen2.5:3b` (`backend/tests/test_live_workflows.py`, three runs, all as expected; Chapter 10
+> §10.13). **Not yet done:** any benchmark numbers (Phase 6). Subgraphs are explained as a concept;
 > FlowOps does not use them.
 
 ## 9.1 What LangGraph is, and why FlowOps uses it
@@ -412,6 +413,11 @@ are what FlowOps-Bench (Phase 6) measures. Chapter 10 discusses B as an agent.
 - **Same behaviour without a model**: `test_without_a_model_config_c_behaves_like_config_a`.
 - **Scripted model**: every LLM reply is scripted (`ScriptedClient`), so the tests are
   deterministic and need no GPU. Live runs are separate (`make test-live`).
+- **Live smoke run** (`test_live_workflows.py`, `-m live_llm`): the refund and the replacement on
+  `qwen2.5:3b`, in a rolled-back transaction. The refund paused at `process_refund`
+  (`approval_required`: ₹14,160 above the ₹10,000 limit), resumed in a new `ConfigC` instance
+  after a finance manager's approval, then paid, verified and finalised. The only hard assertion
+  that does not depend on the model's accuracy: nothing is paid before a decision.
 
 ## 9.15 Common mistakes, debugging, and the bugs this project hit
 

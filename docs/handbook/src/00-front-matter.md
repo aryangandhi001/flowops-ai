@@ -8,9 +8,9 @@ supplies the evidence, and what (if anything) already exists.
 
 **Edition of this build:** Phases 1–4 of 10 are complete (architecture, backend and database,
 deterministic workflows with Config A, the LLM layer with retrieval) and Phase 5's code is done:
-Config C on LangGraph and the Config B baseline. 872 automated tests pass against real PostgreSQL,
-with a scripted model. Not yet: a live run of B and C on the local model, any benchmark, a
-frontend. Every statement
+Config C on LangGraph and the Config B baseline. 873 automated tests pass against real PostgreSQL,
+with a scripted model, and B and C have had a live smoke run on the local model (Chapter 10
+§10.13). Not yet: any benchmark, a frontend. Every statement
 below is meant to be true of the repository at the commit this edition was built from.
 
 ## Three volumes, and what to read first

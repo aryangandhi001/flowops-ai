@@ -62,7 +62,7 @@ eval-retrieval:  ## Retrieval metrics (FTS / vector / hybrid) on the labelled se
 	@$(ENV) cd backend && python -m app.retrieval.evaluate --write
 
 test-live:  ## Budgeted live LLM smoke test (local model by default)
-	@$(ENV) cd backend && python -m pytest tests/test_live_llm.py -m live_llm -s -q
+	@$(ENV) cd backend && python -m pytest tests/test_live_llm.py tests/test_live_workflows.py -m live_llm -s -q
 
 exp-sync:  ## Create/refresh the experiments venv (separate lock; not an app dependency)
 	@$(EXP) cd experiments && uv sync --frozen

@@ -10,6 +10,7 @@ The model is scripted, so every test is deterministic and needs no GPU.
 """
 
 import datetime as dt
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -36,7 +37,7 @@ from app.models import (
 )
 from app.models.enums import RefundStatus, RunStatus, ToolExecutionStatus
 from app.tools.catalog import default_registry
-from app.workflows.config_b.driver import MAX_TURNS, MAX_WRITE_CALLS, ConfigB
+from app.workflows.config_b.driver import MAX_TURNS, MAX_WRITE_CALLS, ConfigB, tool_catalog
 
 NOW = dt.datetime(2026, 10, 20, 10, 0, tzinfo=dt.UTC)
 REFUND_TEXT = ("ABC Technologies says one scanner kit on ORD-1001 arrived cracked. They want "
@@ -141,9 +142,19 @@ def test_invalid_arguments_are_rejected_and_fed_back(h: Harness) -> None:
                 finish("escalated", "The refund could not be created."))
     [execution] = h.executions(run)
     assert execution.status == ToolExecutionStatus.VALIDATION_FAILED
-    assert "VALIDATION_ERROR" in h.llm.requests[1].messages[-1].content
+    fed_back = h.llm.requests[1].messages[-1].content
+    assert "VALIDATION_ERROR" in fed_back
+    assert '"loc": ["amount"]' in fed_back       # which field, so the model can correct it
     assert h.db.scalar(select(func.count()).select_from(RefundRequest)
                        .where(RefundRequest.amount < 0)) == 0
+
+
+def test_the_prompt_lists_every_argument_type_including_enum_values() -> None:
+    """Found by the first live run: enum arguments sit behind a ``$ref`` and were shown with an
+    empty type, so the model guessed ``channel: "customer"`` eight times."""
+    text, _ = tool_catalog(default_registry())
+    assert "channel: email|portal|phone|api" in text
+    assert not re.search(r": (,|$)", text, re.MULTILINE), "an argument has an empty type"
 
 
 def test_a_tool_outside_the_catalog_is_repaired_then_fails_the_run(h: Harness) -> None:

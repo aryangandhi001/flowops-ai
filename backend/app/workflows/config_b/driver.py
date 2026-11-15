@@ -62,17 +62,23 @@ def _check(a: Action, names: Sequence[str]) -> list[str]:
     return []
 
 
+def _kind(prop: dict[str, Any], defs: dict[str, Any]) -> str:
+    """One argument's type for the prompt; enums (behind a ``$ref``) list their values."""
+    if "$ref" in prop:
+        prop = defs.get(prop["$ref"].split("/")[-1], {})
+    if "enum" in prop:
+        return "|".join(map(str, prop["enum"]))
+    if "anyOf" in prop:
+        return "/".join(_kind(o, defs) for o in prop["anyOf"])
+    return str(prop.get("type", "?"))
+
+
 def _args_line(model: type[BaseModel]) -> str:
     schema = model.model_json_schema()
     required = set(schema.get("required", []))
-    parts = []
-    for name, prop in schema.get("properties", {}).items():
-        kind = prop.get("type") or "/".join(
-            str(o.get("type", o.get("$ref", "?")).split("/")[-1]) for o in prop.get("anyOf", []))
-        if "enum" in prop:
-            kind = "|".join(map(str, prop["enum"]))
-        parts.append(f"{name}{'' if name in required else '?'}: {kind}")
-    return ", ".join(parts)
+    defs = schema.get("$defs", {})
+    return ", ".join(f"{name}{'' if name in required else '?'}: {_kind(prop, defs)}"
+                     for name, prop in schema.get("properties", {}).items())
 
 
 def tool_catalog(registry: ToolRegistry) -> tuple[str, list[str]]:
@@ -166,7 +172,8 @@ class ConfigB:
                                                 actor=actor, run_id=rec.run.id,
                                                 policies=policies, plan_step=f"b.{turn}")
                     observation = {"status": out.status, "result": out.result,
-                                   "error_code": out.error_code, "detail": out.detail}
+                                   "error_code": out.error_code, "detail": out.detail,
+                                   **out.extra}    # e.g. per-field validation errors
                 st.output = {"tool": action.tool,
                              "status": observation.get("status", "error" if "error"
                                                        in observation else "ok")}

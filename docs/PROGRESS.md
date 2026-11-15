@@ -3,7 +3,7 @@
 **Read this first when resuming work.** Updated at the end of every working session.
 Status labels: `DESIGNED`, `PARTIAL`, `IMPLEMENTED` (code + passing tests), `PLANNED`, `STRETCH`.
 
-_Last updated: 2026-11-14 11:05. **Phase 4 complete** and committed ("Phase 4 (part 2)"): 827 tests, handbook rebuilt and QA'd. Phase 5 work-in-progress is in `git stash` (see Resume order)._
+_Last updated: 2026-11-15 19:20. **Phase 5 complete**: live run of Configs B and C on `qwen2.5:3b` done (C as designed; two B defects found and fixed; B still wanders, recorded). 873 tests; handbook rebuilt and QA'd. Next: Phase 6 (FlowOps-Bench)._
 
 ## Resume here
 
@@ -11,7 +11,7 @@ _Last updated: 2026-11-14 11:05. **Phase 4 complete** and committed ("Phase 4 (p
 cd ~/flowops-ai
 source scripts/env.sh        # Python 3.12, PostgreSQL, uv on PATH; unsets ROS PYTHONPATH
 make db-up                   # start PostgreSQL (port 5433)
-make check                   # ruff + mypy --strict + 827 tests (rebuilds the test DB itself)
+make check                   # ruff + mypy --strict + 873 tests (rebuilds the test DB itself)
 make run-api                 # http://localhost:8000/docs
 make run-worker              # outbox dispatcher + stuck-payout reconciler loop
 make llm-up                  # local Ollama (qwen2.5:3b, all-minilm); models on D:
@@ -51,12 +51,20 @@ output `test_invalid_output_twice_falls_back_to_the_rule_parser_in_the_graph`; D
 `test_crash_between_request_and_process_resumes_from_the_checkpoint`; gateway
 `test_reconciliation.py`, `test_scenario[payout_fails]`; verification
 `test_verification_mismatch_fails_the_run`; rejected `test_scenario[approval_rejected]`.
-Committed: code `a28239b` (branch `phase-5-orchestration`), handbook Ch. 9–10 + updates in "Phase 5 (part 2)". Not yet: live run of B and C on the local model.
+Committed: code `a28239b` (branch `phase-5-orchestration`), handbook Ch. 9–10 + updates in "Phase 5 (part 2)".
+
+**Phase 5 closed 2026-11-15 19:20: live run done** (`backend/tests/test_live_workflows.py`, part of
+`make test-live`). C: refund paused for approval and completed after it in a new instance;
+replacement completed; same in three runs. B: first run failed `create_ticket` 8× because the
+prompt showed enum args blank and validation errors were not fed back; both fixed with tests
+(B now 15 tests). After the fix B wandered into sales tools and once finished `completed` with a
+false "refund processed" claim. Details: DEVLOG 2026-11-15, handbook §10.13.
 
 **Resume order (important):**
-1. Live smoke run of Configs B and C on `qwen2.5:3b` (`make llm-up`; only when ORION has no
-   window open), record what happens (DEVLOG + Ch. 9/10 status boxes).
-2. Then Phase 5 is closed. Phase 6: FlowOps-Bench (`docs/architecture/06`).
+1. Phase 6: FlowOps-Bench (`docs/architecture/06`). Before writing tasks, re-read `06` and the
+   fairness rules; check B's tool list once more (`create_quote.lines` shows only `array`).
+2. Benchmark model choice (D3; mind the Qwen Research licence, see Warnings).
+3. The owner has not merged phase branches into `main`; ask before any merge.
 
 ## Phase status
 
@@ -66,7 +74,7 @@ Committed: code `a28239b` (branch `phase-5-orchestration`), handbook Ch. 9–10 
 | 2 Backend and database foundation | **Done**, committed `954c083` | all exit criteria in `08` §Phase 2 pass; see below |
 | 3 Deterministic workflows + Config A | **Done** (gate reviewed 2026-11-13 19:45): executor, policy engine, approvals, audit chain, outbox + worker, gateway + stuck-payout reconciler, 24 tools, direct-action API, Config A. Part 1 `fc9b91f`, part 2 `4afbfd0`, part 3 "Phase 3 (part 3)" | 737 tests pass; the ten required tests, transition tables, thread races and audit-chain tamper tests are mapped in handbook §11.7 (every cited test checked to exist) |
 | 4 LLM integration and retrieval | **Done** 2026-11-14: LLM layer, agent tasks, Anthropic adapter, retrieval + measured metrics, local model (part 1 `390d6f7`); experiments, handbook Ch. 5–8 (part 2). Exit criterion 2 met at task level; the Config C half moves to Phase 5 | `test_llm.py`, `test_agents.py` (each task: valid, invalid → repair → fallback, timeout → retry → fallback, out-of-list choice rejected) |
-| 5 LangGraph Config C, Config B | **Code + handbook done, exit criteria met**; live local-model run owed | `test_config_c.py`, `test_bypass.py`, `test_config_b.py`; 872 tests; handbook Ch. 9–10 |
+| 5 LangGraph Config C, Config B | **Done** 2026-11-15: code, handbook Ch. 9–10, live run on the local model (§10.13) | `test_config_c.py`, `test_bypass.py`, `test_config_b.py`, `test_live_workflows.py`; 873 tests |
 | 6–10 | Not started | — |
 
 ### Phase 2 exit criteria: evidence
@@ -100,7 +108,7 @@ Also verified by hand on 2026-11-13: the real server (uvicorn, app role, dev DB)
 | `reconcile_invoice`; stuck-payout reconciler (`outbox/reconciler.py`); worker (`python -m app.worker [--once]`, `make run-worker`) | `IMPLEMENTED` | `test_reconciliation.py` (6); `--once` run against the dev DB exits 0 |
 | Lint / types | ruff clean; `mypy --strict backend/app` clean (95 files) | `make lint typecheck` |
 | Benchmark results | **None. Nothing has been run.** | — |
-| Handbook | Three volumes: Start Here (16 pp.), Technical Handbook (157 pp., Ch. 1–14, 16–22 written; 192 interview questions; 15 is a status page), Reference (117 pp.); every section prioritised | `make handbook`, `documentation_qa.md` |
+| Handbook | Three volumes: Start Here (17 pp.), Technical Handbook (160 pp., Ch. 1–14, 16–22 written; 193 interview questions; 15 is a status page), Reference (119 pp.); every section prioritised | `make handbook`, `documentation_qa.md` |
 
 ## Decisions
 

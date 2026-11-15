@@ -29,7 +29,7 @@ Add to the 30-second version:
   among them only where language matters. Every write goes through one guarded path: validate,
   authorize as the human, check policy, gate on a payload-bound four-eyes approval, deduplicate,
   commit with an audit row, then read back to verify.
-- **Evidence so far:** 872 tests against real PostgreSQL. Every constraint has a test asserting the
+- **Evidence so far:** 873 tests against real PostgreSQL. Every constraint has a test asserting the
   exact constraint name. The app role provably cannot delete anything or edit audit rows.
   Concurrent refunds are raced with real threads. Each LLM task is tested for valid output,
   invalid output → repair → fallback, timeout → retry → fallback, and out-of-list choices.
@@ -79,9 +79,9 @@ Add to the 30-second version:
 
 ## 20.5 What not to claim
 
-- Do **not** say FlowOps has been shown to work end to end on a real model. The LangGraph
-  workflow and the baseline agent are built and tested with a scripted model; live runs and the
-  benchmark come next.
+- Do **not** say FlowOps has been shown to work reliably on a real model. The LangGraph
+  workflow and the baseline agent are tested with a scripted model and have had a live smoke run
+  on a 3B local model (Chapter 10 §10.13); that is not a success rate. The benchmark comes next.
 - Do **not** quote any success rate, latency or cost. None has been measured.
 - Do **not** call the auth "secure authentication". It is development auth with good token
   hygiene.

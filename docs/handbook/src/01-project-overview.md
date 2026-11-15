@@ -198,7 +198,7 @@ horizontal scaling; real customer data.
 | Policy-prose retrieval: ingestion, FTS / vector / hybrid RRF, 60-query evaluation | **Implemented · Tested**; measured | `backend/app/retrieval/`; `test_retrieval.py`; `benchmark/reports/retrieval-20261113-1432.md`; Chapter 7 |
 | Retrieved text in prompts with citations | **Planned** (Phase 5) | Chapter 7 §7.9 |
 | Learning experiments: tokenization, attention toy, LangChain comparison, LLM call trace | **Implemented** (isolated; not app code) | `experiments/`; Chapters 5, 6, 8 |
-| LangGraph orchestration (Config C) and basic tool loop (Config B) | **Implemented · Tested** with a scripted model; live run on the local model not yet done | `backend/app/workflows/config_c/`, `config_b/`; `test_config_c.py`, `test_config_b.py`, `test_bypass.py`; Chapters 9–10 |
+| LangGraph orchestration (Config C) and basic tool loop (Config B) | **Implemented · Tested** with a scripted model; live smoke run on the local model done (C as designed; B wanders, §10.13) | `backend/app/workflows/config_c/`, `config_b/`; `test_config_c.py`, `test_config_b.py`, `test_bypass.py`; Chapters 9–10 |
 | FlowOps-Bench: scenarios, graders, oracles, reports | **Planned** (Phase 6) | design: `06` (pre-registered) |
 | React dashboard | **Planned** (Phase 8) | — |
 | Docker Compose, CI | **Planned** (Phase 9) | — |

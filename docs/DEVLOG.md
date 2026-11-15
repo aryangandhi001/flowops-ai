@@ -495,3 +495,47 @@ Also: priorities for 30 new sections; Ch. 19 Q65–Q70 (192 questions in total);
 18.1, 20, front matter and the Start-here guide updated for Phase 5. Build: 16 / 157 / 117 pages,
 QA 0 problems.
 
+
+## 2026-11-15 (19:05–19:20) — Phase 5 closed: first live run of Configs B and C
+
+**Context.** After a reboot (D: mounted cleanly this time). ORION ("security-of-drones-ae") was
+asked first and agreed to ~20 min of Ollama on cores 8–11 at nice 19; no quiet-host window.
+
+**New test.** `backend/tests/test_live_workflows.py` (`-m live_llm`, now part of `make test-live`):
+refund and replacement through C, refund through B, on `qwen2.5:3b`, rolled back. Hard assertions
+only for properties that must hold for any model (C pays nothing before a decision; B ends in a
+terminal state); B's behaviour is printed as `FINDING` lines, because that is what the benchmark
+measures.
+
+**Config C: as designed, three runs out of three.** Refund: understand 6.3 s (model load), select
+1.0 s; `create_ticket`, `classify_ticket`, `request_refund`, then `process_refund` →
+`approval_required` (14,160 > 10,000); paused with `RF-1001 pending_approval`. Approved by
+`finance.manager1`, resumed in a **new** `ConfigC` instance: process, settle, resolve, verify,
+finalize; explanation from the model, grounded. Replacement: completed, `ORD-1009`.
+
+**Config B, first run: eight identical failures.** `create_ticket` with `channel: "customer"`,
+eight times. Two real B defects, both invisible to scripted tests:
+1. `_args_line` did not follow Pydantic's `$ref` for enums, so the prompt showed `channel: `
+   (blank). Also blank: `category`, `resolution_type`, `reason_code`, `assigned_role`, `method`,
+   `status`. Fixed with `_kind`; regression test
+   `test_the_prompt_lists_every_argument_type_including_enum_values`.
+2. Per-field validation errors (`ToolOutcome.extra`) were not put in B's observation; the model
+   only saw "arguments do not match the tool's schema". Fixed; the existing feedback test now
+   checks `"loc": ["amount"]` reaches the model.
+Fixing these was necessary for a fair baseline (B is "C minus the control layer", not a strawman).
+
+**Config B after the fix (two runs).** Run 2: ticket created, then `issue_quote`, `create_quote`,
+`create_lead` (unrelated sales tools, all validation failures), `classify_ticket`,
+`record_payment` (failed), `resolve_ticket` with a refund resolution, and **finish `completed`:
+"refund request has been processed"; no refund existed**. Run 3: `create_lead` five times until
+the turn budget; `needs_clarification`. No refund and no approval request in either run.
+
+**Reading.** Anecdotes, not rates (3B model, six runs). They match two design predictions: an open
+choice among 30 tools is hard for a small model (C never offers one), and an agent's own
+"completed" can be false (C's `verify` checks the database). Possible later B improvement, not done:
+`create_quote.lines` shows only `array` (item shape hidden); left as is because no refund task
+needs it, noted for the benchmark's fairness review.
+
+**Verified.** `make check`: 873 passed, 7 live skipped; ruff, `mypy --strict` clean. Handbook:
+new §10.13 (must-know), Ch. 9 status box and §9.14, Ch. 10 Q9, Ch. 1/20/front matter/Start-here
+status lines; build 17 / 160 / 119 pages, QA 0 problems; page 107 inspected. Ollama stopped.

@@ -1,8 +1,8 @@
 # 19. Technical Interview Preparation
 
 > **Chapter status.** Growing every phase toward the required ≥ 80 questions. This edition has
-> **70 questions** in this chapter, plus the 122 chapter-specific questions at the end of Chapters
-> 1–14 and 16–18, for **192 in total**. LLM fundamentals, Transformer architecture, prompt
+> **70 questions** in this chapter, plus the 123 chapter-specific questions at the end of Chapters
+> 1–14 and 16–18, for **193 in total**. LLM fundamentals, Transformer architecture, prompt
 > engineering, RAG and LangChain were filled in Phase 4; LangGraph and agentic AI in Phase 5, with
 > answers that cite real code, tests and the bugs found.
 > Every answer below cites code that exists today, or states that a part is Planned.

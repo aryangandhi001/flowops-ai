@@ -2,9 +2,10 @@
 
 > **Chapter status.** Written for Phase 5. Two agent designs exist and are **Implemented ·
 > Tested** with a scripted model: **Config B**, a ReAct-style tool-calling agent
-> (`backend/app/workflows/config_b/`, `test_config_b.py`, 14 tests), and **Config C**, a workflow
-> with bounded LLM decision points (`config_c/`, Chapter 9). **Not yet measured:** how either
-> behaves with a real model at scale; that is the Phase 6 benchmark. Multi-agent systems and LLM
+> (`backend/app/workflows/config_b/`, `test_config_b.py`, 15 tests), and **Config C**, a workflow
+> with bounded LLM decision points (`config_c/`, Chapter 9). Both have also run
+> **live** on the local `qwen2.5:3b` (§10.13: a smoke run, three runs each, not a measurement).
+> **Not yet measured:** how either behaves at scale; that is the Phase 6 benchmark. Multi-agent systems and LLM
 > self-reflection are explained as concepts; FlowOps uses neither, and this chapter says why.
 
 ## 10.1 Chatbots, conventional automation and agents
@@ -204,15 +205,76 @@ The 12 bypass attempts of `05` §3.1 (forged resume, self-approval, changed amou
 replayed approval, injected approval text, and others) each map to a test that shows the attempt
 fails (`test_every_bypass_attempt_maps_to_existing_tests`).
 
-## 10.13 Common mistakes
+## 10.13 The first live run: what a 3B model did with B and C
+
+**Setup (2026-11-15).** `backend/tests/test_live_workflows.py`, run with `make test-live`: the
+damaged-scanner refund (₹14,160, above the ₹10,000 approval limit) through C and through B, and a
+replacement through C, on `qwen2.5:3b` served by local Ollama (`local_model=True`), in a
+rolled-back transaction on the test database. Three runs of C, three of B. This is a smoke run:
+it checks that the machinery works with a real model, not how often it is right.
+
+**Config C: the same correct result all three times.**
+
+| Run | Path | Model calls (latency, first run) |
+|---|---|---|
+| refund, submit | `validate_input → understand → resolve_context → plan → check_policy → execute`; `create_ticket`, `classify_ticket`, `request_refund` succeed, `process_refund` returns `approval_required`; run `awaiting_approval`, refund `RF-1001` `pending_approval` | understand 6.3 s (the first call loads the model), select 1.0 s |
+| refund, resume (new `ConfigC` instance, after approval) | `await_approval → execute → verify → finalize`; `process_refund`, `settle_refund`, `resolve_ticket` succeed; `completed` | explain 1.8 s, grounded (`explanation_source: llm`) |
+| replacement | straight through to `completed`; replacement `ORD-1009` created | understand 1.6 s, select 0.8 s, explain 1.1 s |
+
+The model filled in the understanding and chose among options; code chose the tools and their
+order. That is why C behaves the same however the model words things.
+
+**Config B, first run: stuck on one argument.** B called `create_ticket` eight times; every call
+failed validation, with `channel: "customer"`. Two defects in B, both invisible to the scripted
+tests (a scripted model never reads the prompt):
+
+1. *The prompt hid enum values.* Pydantic puts an enum behind a `$ref` into `$defs`; the compact
+   tool list (`config_b/driver.py::_args_line`) did not follow the `$ref` and printed `channel: `
+   with nothing after it. The same happened to `category` (`classify_ticket`),
+   `resolution_type` (`resolve_ticket`), `reason_code` and `assigned_role` (`escalate_case`),
+   `method` (`record_payment`) and `status` (`flag_payment`). Fix: `_kind` resolves the `$ref`
+   and prints `channel: email|portal|phone|api`.
+2. *Validation errors were not fed back.* The executor puts per-field errors in
+   `ToolOutcome.extra`; B sent the model only `"arguments do not match the tool's schema"`. Fix:
+   `extra` goes into the observation, so the model sees `"loc": ["channel"]`.
+
+Regression tests: `test_the_prompt_lists_every_argument_type_including_enum_values` (it also
+fails on any empty type) and a stronger `test_invalid_arguments_are_rejected_and_fed_back`.
+Fixing B was required, not optional: B must be a competent naive agent (§10.3), or the benchmark
+would compare C with a strawman.
+
+**Config B after the fix: it wanders, and once it claimed success falsely.**
+
+- Run 2: `create_ticket` succeeded, then `issue_quote`, `create_quote`, `create_lead` (sales
+  tools, all failing validation), `classify_ticket`, `record_payment` (failed), `resolve_ticket`
+  with a refund resolution, and **finish `completed`** with the summary "refund request has been
+  processed and the ticket has been resolved". No refund existed.
+- Run 3: `create_ticket`, then `issue_quote`, `create_quote` and `create_lead` five times until
+  the turn budget ran out; finish `needs_clarification`.
+
+Neither run created a refund or asked for approval, so B's missing approval gate was never
+reached; the scripted `test_no_approval_gate_a_large_refund_is_processed_directly` still shows
+what happens when a model does get that far.
+
+**What this does and does not show.** Six runs on a 3B model are anecdotes, not rates; the
+benchmark (Phase 6) will measure many tasks with a stronger model. Two patterns are worth naming
+because the design predicts them. An open choice among 30 tools is hard for a small model; C
+never offers it (code makes the tool choice, the model picks among a few options code computed).
+And an agent's own "completed" can be false; C's `verify` node checks the database before
+reporting done, B has no such check. Model latency was 0.8–6.3 s per call; B used 8–10 calls per
+run, C 2–3 per run.
+
+## 10.14 Common mistakes
 
 - Giving an agent write tools and relying on the prompt to keep it in bounds.
 - Treating the agent's "done" as done. Verify the state.
 - Retrying a whole agent run after a failure without idempotency on its writes.
 - Adding agents (planner, critic) to fix reliability; each one adds calls and attack surface.
 - Long-term memory of business facts that the database already holds, correctly.
+- Testing an agent only with a scripted model. Scripts test the loop, not the prompt: B's hidden
+  enum values (§10.13) passed 14 scripted tests and failed on the first live call.
 
-## 10.14 Interview questions for this chapter
+## 10.15 Interview questions for this chapter
 
 1. *What makes a program an agent rather than automation?* The model controls the control flow:
    it picks the next action from observations.
@@ -229,3 +291,8 @@ fails (`test_every_bypass_attempt_maps_to_existing_tests`).
 7. *How would you let B recover from a crash?* Idempotency keys per write and persistent loop
    state: that is half of what C adds.
 8. *What is bounded autonomy in FlowOps, concretely?* The table in §10.9.
+9. *What happened the first time you ran your agent on a real model?* Config B failed eight times
+   on one argument: the prompt printed enum types as blank (a `$ref` the tool list did not
+   follow) and validation errors were not fed back. After the fix it wandered into sales tools
+   and once reported a refund as processed when none existed: an unverified claim, which C's
+   `verify` node exists to catch. C behaved the same on all three runs.
