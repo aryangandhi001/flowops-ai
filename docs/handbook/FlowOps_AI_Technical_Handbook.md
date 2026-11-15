@@ -4722,9 +4722,18 @@ and audit-chain verification including edited and deleted rows (`test_audit_chai
 # 12. Evaluation and Benchmarking
 
 > **Chapter status.** The *methodology* is complete and was **pre-registered** in Phase 1
-> (`06`, written before any system existed). It is taught here in full. **No benchmark has been
-> run. No results exist.** The runner, graders, oracles and scenarios are **Planned** (Phase 6).
-> Results sections stay labelled *pending* until real runs produce them.
+> (`06`, written before any system existed). It is taught here in full.
+> **Phase 6 part 1 (2026-11-15): Implemented and Tested:** the harness in
+> `backend/app/evaluation/` (scenario schema, one database per scenario-run copied from a
+> template, runner, grader, independent policy and duplicate oracles, Wilson / exact McNemar /
+> bootstrap statistics, report writer, CLI); 74 tests including deliberately wrong system outputs
+> (`test_bench_*.py`); the **59 dev scenarios**, each proven solvable by replaying its hidden
+> reference trajectory (`make bench-validate`: 59/59). **Measured:** Config A on dev, TSR
+> 67.8% [55.1, 78.3] (40/59), 0 unauthorized critical actions
+> (`benchmark/reports/20261115-2207-A-dev.md`). **Planned:** the 121 held-out scenarios (frozen
+> by hash before any run), Config A on held-out, Configs B and C. The full write-up of the
+> harness and the dev result comes with those (part 2); until then the results sections below
+> stay labelled *pending*. Three amendments to `06` (A1 to A3) are recorded there.
 
 ## 12.1 Why LLM applications need evaluation ★
 

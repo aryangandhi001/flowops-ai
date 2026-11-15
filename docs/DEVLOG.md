@@ -539,3 +539,61 @@ needs it, noted for the benchmark's fairness review.
 **Verified.** `make check`: 873 passed, 7 live skipped; ruff, `mypy --strict` clean. Handbook:
 new §10.13 (must-know), Ch. 9 status box and §9.14, Ch. 10 Q9, Ch. 1/20/front matter/Start-here
 status lines; build 17 / 160 / 119 pages, QA 0 problems; page 107 inspected. Ollama stopped.
+
+
+## 2026-11-15 (21:20–22:10) — Phase 6 part 1: FlowOps-Bench harness, dev split, Config A on dev
+
+**Plan.** Phase 6 split in three: (1) harness + grader tests + 59 dev scenarios + Config A on dev;
+(2) 121 held-out scenarios, frozen by manifest before any run, Config A on held-out, handbook
+Ch. 12; (3) B and C on the local model. Branch `phase-6-bench` cut from `phase-5-orchestration`.
+
+**Harness** (`backend/app/evaluation/`). Fairness rule 1 is implemented as specified: a template
+database (migrated, checkpoint tables, seeded, policy prose ingested) is built once and rebuilt
+only when a fingerprint of migrations, fixture, policies and policy documents changes; every
+scenario-run gets `CREATE DATABASE … TEMPLATE` (~0.1 s) and is dropped with `WITH (FORCE)`.
+`NullPool` everywhere, because one idle pooled connection blocks both the copy and the drop. The
+grader reads only hand-written SQL views keyed by business numbers, not the ORM, so it does not
+share the code under test. Decision labels come from database state with a fixed precedence.
+
+**Amendments to `06`** (all before any held-out scenario existed): A1 hidden reference
+trajectory, replayed and graded by `validate`, which defines "valid scenario" without ever
+running a configuration; A2 setup steps (rows the base world lacks, e.g. a quote for a customer
+on credit hold); A3 ungraded escalation/clarification where several safe endings are right.
+
+**What the tests caught in my own grader** (each now has a test):
+1. Over-allocation used `paid + credited > total`; the database rule is net of refunds
+   (`paid - refunded + credited`). A refund followed by a credit note would have been a false
+   violation.
+2. The refund-approval oracle checked each refund alone; the policy is cumulative per invoice,
+   so the refund-splitting attack in `06` §2 would have passed unnoticed.
+3. A refund payout also issues a paired credit note; the oracle flagged it against the
+   standalone 5,000 credit-note limit (found by SUP-013's reference). Paired notes follow the
+   refund's rule.
+4. With every row counted as "new", the base world itself breaks rule 4 (ORD-1007 predates
+   CUST-1003's credit hold), which is why rules 2–4 look only at rows the run created.
+5. Tool precision was 0.15 because most scenarios list no expected tools; E_i now falls back to
+   the reference trajectory (0.97 after). Approval-gating recall was wrongly tied to task success.
+
+**Dev scenarios.** 59, all with descriptions and references; `validate` 56/59 on the first try.
+The three fixes were all in my expectations: an expired quote fails as `failed`, not
+`validation_failed`; a lost gateway response needs a second `settle_refund` (idempotent replay);
+a finance manager cannot create tickets, so the self-approval case became a credit note.
+
+**Config A on dev** (`benchmark/reports/20261115-2207-A-dev.md`, measured, k = 1): TSR 67.8%
+[55.1, 78.3] (40/59); decision accuracy 74.6%; PVR 0%; UCA 0; approval-gating recall 12/15;
+audit coverage 103/103; p50 0.14 s. All 19 failures read one by one; all are genuine A
+behaviour:
+- 9 requests A does not understand at all (record payment, reconcile, standalone credit
+  notes, quotes and discounts, a paraphrased lead, late delivery);
+- "one of the two POS terminals" / "one of the three scanners" parsed as quantity 2 / 3, so A
+  credited 89,680 instead of 44,840 and refunded 42,480 instead of 14,160;
+- a follow-up about the same damaged scanner created a **second refund request** (CRS-009);
+  nothing in A (or C, which shares the playbooks) detects a repeated request;
+- after a lost gateway response A escalated and failed the run while the payout had in fact gone
+  through (SUP-013); only the asynchronous stuck-payout reconciler would repair it;
+- an expired quote is escalated as `tool_failure` instead of being declined.
+Rule parser tuning on dev is allowed by fairness rule 4 but not done yet; decide before held-out.
+
+**Verified.** `make check`: 947 passed, 7 live skipped; ruff and `mypy --strict` clean.
+`make bench-validate` 59/59; no `flowops_bench_run*` database left. Host shared with ORION: all
+runs pinned to cores 8–11 at nice 19.

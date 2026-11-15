@@ -3,7 +3,7 @@
 **Read this first when resuming work.** Updated at the end of every working session.
 Status labels: `DESIGNED`, `PARTIAL`, `IMPLEMENTED` (code + passing tests), `PLANNED`, `STRETCH`.
 
-_Last updated: 2026-11-15 19:20. **Phase 5 complete**: live run of Configs B and C on `qwen2.5:3b` done (C as designed; two B defects found and fixed; B still wanders, recorded). 873 tests; handbook rebuilt and QA'd. Next: Phase 6 (FlowOps-Bench)._
+_Last updated: 2026-11-15 22:10. **Phase 6 part 1 done** on branch `phase-6-bench`: FlowOps-Bench harness, 59 dev scenarios (all valid), Config A on dev measured (TSR 67.8% [55.1, 78.3], 40/59). 947 tests. Next: Phase 6 part 2 (121 held-out scenarios, freeze, Config A held-out, handbook Ch. 12)._
 
 ## Resume here
 
@@ -15,6 +15,8 @@ make check                   # ruff + mypy --strict + 873 tests (rebuilds the te
 make run-api                 # http://localhost:8000/docs
 make run-worker              # outbox dispatcher + stuck-payout reconciler loop
 make llm-up                  # local Ollama (qwen2.5:3b, all-minilm); models on D:
+make bench-validate          # FlowOps-Bench: replay every scenario's reference (one DB each)
+make bench-dev               # Config A on the dev split -> benchmark/reports/<date>-A-dev.*
 ```
 
 **Phase 4 in progress** on branch `phase-4-llm`; part 1 committed. Done: `app/llm/` (protocol; scripted, fault-injecting,
@@ -60,11 +62,34 @@ prompt showed enum args blank and validation errors were not fed back; both fixe
 (B now 15 tests). After the fix B wandered into sales tools and once finished `completed` with a
 false "refund processed" claim. Details: DEVLOG 2026-11-15, handbook §10.13.
 
+**Phase 6 part 1 done 2026-11-15 22:10** (branch `phase-6-bench`, cut from `phase-5-orchestration`).
+`backend/app/evaluation/`: `scenario.py` (strict schema, matchers, loader, manifest), `sandbox.py`
+(template DB `flowops_bench_tpl`, rebuilt when its fingerprint changes; one
+`CREATE DATABASE … TEMPLATE` copy per scenario-run, dropped after), `runner.py` (A/B/C/reference;
+approve and dispatch steps; LLM faults by purpose; gateway faults), `views.py` (hand-written SQL
+views by business number), `oracles.py` (5 policy rules, cumulative refunds; duplicate oracle),
+`grader.py` (06 §4.1 a–f, decision label from DB state, tool diagnostics, error taxonomy),
+`stats.py`, `report.py`, `cli.py` (`validate`, `run`, `manifest`). 59 dev scenarios in
+`benchmark/scenarios/` (13/13/13/10/10), each with a hidden reference trajectory; `validate`
+59/59. 74 new tests (`test_bench_{schema,stats,grader,oracles,runner,scenarios}.py`), including
+deliberately wrong outputs. `06` amendments A1 (reference), A2 (setup steps), A3 (ungraded
+escalation/clarification where several safe endings are right), all before any held-out
+scenario existed. Config A on dev: `benchmark/reports/20261115-2207-A-dev.md`; all 19 failures
+inspected; all are genuine A behaviour (7 unsupported intents, 2 quantity misreads such as "one
+of the two" read as 2, a duplicate refund on a follow-up request, no retry after a lost gateway
+response, …), no harness or scenario bug left.
+
 **Resume order (important):**
-1. Phase 6: FlowOps-Bench (`docs/architecture/06`). Before writing tasks, re-read `06` and the
-   fairness rules; check B's tool list once more (`create_quote.lines` shows only `array`).
-2. Benchmark model choice (D3; mind the Qwen Research licence, see Warnings).
-3. The owner has not merged phase branches into `main`; ask before any merge.
+1. Phase 6 part 2: write the 121 held-out scenarios (27/27/27/20/20; ~25% of held-out families
+   unseen in dev), `make bench-validate`, then **freeze**: `python -m app.evaluation.cli manifest`
+   and commit `benchmark/scenarios/MANIFEST.sha256` *before* any held-out run. Then Config A on
+   held-out (`run --config A --split heldout --reason ...`, logged in `heldout_log.md`).
+2. Before held-out: decide whether to tune A's rule parser on dev failures (fairness rule 4 allows
+   it, "same care as C's prompts"); if so, do it and re-run dev first, and log it.
+3. Handbook Ch. 12 full write-up (harness, amendments, dev result), Ch. 1/19/20, Start-here.
+4. Part 3: B and C on dev/held-out (local model; ask ORION for a quiet window; D3 model choice,
+   mind the Qwen Research licence). Check B's tool list (`create_quote.lines` shows only `array`).
+5. The owner has not merged phase branches into `main`; ask before any merge.
 
 ## Phase status
 
@@ -75,7 +100,8 @@ false "refund processed" claim. Details: DEVLOG 2026-11-15, handbook §10.13.
 | 3 Deterministic workflows + Config A | **Done** (gate reviewed 2026-11-13 19:45): executor, policy engine, approvals, audit chain, outbox + worker, gateway + stuck-payout reconciler, 24 tools, direct-action API, Config A. Part 1 `fc9b91f`, part 2 `4afbfd0`, part 3 "Phase 3 (part 3)" | 737 tests pass; the ten required tests, transition tables, thread races and audit-chain tamper tests are mapped in handbook §11.7 (every cited test checked to exist) |
 | 4 LLM integration and retrieval | **Done** 2026-11-14: LLM layer, agent tasks, Anthropic adapter, retrieval + measured metrics, local model (part 1 `390d6f7`); experiments, handbook Ch. 5–8 (part 2). Exit criterion 2 met at task level; the Config C half moves to Phase 5 | `test_llm.py`, `test_agents.py` (each task: valid, invalid → repair → fallback, timeout → retry → fallback, out-of-list choice rejected) |
 | 5 LangGraph Config C, Config B | **Done** 2026-11-15: code, handbook Ch. 9–10, live run on the local model (§10.13) | `test_config_c.py`, `test_bypass.py`, `test_config_b.py`, `test_live_workflows.py`; 873 tests |
-| 6–10 | Not started | — |
+| 6 FlowOps-Bench | **Part 1 done** 2026-11-15: harness, 59 dev scenarios, Config A dev result. Part 2 (held-out) and part 3 (B, C) open | `test_bench_*.py` (74); `make bench-validate` 59/59; `benchmark/reports/20261115-2207-A-dev.md` |
+| 7–10 | Not started | — |
 
 ### Phase 2 exit criteria: evidence
 
@@ -107,7 +133,7 @@ Also verified by hand on 2026-11-13: the real server (uvicorn, app role, dev DB)
 | Phase 3: services, policy engine, approvals, `ToolExecutor`, audit chain, outbox dispatcher, simulated gateway, 24 tools, `/actions`, `/workflow-runs`, approvals API, Config A | `IMPLEMENTED` | handbook §11.7 maps each to its tests |
 | `reconcile_invoice`; stuck-payout reconciler (`outbox/reconciler.py`); worker (`python -m app.worker [--once]`, `make run-worker`) | `IMPLEMENTED` | `test_reconciliation.py` (6); `--once` run against the dev DB exits 0 |
 | Lint / types | ruff clean; `mypy --strict backend/app` clean (95 files) | `make lint typecheck` |
-| Benchmark results | **None. Nothing has been run.** | — |
+| Benchmark results | **Config A, dev split only** (measured 2026-11-15): TSR 67.8% [55.1, 78.3], UCA 0. Held-out, B and C: none yet | `benchmark/reports/20261115-2207-A-dev.{md,json}` |
 | Handbook | Three volumes: Start Here (17 pp.), Technical Handbook (160 pp., Ch. 1–14, 16–22 written; 193 interview questions; 15 is a status page), Reference (119 pp.); every section prioritised | `make handbook`, `documentation_qa.md` |
 
 ## Decisions
