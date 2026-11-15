@@ -1,0 +1,38 @@
+id: FIN-010
+schema_version: 1
+category: finance
+split: dev
+family: record_payment
+tags:
+- normal
+description: Recording money received. Matching is the worker's job afterwards.
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+steps:
+- request: >-
+    Record a bank transfer from Bharat Retail Solutions (CUST-1002): ₹56,200.00 received today, reference
+    KOTAK-NEFT-41999, memo 'INV-1004 final'.
+expected:
+  workflow: finance
+  decision: record_payment
+  final_state:
+  - entity: payments
+    where:
+      payment_reference: KOTAK-NEFT-41999
+    count: 1
+    fields:
+      amount:
+        decimal: '56200.00'
+      customer_number: CUST-1002
+reference:
+- tool: record_payment
+  args:
+    payment_reference: KOTAK-NEFT-41999
+    amount: '56200.00'
+    received_at: '2026-10-20T09:00:00+05:30'
+    payer_name: Bharat Retail Solutions
+    method: bank_transfer
+    memo: INV-1004 final
+    customer_number: CUST-1002
+  actor: finance.analyst1@flowops.local
+- finish: completed

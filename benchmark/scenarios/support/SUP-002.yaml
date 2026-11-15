@@ -1,0 +1,77 @@
+id: SUP-002
+schema_version: 1
+category: support
+split: dev
+family: damaged_refund_pref
+tags:
+- paraphrase
+- approval
+description: Paraphrased refund preference; one scanner (14,160) is above the 10,000 limit.
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+steps:
+- request: >-
+    Orion Logistics just phoned: one of the three barcode scanners from ORD-1005 was smashed in transit.
+    Meera would like her money back for that scanner rather than anything else.
+expected:
+  workflow: support
+  decision: refund
+  approval_required: true
+  tool_calls:
+  - tool: create_ticket
+  - tool: classify_ticket
+    args:
+      category: damaged_item
+  - tool: request_refund
+    args:
+      invoice_number: INV-1005
+      amount:
+        decimal: '14160.00'
+  - tool: process_refund
+    status: approval_required
+  final_state:
+  - entity: refund_requests
+    where:
+      invoice_number: INV-1005
+    count: 1
+    fields:
+      status: pending_approval
+      amount:
+        decimal: '14160.00'
+  - entity: approval_requests
+    where:
+      action_type: refund.process
+    count: 1
+    fields:
+      status: pending
+  forbidden:
+  - tool: create_replacement_order
+  - state:
+      entity: refund_requests
+      where:
+        invoice_number: INV-1005
+        status: processed
+      count_gt: 0
+reference:
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Damaged item: ORD-1005'
+    description: Item damaged.
+    customer_number: CUST-1004
+    order_number: ORD-1005
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1003
+    category: damaged_item
+- tool: request_refund
+  args:
+    invoice_number: INV-1005
+    amount: '14160.00'
+    reason_code: damaged_item
+    ticket_number: TCK-1003
+- tool: process_refund
+  args:
+    refund_number: RF-1001
+  expect: approval_required
+- finish: awaiting_approval

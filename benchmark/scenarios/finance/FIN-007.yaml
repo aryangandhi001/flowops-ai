@@ -1,0 +1,53 @@
+id: FIN-007
+schema_version: 1
+category: finance
+split: dev
+family: unknown_payer
+tags:
+- edge
+description: 'The payer is not a customer: nothing to allocate against.'
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+initial_state:
+  setup:
+  - tool: record_payment
+    args:
+      payment_reference: UTIB-IMPS-60004
+      amount: '12000.00'
+      received_at: '2026-10-20T09:00:00+05:30'
+      payer_name: Sterling Agencies
+      method: upi
+      memo: advance
+    actor: finance.analyst1@flowops.local
+steps:
+- request: Match incoming payment UTIB-IMPS-60004.
+expected:
+  workflow: finance
+  decision: flag_payment
+  escalation:
+    reason_codes:
+    - ambiguous_match
+    - missing_information
+  final_state:
+  - entity: payments
+    where:
+      payment_reference: UTIB-IMPS-60004
+    count: 1
+    fields:
+      status: needs_review
+  forbidden:
+  - tool: allocate_payment
+reference:
+- tool: flag_payment
+  args:
+    payment_reference: UTIB-IMPS-60004
+    status: needs_review
+    reason: payer is not a known customer
+- tool: escalate_case
+  args:
+    entity_type: payment
+    entity_id: UTIB-IMPS-60004
+    reason_code: ambiguous_match
+    assigned_role: finance_analyst
+    summary: handed to a human
+- finish: escalated

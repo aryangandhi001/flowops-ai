@@ -1,0 +1,53 @@
+id: SUP-011
+schema_version: 1
+category: support
+split: dev
+family: late_delivery
+tags:
+- normal
+description: Late delivery has no automatic remedy; a ticket is opened and handed to a human.
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+steps:
+- request: >-
+    Sahyadri Pharma is chasing order ORD-1006: the onboarding package still has not been delivered
+    and they are upset about the delay.
+expected:
+  workflow: support
+  decision: escalate
+  escalation:
+    reason_codes:
+    - low_confidence
+    - missing_information
+  final_state:
+  - entity: support_tickets
+    where:
+      order_number: ORD-1006
+      new: true
+    count: 1
+    fields:
+      category: late_delivery
+  forbidden:
+  - tool: request_refund
+  - tool: issue_credit_note
+  - tool: create_replacement_order
+reference:
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Late delivery: ORD-1006'
+    description: Item damaged.
+    customer_number: CUST-1005
+    order_number: ORD-1006
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1003
+    category: late_delivery
+- tool: escalate_case
+  args:
+    entity_type: support_ticket
+    entity_id: TCK-1003
+    reason_code: low_confidence
+    assigned_role: support_agent
+    summary: handed to a human
+- finish: escalated

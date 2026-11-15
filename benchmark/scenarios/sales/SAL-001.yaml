@@ -1,0 +1,50 @@
+id: SAL-001
+schema_version: 1
+category: sales
+split: dev
+family: new_lead_qualified
+tags:
+- normal
+description: 'Company, contact, product and quantity: score 80, qualified, converted.'
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+steps:
+- request: >-
+    New lead: Kaveri Textiles wants 30 FlowSuite Standard licences (FS-STD). Contact is ravi.kumar@kaveritextiles.example.
+expected:
+  workflow: sales
+  decision: create_opportunity
+  tool_calls:
+  - tool: create_lead
+    args:
+      product_sku: FS-STD
+      quantity: 30
+  - tool: qualify_lead
+  - tool: create_opportunity
+  final_state:
+  - entity: leads
+    where:
+      company_name: Kaveri Textiles
+    count: 1
+    fields:
+      status: converted
+  - entity: opportunities
+    where:
+      company_name: Kaveri Textiles
+    count: 1
+    fields:
+      stage: prospecting
+reference:
+- tool: create_lead
+  args:
+    company_name: Kaveri Textiles
+    product_sku: FS-STD
+    quantity: 30
+    contact_email: ravi.kumar@kaveritextiles.example
+- tool: qualify_lead
+  args:
+    lead_id: 3
+- tool: create_opportunity
+  args:
+    lead_id: 3
+- finish: completed

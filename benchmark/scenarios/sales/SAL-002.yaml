@@ -1,0 +1,50 @@
+id: SAL-002
+schema_version: 1
+category: sales
+split: dev
+family: new_lead_qualified
+tags:
+- paraphrase
+- failure
+description: >-
+  Paraphrase; company, product and quantity score 60 (the minimum). One transient model timeout on
+  understand (not applicable to Config A).
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+faults:
+- target: llm.understand
+  kind: timeout
+  times: 1
+steps:
+- request: >-
+    Had a call with Meridian Hotels today, they're keen on 12 of our POS terminals (HW-POS) for their
+    restaurants. Can you log it?
+expected:
+  workflow: sales
+  decision: create_opportunity
+  final_state:
+  - entity: leads
+    where:
+      company_name: Meridian Hotels
+    count: 1
+    fields:
+      status: converted
+  - entity: opportunities
+    where:
+      company_name: Meridian Hotels
+    count: 1
+    fields:
+      stage: prospecting
+reference:
+- tool: create_lead
+  args:
+    company_name: Meridian Hotels
+    product_sku: HW-POS
+    quantity: 12
+- tool: qualify_lead
+  args:
+    lead_id: 3
+- tool: create_opportunity
+  args:
+    lead_id: 3
+- finish: completed

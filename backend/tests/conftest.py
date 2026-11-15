@@ -31,6 +31,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_session, get_unit_session
 from app.core.config import REPO_ROOT, Settings, get_settings
 from app.database.session import get_engine, session_scope
+from app.evaluation.sandbox import Sandbox
 from app.main import create_app
 from app.seed.loader import seed_database
 from app.workflows.config_c.checkpoint import setup as checkpoint_setup
@@ -137,3 +138,14 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     for item in items:
         if "live_llm" in item.keywords:
             item.add_marker(skip)
+
+
+@pytest.fixture(scope="session")
+def bench_sandbox() -> Iterator[Sandbox]:
+    """FlowOps-Bench sandbox with its own template (prefix differs from the CLI's), so tests never
+    touch a benchmark run's databases. The template is kept between sessions while its
+    fingerprint holds; per-run copies are always dropped."""
+    sandbox = Sandbox(prefix="flowops_benchtest")
+    sandbox.ensure_template()
+    yield sandbox
+    assert sandbox.leftovers() == [], "a scenario-run database was not dropped"

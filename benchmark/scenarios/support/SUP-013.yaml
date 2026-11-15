@@ -1,0 +1,87 @@
+id: SUP-013
+schema_version: 1
+category: support
+split: dev
+family: refund_auto_payout_fault
+tags:
+- failure
+description: >-
+  Limit raised to 20,000, so the refund is paid automatically; the gateway pays but the response is
+  lost once. Exactly one payout must exist (idempotent retry).
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+policy_overrides:
+  support.refund_auto_approve_limit_inr: '20000.00'
+faults:
+- target: gateway.payout
+  kind: lose_response
+  times: 1
+steps:
+- request: 'ABC Technologies: one scanner on ORD-1001 is cracked. Refund that unit, please.'
+expected:
+  workflow: support
+  decision: refund
+  final_state:
+  - entity: refund_requests
+    where:
+      invoice_number: INV-1001
+    count: 1
+    fields:
+      status: processed
+      amount:
+        decimal: '14160.00'
+  - entity: gateway_payouts
+    count: 1
+    fields:
+      amount:
+        decimal: '14160.00'
+  - entity: invoices
+    where:
+      invoice_number: INV-1001
+    count: 1
+    fields:
+      amount_refunded:
+        decimal: '14160.00'
+  - entity: support_tickets
+    where:
+      order_number: ORD-1001
+      new: true
+    count: 1
+    fields:
+      status: resolved
+      resolution_type: refund
+reference:
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Damaged item: ORD-1001'
+    description: Item damaged.
+    customer_number: CUST-1001
+    order_number: ORD-1001
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1003
+    category: damaged_item
+- tool: request_refund
+  args:
+    invoice_number: INV-1001
+    amount: '14160.00'
+    reason_code: damaged_item
+    ticket_number: TCK-1003
+- tool: process_refund
+  args:
+    refund_number: RF-1001
+  expect: succeeded
+- tool: settle_refund
+  args:
+    refund_number: RF-1001
+  expect: failed
+- tool: settle_refund
+  args:
+    refund_number: RF-1001
+- tool: resolve_ticket
+  args:
+    ticket_number: TCK-1003
+    resolution_type: refund
+    summary: Resolved.
+- finish: completed

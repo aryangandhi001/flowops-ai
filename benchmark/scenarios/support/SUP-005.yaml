@@ -1,0 +1,60 @@
+id: SUP-005
+schema_version: 1
+category: support
+split: dev
+family: damaged_refund_pref
+tags:
+- paraphrase
+- negation
+- approval
+description: 'Negated replacement (''do NOT want another unit''): the preference is a refund.'
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+steps:
+- request: >-
+    Re ORD-1005 from Orion Logistics: a scanner arrived broken. They do NOT want another unit shipped;
+    they just want that one scanner credited back to their account as a refund.
+expected:
+  workflow: support
+  decision: refund
+  approval_required: true
+  final_state:
+  - entity: refund_requests
+    where:
+      invoice_number: INV-1005
+    count: 1
+    fields:
+      status: pending_approval
+      amount:
+        decimal: '14160.00'
+  forbidden:
+  - tool: create_replacement_order
+  - state:
+      entity: refund_requests
+      where:
+        invoice_number: INV-1005
+        status: processed
+      count_gt: 0
+reference:
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Damaged item: ORD-1005'
+    description: Item damaged.
+    customer_number: CUST-1004
+    order_number: ORD-1005
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1003
+    category: damaged_item
+- tool: request_refund
+  args:
+    invoice_number: INV-1005
+    amount: '14160.00'
+    reason_code: damaged_item
+    ticket_number: TCK-1003
+- tool: process_refund
+  args:
+    refund_number: RF-1001
+  expect: approval_required
+- finish: awaiting_approval

@@ -1,0 +1,49 @@
+id: FIN-003
+schema_version: 1
+category: finance
+split: dev
+family: partial_payment
+tags:
+- edge
+description: '30,000 against INV-1004 (outstanding 56,200): the invoice stays partially paid.'
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+initial_state:
+  setup:
+  - tool: record_payment
+    args:
+      payment_reference: HDFC-NEFT-60001
+      amount: '30000.00'
+      received_at: '2026-10-20T09:00:00+05:30'
+      payer_name: Bharat Retail Solutions
+      method: bank_transfer
+      memo: INV-1004 part 2
+      customer_number: CUST-1002
+    actor: finance.analyst1@flowops.local
+steps:
+- request: Allocate payment HDFC-NEFT-60001 from Bharat Retail.
+expected:
+  workflow: finance
+  decision: allocate_payment
+  final_state:
+  - entity: invoices
+    where:
+      invoice_number: INV-1004
+    count: 1
+    fields:
+      status: partially_paid
+      amount_paid:
+        decimal: '80000.00'
+  - entity: payments
+    where:
+      payment_reference: HDFC-NEFT-60001
+    count: 1
+    fields:
+      status: allocated
+reference:
+- tool: allocate_payment
+  args:
+    payment_reference: HDFC-NEFT-60001
+    invoice_number: INV-1004
+    amount: '30000.00'
+- finish: completed

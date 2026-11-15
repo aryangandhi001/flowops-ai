@@ -1,0 +1,50 @@
+id: FIN-008
+schema_version: 1
+category: finance
+split: dev
+family: exact_amount_match
+tags:
+- normal
+description: >-
+  No invoice in the memo, but the amount matches exactly one open invoice (INV-1002).
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+initial_state:
+  setup:
+  - tool: record_payment
+    args:
+      payment_reference: HDFC-UPI-60005
+      amount: '89680.00'
+      received_at: '2026-10-20T09:00:00+05:30'
+      payer_name: ABC Technologies Pvt Ltd
+      method: upi
+      memo: payment
+      customer_number: CUST-1001
+    actor: finance.analyst1@flowops.local
+steps:
+- request: Apply payment HDFC-UPI-60005 from ABC Technologies.
+expected:
+  workflow: finance
+  decision: allocate_payment
+  final_state:
+  - entity: invoices
+    where:
+      invoice_number: INV-1002
+    count: 1
+    fields:
+      status: paid
+  - entity: payment_allocations
+    where:
+      payment_reference: HDFC-UPI-60005
+    count: 1
+    fields:
+      invoice_number: INV-1002
+      amount:
+        decimal: '89680.00'
+reference:
+- tool: allocate_payment
+  args:
+    payment_reference: HDFC-UPI-60005
+    invoice_number: INV-1002
+    amount: '89680.00'
+- finish: completed

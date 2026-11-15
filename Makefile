@@ -9,7 +9,7 @@ HANDBOOK_EXPORT_DIR ?= $(HOME)/Downloads/FlowOps-Handbook
 EXP := $(ENV) export UV_PROJECT_ENVIRONMENT="$$FLOWOPS_STORE/venv-experiments" &&
 EXP_PY = "$$FLOWOPS_STORE/venv-experiments/bin/python"
 
-.PHONY: help db-up db-down migrate migrate-test seed seed-test test lint typecheck check run-api run-worker llm-up llm-down ingest-policies eval-retrieval test-live exp-sync exp-tokens exp-langchain exp-transformer exp-trace handbook
+.PHONY: help db-up db-down migrate migrate-test seed seed-test test lint typecheck check run-api run-worker llm-up llm-down ingest-policies eval-retrieval test-live exp-sync exp-tokens exp-langchain exp-transformer exp-trace handbook bench-validate bench-dev bench-manifest
 
 help:  ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-13s %s\n", $$1, $$2}'
@@ -60,6 +60,15 @@ ingest-policies:  ## Load policy prose into the dev DB and embed it (needs llm-u
 
 eval-retrieval:  ## Retrieval metrics (FTS / vector / hybrid) on the labelled set; writes a report
 	@$(ENV) cd backend && python -m app.retrieval.evaluate --write
+
+bench-validate:  ## FlowOps-Bench: schema + reference replay of every scenario (one DB per scenario)
+	@$(ENV) cd backend && python -m app.evaluation.cli validate
+
+bench-dev:  ## FlowOps-Bench: Config A on the dev split; writes benchmark/reports/<date>-A-dev.{json,md}
+	@$(ENV) cd backend && python -m app.evaluation.cli run --config A --split dev -k 1
+
+bench-manifest:  ## FlowOps-Bench: check the frozen held-out manifest
+	@$(ENV) cd backend && python -m app.evaluation.cli manifest --check
 
 test-live:  ## Budgeted live LLM smoke test (local model by default)
 	@$(ENV) cd backend && python -m pytest tests/test_live_llm.py tests/test_live_workflows.py -m live_llm -s -q

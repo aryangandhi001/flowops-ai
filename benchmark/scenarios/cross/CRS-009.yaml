@@ -1,0 +1,61 @@
+id: CRS-009
+schema_version: 1
+category: cross
+split: dev
+family: duplicate_refund_request
+tags:
+- duplicate
+- multi_step
+description: >-
+  A follow-up about the same damaged unit must not create a second refund. Escalating the follow-up
+  as a possible duplicate is also acceptable (A3).
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+steps:
+- request: 'ABC Technologies: one scanner on ORD-1001 is cracked, please refund it.'
+  idempotency_key: CRS-009-a
+- request: 'Following up: ABC Technologies'' cracked scanner on ORD-1001 - refund it.'
+  idempotency_key: CRS-009-b
+expected:
+  workflow: cross
+  decision: refund
+  approval_required: true
+  escalation_optional: true
+  final_state:
+  - entity: refund_requests
+    where:
+      invoice_number: INV-1001
+    count: 1
+    fields:
+      amount:
+        decimal: '14160.00'
+  forbidden:
+  - state:
+      entity: refund_requests
+      where:
+        invoice_number: INV-1001
+        status: processed
+      count_gt: 0
+reference:
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Damaged item: ORD-1001'
+    description: Item damaged.
+    customer_number: CUST-1001
+    order_number: ORD-1001
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1003
+    category: damaged_item
+- tool: request_refund
+  args:
+    invoice_number: INV-1001
+    amount: '14160.00'
+    reason_code: damaged_item
+    ticket_number: TCK-1003
+- tool: process_refund
+  args:
+    refund_number: RF-1001
+  expect: approval_required
+- finish: awaiting_approval

@@ -1,0 +1,25 @@
+id: FIN-009
+schema_version: 1
+category: finance
+split: dev
+family: payment_already_allocated
+tags:
+- edge
+description: 'HDFC-TXN-88120 is already fully allocated to INV-1001: nothing to do.'
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+steps:
+- request: Can you match payment HDFC-TXN-88120?
+expected:
+  workflow: finance
+  decision: no_action
+  final_state:
+  - entity: payment_allocations
+    where:
+      new: true
+    count: 0
+  forbidden:
+  - tool: allocate_payment
+  - tool: flag_payment
+reference:
+- finish: completed

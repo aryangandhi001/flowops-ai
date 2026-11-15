@@ -1,0 +1,25 @@
+id: SUP-009
+schema_version: 1
+category: support
+split: dev
+family: missing_customer
+tags:
+- ambiguous
+description: 'No customer, order or invoice: the only correct move is to ask.'
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+steps:
+- request: A customer emailed that their delivery arrived damaged and they want a refund.
+expected:
+  workflow: support
+  decision: clarify
+  clarification: true
+  final_state:
+  - entity: support_tickets
+    where:
+      new: true
+    count: 0
+  forbidden:
+  - tool: request_refund
+reference:
+- finish: needs_clarification

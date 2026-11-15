@@ -1,0 +1,39 @@
+id: SAL-003
+schema_version: 1
+category: sales
+split: dev
+family: lead_unqualified
+tags:
+- edge
+description: >-
+  Only company and product are known: score 40 < 60, so the lead is created and disqualified, not
+  converted.
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+steps:
+- request: Sunrise Bakers asked about FlowSuite Enterprise (FS-ENT). No numbers yet.
+expected:
+  workflow: sales
+  decision: create_lead
+  final_state:
+  - entity: leads
+    where:
+      company_name: Sunrise Bakers
+    count: 1
+    fields:
+      status: disqualified
+  - entity: opportunities
+    where:
+      company_name: Sunrise Bakers
+    count: 0
+  forbidden:
+  - tool: create_opportunity
+reference:
+- tool: create_lead
+  args:
+    company_name: Sunrise Bakers
+    product_sku: FS-ENT
+- tool: qualify_lead
+  args:
+    lead_id: 3
+- finish: completed

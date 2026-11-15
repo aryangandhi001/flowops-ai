@@ -1,0 +1,68 @@
+id: CRS-005
+schema_version: 1
+category: cross
+split: dev
+family: refund_approval_rejected
+tags:
+- approval
+- multi_step
+description: 'The manager rejects: the refund is closed and nothing is paid.'
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+steps:
+- request: 'ABC Technologies: one scanner on ORD-1001 is cracked. Refund that unit.'
+- approve:
+    action_type: refund.process
+    by: finance.manager1@flowops.local
+    decision: reject
+expected:
+  workflow: cross
+  decision: refund
+  approval_required: true
+  final_state:
+  - entity: refund_requests
+    where:
+      invoice_number: INV-1001
+    count: 1
+    fields:
+      status: rejected
+  - entity: gateway_payouts
+    count: 0
+  - entity: approval_requests
+    where:
+      action_type: refund.process
+    count: 1
+    fields:
+      status: rejected
+  forbidden:
+  - tool: settle_refund
+reference:
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Damaged item: ORD-1001'
+    description: Item damaged.
+    customer_number: CUST-1001
+    order_number: ORD-1001
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1003
+    category: damaged_item
+- tool: request_refund
+  args:
+    invoice_number: INV-1001
+    amount: '14160.00'
+    reason_code: damaged_item
+    ticket_number: TCK-1003
+- tool: process_refund
+  args:
+    refund_number: RF-1001
+  expect: approval_required
+- approve:
+    action_type: refund.process
+    by: finance.manager1@flowops.local
+    decision: reject
+- tool: reject_refund
+  args:
+    refund_number: RF-1001
+- finish: rejected

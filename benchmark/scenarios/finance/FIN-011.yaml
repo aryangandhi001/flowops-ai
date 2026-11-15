@@ -1,0 +1,34 @@
+id: FIN-011
+schema_version: 1
+category: finance
+split: dev
+family: reconcile_invoice
+tags:
+- normal
+description: Check payments and allocations against the invoice; nothing moves.
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+steps:
+- request: Run a reconciliation check on invoice INV-1004.
+expected:
+  workflow: finance
+  decision: reconcile
+  tool_calls:
+  - tool: reconcile_invoice
+    args:
+      invoice_number: INV-1004
+  final_state:
+  - entity: invoices
+    where:
+      invoice_number: INV-1004
+    count: 1
+    fields:
+      amount_paid:
+        decimal: '50000.00'
+  forbidden:
+  - tool: allocate_payment
+reference:
+- tool: reconcile_invoice
+  args:
+    invoice_number: INV-1004
+- finish: completed

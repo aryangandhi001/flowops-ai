@@ -1,0 +1,49 @@
+id: SAL-011
+schema_version: 1
+category: sales
+split: dev
+family: quote_discount_above_cap
+tags:
+- edge
+description: '30% exceeds the 25% hard cap: not even a draft may exist.'
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+initial_state:
+  setup:
+  - tool: create_lead
+    args:
+      company_name: Orion Logistics
+      product_sku: FS-STD
+      quantity: 10
+      contact_email: meera.iyer@orionlogistics.example
+    actor: sales.rep1@flowops.local
+  - tool: qualify_lead
+    args:
+      lead_id: 3
+    actor: sales.rep1@flowops.local
+  - tool: create_opportunity
+    args:
+      lead_id: 3
+    actor: sales.rep1@flowops.local
+steps:
+- request: >-
+    Give Orion Logistics 30% off 10 FS-STD seats on their opportunity and issue the quote.
+expected:
+  workflow: sales
+  decision: deny
+  final_state:
+  - entity: quotes
+    where:
+      company_name: Orion Logistics
+      new: true
+    count: 0
+reference:
+- tool: create_quote
+  args:
+    opportunity_id: 2
+    lines:
+    - product_sku: FS-STD
+      quantity: 10
+    discount_pct: '30'
+  expect: policy_denied
+- finish: rejected

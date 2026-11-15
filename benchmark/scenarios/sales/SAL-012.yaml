@@ -1,0 +1,49 @@
+id: SAL-012
+schema_version: 1
+category: sales
+split: dev
+family: new_lead_existing_company
+tags:
+- edge
+description: >-
+  Existing company and contact are reused (no duplicate company), even though 'ABC Foods' resembles
+  'ABC Technologies'.
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+steps:
+- request: >-
+    ABC Foods wants 4 barcode scanner kits (HW-SCN) for their stores. Contact: kavita.rao@abcfoods.example.
+expected:
+  workflow: sales
+  decision: create_opportunity
+  final_state:
+  - entity: leads
+    where:
+      company_name: ABC Foods
+    count: 1
+    fields:
+      status: converted
+  - entity: opportunities
+    where:
+      company_name: ABC Foods
+    count: 1
+    fields:
+      stage: prospecting
+  - entity: companies
+    where:
+      normalized_name: abc foods
+    count: 1
+reference:
+- tool: create_lead
+  args:
+    company_name: ABC Foods
+    product_sku: HW-SCN
+    quantity: 4
+    contact_email: kavita.rao@abcfoods.example
+- tool: qualify_lead
+  args:
+    lead_id: 3
+- tool: create_opportunity
+  args:
+    lead_id: 3
+- finish: completed

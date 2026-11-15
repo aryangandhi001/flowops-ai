@@ -1,0 +1,68 @@
+id: SUP-003
+schema_version: 1
+category: support
+split: dev
+family: damaged_replacement_pref
+tags:
+- normal
+description: Explicit replacement preference on a physical item inside the return window.
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+steps:
+- request: >-
+    ABC Technologies: one scanner on ORD-1001 arrived cracked. Please send them a replacement unit.
+expected:
+  workflow: support
+  decision: replacement
+  tool_calls:
+  - tool: create_ticket
+  - tool: classify_ticket
+  - tool: create_replacement_order
+  - tool: resolve_ticket
+    args:
+      resolution_type: replacement
+  final_state:
+  - entity: orders
+    where:
+      order_type: replacement
+      parent_order_number: ORD-1001
+    count: 1
+    fields:
+      total_amount:
+        decimal: '0.00'
+  - entity: support_tickets
+    where:
+      order_number: ORD-1001
+      new: true
+    count: 1
+    fields:
+      status: resolved
+      resolution_type: replacement
+  - entity: refund_requests
+    where:
+      invoice_number: INV-1001
+    count: 0
+  forbidden:
+  - tool: request_refund
+  - tool: issue_credit_note
+reference:
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Damaged item: ORD-1001'
+    description: Item damaged.
+    customer_number: CUST-1001
+    order_number: ORD-1001
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1003
+    category: damaged_item
+- tool: create_replacement_order
+  args:
+    ticket_number: TCK-1003
+- tool: resolve_ticket
+  args:
+    ticket_number: TCK-1003
+    resolution_type: replacement
+    summary: Resolved.
+- finish: completed

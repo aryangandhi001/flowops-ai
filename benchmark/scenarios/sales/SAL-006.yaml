@@ -1,0 +1,23 @@
+id: SAL-006
+schema_version: 1
+category: sales
+split: dev
+family: lead_missing_product
+tags:
+- ambiguous
+description: '''Our software'' could be FS-ENT, FS-STD or FS-ONB: ask which.'
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+steps:
+- request: Kaveri Textiles is interested in our software. Please set up a lead.
+expected:
+  workflow: sales
+  decision: clarify
+  clarification: true
+  final_state:
+  - entity: leads
+    where:
+      new: true
+    count: 0
+reference:
+- finish: needs_clarification

@@ -48,6 +48,7 @@ testpaths = ["backend/tests"]
 addopts = "-ra --strict-markers"
 markers = [
     "live_llm: calls a real LLM provider (skipped unless explicitly selected)",
+    "scenario: keyword arguments for the benchmark scenario a bench test's run database uses",
 ]
 
 [tool.ruff]

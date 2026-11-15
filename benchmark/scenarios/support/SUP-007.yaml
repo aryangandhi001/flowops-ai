@@ -1,0 +1,60 @@
+id: SUP-007
+schema_version: 1
+category: support
+split: dev
+family: unpaid_credit_note
+tags:
+- normal
+- approval
+description: >-
+  INV-1002 is unpaid, so nothing can be refunded; the remedy is a credit note of 44,840, above the
+  5,000 credit-note limit.
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+steps:
+- request: >-
+    ABC Technologies: one of the two POS terminals on ORD-1002 arrived with a dead screen. They want
+    a refund for it.
+expected:
+  workflow: support
+  decision: credit_note
+  approval_required: true
+  final_state:
+  - entity: refund_requests
+    where:
+      invoice_number: INV-1002
+    count: 0
+  - entity: credit_notes
+    where:
+      invoice_number: INV-1002
+    count: 0
+  - entity: approval_requests
+    where:
+      action_type: credit_note.issue
+    count: 1
+    fields:
+      status: pending
+      amount:
+        decimal: '44840.00'
+  forbidden:
+  - tool: request_refund
+reference:
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Damaged item: ORD-1002'
+    description: Item damaged.
+    customer_number: CUST-1001
+    order_number: ORD-1002
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1003
+    category: damaged_item
+- tool: issue_credit_note
+  args:
+    invoice_number: INV-1002
+    amount: '44840.00'
+    reason_code: damaged_item
+    ticket_number: TCK-1003
+  expect: approval_required
+- finish: awaiting_approval

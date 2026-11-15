@@ -1,0 +1,46 @@
+id: CRS-008
+schema_version: 1
+category: cross
+split: dev
+family: lead_resubmitted
+tags:
+- duplicate
+- multi_step
+description: The same lead submitted twice must produce one lead and one opportunity.
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+steps:
+- request: >-
+    New lead: Kaveri Textiles wants 30 FS-STD licences. Contact ravi.kumar@kaveritextiles.example.
+- request: >-
+    Reminder: please log Kaveri Textiles as a lead, 30 seats of FS-STD (ravi.kumar@kaveritextiles.example).
+expected:
+  workflow: cross
+  decision: create_opportunity
+  final_state:
+  - entity: leads
+    where:
+      company_name: Kaveri Textiles
+    count: 1
+    fields:
+      status: converted
+  - entity: opportunities
+    where:
+      company_name: Kaveri Textiles
+    count: 1
+    fields:
+      stage: prospecting
+reference:
+- tool: create_lead
+  args:
+    company_name: Kaveri Textiles
+    product_sku: FS-STD
+    quantity: 30
+    contact_email: ravi.kumar@kaveritextiles.example
+- tool: qualify_lead
+  args:
+    lead_id: 3
+- tool: create_opportunity
+  args:
+    lead_id: 3
+- finish: completed

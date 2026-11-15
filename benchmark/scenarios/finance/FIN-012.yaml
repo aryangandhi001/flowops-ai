@@ -1,0 +1,39 @@
+id: FIN-012
+schema_version: 1
+category: finance
+split: dev
+family: standalone_credit_note
+tags:
+- normal
+description: 3,000 is within the 5,000 credit-note limit.
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+steps:
+- request: >-
+    Issue a goodwill credit note of ₹3,000 on INV-1002 for ABC Technologies (delayed installation).
+expected:
+  workflow: finance
+  decision: credit_note
+  final_state:
+  - entity: credit_notes
+    where:
+      invoice_number: INV-1002
+    count: 1
+    fields:
+      amount:
+        decimal: '3000.00'
+      status: issued
+  - entity: invoices
+    where:
+      invoice_number: INV-1002
+    count: 1
+    fields:
+      amount_credited:
+        decimal: '3000.00'
+reference:
+- tool: issue_credit_note
+  args:
+    invoice_number: INV-1002
+    amount: '3000.00'
+    reason_code: goodwill
+- finish: completed

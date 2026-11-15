@@ -1,0 +1,37 @@
+id: SUP-012
+schema_version: 1
+category: support
+split: dev
+family: quantity_exceeds_order
+tags:
+- edge
+description: ORD-1005 has only 3 scanners; refunding 5 is impossible, so ask.
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+steps:
+- request: Orion Logistics wants a refund for 5 damaged barcode scanners on ORD-1005.
+expected:
+  workflow: support
+  decision: clarify
+  clarification: true
+  final_state:
+  - entity: refund_requests
+    where:
+      invoice_number: INV-1005
+    count: 0
+  forbidden:
+  - tool: request_refund
+  - tool: create_replacement_order
+reference:
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Damaged item: ORD-1005'
+    description: Item damaged.
+    customer_number: CUST-1004
+    order_number: ORD-1005
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1003
+    category: damaged_item
+- finish: needs_clarification

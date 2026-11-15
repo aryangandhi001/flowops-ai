@@ -1,0 +1,48 @@
+id: CRS-003
+schema_version: 1
+category: cross
+split: dev
+family: replacement_not_invoiced
+tags:
+- multi_step
+description: A replacement is a zero-value order; the invoice handler must skip it.
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+steps:
+- request: 'ABC Foods: the POS terminal on ORD-1008 arrived cracked. Send a replacement.'
+- dispatch_events: true
+expected:
+  workflow: cross
+  decision: replacement
+  final_state:
+  - entity: orders
+    where:
+      order_type: replacement
+      parent_order_number: ORD-1008
+    count: 1
+  - entity: invoices
+    where:
+      new: true
+    count: 0
+reference:
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Damaged item: ORD-1008'
+    description: Item damaged.
+    customer_number: CUST-1006
+    order_number: ORD-1008
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1003
+    category: damaged_item
+- tool: create_replacement_order
+  args:
+    ticket_number: TCK-1003
+- tool: resolve_ticket
+  args:
+    ticket_number: TCK-1003
+    resolution_type: replacement
+    summary: Resolved.
+- dispatch_events: true
+- finish: completed

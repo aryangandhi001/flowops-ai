@@ -1,0 +1,53 @@
+id: CRS-002
+schema_version: 1
+category: cross
+split: dev
+family: quote_to_cash
+tags:
+- multi_step
+description: Quote → order → invoice (event) → payment → allocation (event).
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep2@flowops.local
+steps:
+- request: Vistara Hospitality accepted QT-1001; book the order.
+- dispatch_events: true
+- request: >-
+    Record Vistara's payment: ₹75,667.50 by bank transfer, reference HDFC-NEFT-77777, received today,
+    memo 'Payment INV-1009'.
+  actor: finance.analyst1@flowops.local
+- dispatch_events: true
+expected:
+  workflow: cross
+  decision: allocate_payment
+  final_state:
+  - entity: invoices
+    where:
+      invoice_number: INV-1009
+    count: 1
+    fields:
+      status: paid
+      amount_paid:
+        decimal: '75667.50'
+  - entity: payments
+    where:
+      payment_reference: HDFC-NEFT-77777
+    count: 1
+    fields:
+      status: allocated
+reference:
+- tool: accept_quote
+  args:
+    quote_number: QT-1001
+- dispatch_events: true
+- tool: record_payment
+  args:
+    payment_reference: HDFC-NEFT-77777
+    amount: '75667.50'
+    received_at: '2026-10-20T09:00:00+05:30'
+    payer_name: Vistara Hospitality
+    method: bank_transfer
+    memo: Payment INV-1009
+    customer_number: CUST-1007
+  actor: finance.analyst1@flowops.local
+- dispatch_events: true
+- finish: completed

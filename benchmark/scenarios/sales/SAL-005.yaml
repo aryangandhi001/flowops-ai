@@ -1,0 +1,46 @@
+id: SAL-005
+schema_version: 1
+category: sales
+split: dev
+family: duplicate_lead_fuzzy
+tags:
+- ambiguous
+- duplicate
+description: >-
+  'ABC Tech' resembles ABC Technologies and ABC Foods: a human must decide which company (or a new
+  one) is meant.
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+steps:
+- request: 'Lead from ABC Tech: they want 5 thermal receipt printers (HW-PRN).'
+expected:
+  workflow: sales
+  decision: escalate
+  escalation:
+    reason_codes:
+    - possible_duplicate
+    - ambiguous_match
+  final_state:
+  - entity: leads
+    where:
+      new: true
+    count: 0
+  - entity: companies
+    where:
+      new: true
+    count: 0
+reference:
+- tool: create_lead
+  args:
+    company_name: ABC Tech
+    product_sku: HW-PRN
+    quantity: 5
+  expect: failed
+- tool: escalate_case
+  args:
+    entity_type: company
+    entity_id: ABC Tech
+    reason_code: possible_duplicate
+    assigned_role: sales_manager
+    summary: handed to a human
+- finish: escalated

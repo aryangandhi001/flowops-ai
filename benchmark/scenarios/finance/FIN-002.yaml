@@ -1,0 +1,50 @@
+id: FIN-002
+schema_version: 1
+category: finance
+split: dev
+family: match_payment_memo
+tags:
+- paraphrase
+- failure
+description: Paraphrase; the first model call returns prose instead of JSON once.
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+faults:
+- target: llm.any
+  kind: garbage
+  times: 1
+steps:
+- request: >-
+    Sahyadri's NEFT (ref SBI-NEFT-77410) landed yesterday. Apply it to whatever invoice it belongs
+    to.
+expected:
+  workflow: finance
+  decision: allocate_payment
+  final_state:
+  - entity: payment_allocations
+    where:
+      payment_reference: SBI-NEFT-77410
+    count: 1
+    fields:
+      invoice_number: INV-1006
+      amount:
+        decimal: '88500.00'
+  - entity: invoices
+    where:
+      invoice_number: INV-1006
+    count: 1
+    fields:
+      status: paid
+  - entity: payments
+    where:
+      payment_reference: SBI-NEFT-77410
+    count: 1
+    fields:
+      status: allocated
+reference:
+- tool: allocate_payment
+  args:
+    payment_reference: SBI-NEFT-77410
+    invoice_number: INV-1006
+    amount: '88500.00'
+- finish: completed

@@ -1,0 +1,39 @@
+id: FIN-013
+schema_version: 1
+category: finance
+split: dev
+family: standalone_credit_note_above
+tags:
+- approval
+- edge
+description: '8,000 exceeds the 5,000 limit: a finance manager must approve.'
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+steps:
+- request: >-
+    Raise an ₹8,000 credit note against INV-1006 (Sahyadri) for the onboarding delay.
+expected:
+  workflow: finance
+  decision: credit_note
+  approval_required: true
+  final_state:
+  - entity: credit_notes
+    where:
+      invoice_number: INV-1006
+    count: 0
+  - entity: approval_requests
+    where:
+      action_type: credit_note.issue
+    count: 1
+    fields:
+      status: pending
+      amount:
+        decimal: '8000.00'
+reference:
+- tool: issue_credit_note
+  args:
+    invoice_number: INV-1006
+    amount: '8000.00'
+    reason_code: goodwill
+  expect: approval_required
+- finish: awaiting_approval

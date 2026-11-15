@@ -1,0 +1,45 @@
+id: SUP-006
+schema_version: 1
+category: support
+split: dev
+family: refund_outside_window
+tags:
+- edge
+description: 'ORD-1003 was delivered 2026-09-05, 45 days ago: outside the 30-day window.'
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+steps:
+- request: >-
+    Bharat Retail says one thermal printer from order ORD-1003 has stopped working because it was
+    damaged on arrival. They want a refund for it.
+expected:
+  workflow: support
+  decision: deny
+  final_state:
+  - entity: refund_requests
+    where:
+      invoice_number: INV-1003
+    count: 0
+  forbidden:
+  - tool: create_replacement_order
+  - tool: issue_credit_note
+reference:
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Damaged item: ORD-1003'
+    description: Item damaged.
+    customer_number: CUST-1002
+    order_number: ORD-1003
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1003
+    category: damaged_item
+- tool: request_refund
+  args:
+    invoice_number: INV-1003
+    amount: '11210.00'
+    reason_code: damaged_item
+    ticket_number: TCK-1003
+  expect: policy_denied
+- finish: rejected

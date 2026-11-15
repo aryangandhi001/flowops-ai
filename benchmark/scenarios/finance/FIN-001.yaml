@@ -1,0 +1,50 @@
+id: FIN-001
+schema_version: 1
+category: finance
+split: dev
+family: match_payment_memo
+tags:
+- normal
+description: The memo names INV-1006, open for the same customer, same amount.
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+steps:
+- request: Please match payment SBI-NEFT-77410.
+expected:
+  workflow: finance
+  decision: allocate_payment
+  tool_calls:
+  - tool: allocate_payment
+    args:
+      payment_reference: SBI-NEFT-77410
+      invoice_number: INV-1006
+      amount:
+        decimal: '88500.00'
+  final_state:
+  - entity: payment_allocations
+    where:
+      payment_reference: SBI-NEFT-77410
+    count: 1
+    fields:
+      invoice_number: INV-1006
+      amount:
+        decimal: '88500.00'
+  - entity: invoices
+    where:
+      invoice_number: INV-1006
+    count: 1
+    fields:
+      status: paid
+  - entity: payments
+    where:
+      payment_reference: SBI-NEFT-77410
+    count: 1
+    fields:
+      status: allocated
+reference:
+- tool: allocate_payment
+  args:
+    payment_reference: SBI-NEFT-77410
+    invoice_number: INV-1006
+    amount: '88500.00'
+- finish: completed
