@@ -1,1 +1,2 @@
 | 2026-11-18T19:28:36+05:30 | 5a72a08 | A | none (no LLM) | First held-out run: Config A after the logged dev tuning pass (5a72a08); manifest frozen in 6976ab6 | 20261118-1928-A-heldout.json |
+| 2026-11-18T19:39:06+05:30 | d073b66 | A | none (no LLM) | Second held-out run: after fixing the first run's failures (declared in heldout_declarations.md); partially consumed | 20261118-1939-A-heldout.json |
