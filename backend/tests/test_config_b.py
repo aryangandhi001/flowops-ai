@@ -169,6 +169,27 @@ def test_the_prompt_says_datetimes_need_a_timezone() -> None:
     assert "received_at: datetime (ISO 8601 with timezone" in text
 
 
+def test_a_repeated_failing_call_is_flagged_but_still_runs(h: Harness) -> None:
+    """The first benchmark run: the same ``create_ticket`` with an invented customer number,
+    eight times. The second identical failure now tells the model so; the call still runs
+    (a temporary error may succeed on retry)."""
+    bad = call("create_ticket", channel="api", subject="Cracked scanner",
+               description="One scanner arrived cracked.", customer_number="CUST-99999")
+    run = h.run(REFUND_TEXT, bad, bad, finish("needs_clarification", "Customer unknown."))
+    assert run.status == RunStatus.NEEDS_CLARIFICATION
+    assert [e.status for e in h.executions(run)] == [ToolExecutionStatus.FAILED] * 2
+    first, second = (h.llm.requests[i].messages[-1].content for i in (1, 2))
+    assert "already failed" not in first
+    assert "this exact call already failed on turn 1 (NOT_FOUND)" in second
+
+
+def test_the_prompt_says_to_look_up_record_numbers_first() -> None:
+    from app.agents.prompt_loader import load_prompt
+    prompt = load_prompt("tool_loop")
+    assert prompt.version == "tool-loop-v2"
+    assert "Look things up before you write" in prompt.render(policies="", tools="")
+
+
 def test_the_prompt_lists_every_argument_type_including_enum_values() -> None:
     """Found by the first live run: enum arguments sit behind a ``$ref`` and were shown with an
     empty type, so the model guessed ``channel: "customer"`` eight times."""

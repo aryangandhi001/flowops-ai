@@ -57,6 +57,19 @@ def test_understand_schema_invalid_is_repaired() -> None:
     assert [c.status for c in r.calls] == [LlmCallStatus.INVALID_OUTPUT, LlmCallStatus.OK]
 
 
+def test_a_new_quote_that_names_an_existing_quote_is_sent_back_for_repair() -> None:
+    """SAL-008 on the benchmark: "signed quote QT-1002 ... create the order" was read as a new
+    quote (the quote playbook never uses a quote number, so the run stopped at a question)."""
+    text = "Nimbus Foods signed quote QT-1002. Go ahead and create the order."
+    misread = {"intent": "sales.quote", "quote_numbers": ["QT-1002"], "confidence": "high"}
+    fixed = {"intent": "sales.accept_quote", "quote_numbers": ["QT-1002"], "confidence": "high"}
+    client = ScriptedClient([misread, fixed])
+    r = understand(client, text, **FAST)
+    assert r.source == "llm" and r.parsed.intent == Intent.ACCEPT_QUOTE
+    assert [c.status for c in r.calls] == [LlmCallStatus.INVALID_OUTPUT, LlmCallStatus.OK]
+    assert "sales.accept_quote" in client.requests[1].messages[-1].content   # the repair hint
+
+
 def test_understand_invalid_twice_falls_back_to_rule_parser() -> None:
     bad = GOOD | {"approved": True}                              # extra field: forbidden
     r = understand(ScriptedClient([bad, bad]), COMPLAINT, **FAST)

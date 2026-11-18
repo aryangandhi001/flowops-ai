@@ -87,6 +87,12 @@ def check_understanding(text: str, u: Understanding,
     if u.category is not None and u.intent not in (Intent.DELIVERY_ISSUE,
                                                    Intent.REFUND_REQUEST, Intent.UNKNOWN):
         problems.append("category is only for support requests")
+    if u.intent == Intent.QUOTE and (u.quote_numbers or parse(text).quote_numbers):
+        # The quote playbook never reads a quote number: a new quote has none yet. Found on the
+        # benchmark (SAL-008): "signed quote QT-1002 ... create the order" read as a new quote.
+        problems.append("intent sales.quote is for a new quote, which has no number yet; a "
+                        "request about an existing quote (QT-...) that was accepted, signed or "
+                        "confirmed is sales.accept_quote")
     return problems
 
 

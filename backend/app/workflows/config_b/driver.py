@@ -117,6 +117,32 @@ def tool_catalog(registry: ToolRegistry) -> tuple[str, list[str]]:
     return "\n".join(lines), [*READ_TOOLS, *registry.names()]
 
 
+def _note_repeated_failure(failed: dict[str, tuple[int, str]], turn: int, action: Action,
+                           observation: dict[str, Any]) -> dict[str, Any]:
+    """Tell the model when it repeats a call that already failed with the same arguments.
+
+    The call still runs (the error may have been temporary, e.g. a payment gateway timeout);
+    this only adds a note. Found by the first benchmark run: the model sent the same
+    ``create_ticket`` with an invented customer number eight times and spent its turn budget."""
+    assert action.tool is not None
+    key = json.dumps([action.tool, to_jsonable(action.args)], sort_keys=True)
+    if action.tool in READ_TOOLS or "status" not in observation:
+        ok = "error" not in observation
+    else:
+        ok = observation["status"] == "succeeded"
+    if ok:
+        return observation
+    if key in failed:
+        first, code = failed[key]
+        return {**observation, "note": (
+            f"this exact call already failed on turn {first} ({code}); unless that error was "
+            "temporary, change the arguments (look the value up with a read tool) or use "
+            "another tool")}
+    failed[key] = (turn, str(observation.get("error_code") or observation.get("error")
+                             or observation.get("status")))
+    return observation
+
+
 def _sent_schema(names: Sequence[str]) -> dict[str, Any]:
     schema = Action.model_json_schema()
     schema["properties"]["tool"] = {"anyOf": [{"type": "string", "enum": list(names)},
@@ -163,6 +189,7 @@ class ConfigB:
         messages = [Message("system", system), Message("user", fence_untrusted(text))]
         sent = _sent_schema(names)
         writes, used = 0, list[str]()
+        failed_calls: dict[str, tuple[int, str]] = {}    # exact call -> (turn, error) of a failure
         for turn in range(1, MAX_TURNS + 1):
             request = LlmRequest(purpose=LlmPurpose.TOOL_LOOP, prompt_version=prompt.version,
                                  messages=tuple(messages), json_schema=sent,
@@ -202,6 +229,7 @@ class ConfigB:
                 st.output = {"tool": action.tool,
                              "status": observation.get("status", "error" if "error"
                                                        in observation else "ok")}
+            observation = _note_repeated_failure(failed_calls, turn, action, observation)
             used.append(action.tool)
             messages += [Message("assistant", action.model_dump_json()),
                          Message("user", fence_untrusted(
