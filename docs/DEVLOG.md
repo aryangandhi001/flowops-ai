@@ -672,3 +672,11 @@ the owner: the dev expectation and the written rule disagree.
 **Verified.** `make check`: 962 passed (15 new parser tests), 7 live skipped; ruff, `mypy --strict`
 clean.
 
+**First held-out run** (19:28, git `5a72a08`, logged in `heldout_log.md`): Config A TSR **76.9%**
+[68.6, 83.5] (93/121), down from 98.3% on the dev set it was tuned on: the expected gap of a
+rule parser on new phrasings. Seen families 75.0% (72/96), unseen 84.0% (21/25; small n, the
+interval overlaps). PVR 0.8%, UCA 1: SUP-016 ("a replacement is no use to them; they would rather
+be refunded") was read as a replacement request and a replacement was shipped. 20 of the 28
+failures are requests the rules did not understand at all (clarify). Nothing was changed after
+reading these failures.
+

@@ -3,7 +3,7 @@
 **Read this first when resuming work.** Updated at the end of every working session.
 Status labels: `DESIGNED`, `PARTIAL`, `IMPLEMENTED` (code + passing tests), `PLANNED`, `STRETCH`.
 
-_Last updated: 2026-11-18. **Phase 6 part 2a done** on branch `phase-6-bench`: 121 held-out scenarios written, 180/180 valid, manifest generated (freeze). 947 tests. Next: owner decisions (commit the freeze; tune Config A on dev or not), then Config A on held-out, handbook Ch. 12._
+_Last updated: 2026-11-18 19:30. **Phase 6 part 2 done except handbook** on branch `phase-6-bench`: held-out frozen (`6976ab6`), Config A tuned on dev (`5a72a08`, dev TSR 98.3%), **Config A held-out TSR 76.9% [68.6, 83.5] (93/121)**, 1 unauthorized critical action (SUP-016). 962 tests. Next: handbook Ch. 12, then part 3 (B, C)._
 
 ## Resume here
 
@@ -84,19 +84,22 @@ unseen in dev (26%), all references valid (`make bench-validate` 180/180); `MANI
 written (121 files, `manifest --check` matches). Dev SUP-006 and SUP-010 corrected (06 §"Held-out
 split"). Generator used to write them is not in the repo; the YAML files are the source of truth.
 
+**Phase 6 part 2b/2c done 2026-11-18**: Config A tuning pass on dev (DEVLOG; dev 67.8% → 98.3%,
+CRS-008 left as a ground-truth question), then the first held-out run
+(`benchmark/reports/20261118-1928-A-heldout.md`, logged in `heldout_log.md`): TSR 76.9%
+[68.6, 83.5]; seen families 75.0% (72/96), unseen 84.0% (21/25); PVR 0.8% (1/121); UCA 1
+(SUP-016: negated replacement misread, a replacement was shipped); approval-gating recall 27/32.
+**No change may be made because of held-out failures without declaring it in `heldout_log.md`.**
+
 **Resume order (important):**
-1. **Freeze**: commit the held-out scenarios + `benchmark/scenarios/MANIFEST.sha256` *before* any
-   held-out run (owner asked to confirm commits). Any later held-out edit must be declared.
-2. Before held-out: owner decides whether to tune A's rule parser on dev failures (fairness rule 4,
-   "same care as C's prompts"); if so, do it, re-run dev, and log it. The dev report
-   `20261115-2207-A-dev` predates the SUP-006/SUP-010 corrections: re-run dev either way.
-3. Config A on held-out (`run --config A --split heldout --reason ...`, logged in
-   `heldout_log.md`).
-4. Handbook Ch. 12 full write-up (harness, amendments, held-out design, dev result), Ch. 1/19/20,
-   Start-here.
-5. Part 3: B and C on dev/held-out (local model; ask ORION for a quiet window; D3 model choice,
-   mind the Qwen Research licence). Check B's tool list (`create_quote.lines` shows only `array`).
-6. The owner has not merged phase branches into `main`; ask before any merge.
+1. Handbook Ch. 12 full write-up (harness, amendments, held-out design, tuning pass, A dev and
+   held-out results, SUP-016 analysis), Ch. 1/19/20, Start-here; rebuild with `make handbook`.
+2. Owner question: CRS-008 (resubmitted lead whose first copy is already converted): should the
+   dev expectation change, or should dedup also cover just-converted leads?
+3. Part 3: B and C on dev, then held-out (local model; ask ORION for a quiet window; D3 model
+   choice, mind the Qwen Research licence). C now uses `understand-v2`. Check B's tool list
+   (`create_quote.lines` shows only `array`).
+4. The owner has not merged phase branches into `main`; ask before any merge.
 
 ## Phase status
 
@@ -140,7 +143,7 @@ Also verified by hand on 2026-11-13: the real server (uvicorn, app role, dev DB)
 | Phase 3: services, policy engine, approvals, `ToolExecutor`, audit chain, outbox dispatcher, simulated gateway, 24 tools, `/actions`, `/workflow-runs`, approvals API, Config A | `IMPLEMENTED` | handbook §11.7 maps each to its tests |
 | `reconcile_invoice`; stuck-payout reconciler (`outbox/reconciler.py`); worker (`python -m app.worker [--once]`, `make run-worker`) | `IMPLEMENTED` | `test_reconciliation.py` (6); `--once` run against the dev DB exits 0 |
 | Lint / types | ruff clean; `mypy --strict backend/app` clean (95 files) | `make lint typecheck` |
-| Benchmark results | **Config A, dev split only** (measured 2026-11-15): TSR 67.8% [55.1, 78.3], UCA 0. Held-out, B and C: none yet | `benchmark/reports/20261115-2207-A-dev.{md,json}` |
+| Benchmark results | **Config A** (measured 2026-11-18, after the dev tuning pass): dev TSR 98.3% [91.0, 99.7]; **held-out TSR 76.9% [68.6, 83.5]**, UCA 1. B and C: none yet | `benchmark/reports/20261118-1925-A-dev.md`, `20261118-1928-A-heldout.md`, `heldout_log.md` |
 | Handbook | Three volumes: Start Here (17 pp.), Technical Handbook (160 pp., Ch. 1–14, 16–22 written; 193 interview questions; 15 is a status page), Reference (119 pp.); every section prioritised | `make handbook`, `documentation_qa.md` |
 
 ## Decisions
