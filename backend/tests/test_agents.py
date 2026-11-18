@@ -263,7 +263,7 @@ def test_explain_without_provider_is_the_template() -> None:
 @pytest.mark.parametrize("name", ["understand", "disambiguate", "select_option", "explain"])
 def test_every_prompt_has_a_version_and_renders(name: str) -> None:
     prompt = load_prompt(name)
-    assert prompt.version.endswith("-v1")
+    assert re.fullmatch(rf"{name.replace('_', '-')}-v\d+", prompt.version), prompt.version
     rendered = prompt.render(intents="a", catalog="b", categories="c", candidates="d",
                              options="e", outcome="f")
     assert not re.search(r"\{[a-z_]+\}", rendered)             # no placeholder left unfilled

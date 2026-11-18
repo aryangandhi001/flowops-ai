@@ -68,14 +68,10 @@ class ConfigA:
                            "quote or payment and what should happen."})
 
         act = pb.Actions(self.executor, session, actor, rec.run.id, load_active_policies(session))
-        if parsed.intent == Intent.NEW_LEAD:
-            outcome = pb.new_lead(rec, act, parsed)
-        elif parsed.intent == Intent.ACCEPT_QUOTE:
-            outcome = pb.accept_quote(rec, act, parsed)
-        elif parsed.intent == Intent.MATCH_PAYMENT:
-            outcome = pb.match_payment(rec, act, parsed)
-        else:
+        if parsed.intent in (Intent.DELIVERY_ISSUE, Intent.REFUND_REQUEST):
             outcome = pb.delivery_issue(rec, act, parsed, text)
+        else:
+            outcome = pb.dispatch(rec, act, parsed, text)
         return self._finalize(rec, outcome, parsed.intent)
 
     def resume(self, session: Session, *, run_id: uuid.UUID) -> WorkflowRun:

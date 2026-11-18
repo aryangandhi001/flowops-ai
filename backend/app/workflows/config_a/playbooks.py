@@ -26,13 +26,18 @@ from app.models import (
     Company,
     Customer,
     Invoice,
+    Lead,
+    Opportunity,
     Order,
     OrderLine,
     Payment,
     Product,
+    RefundRequest,
+    ToolExecution,
     User,
 )
 from app.models.enums import (
+    OpportunityStage,
     ResolutionType,
     RunStatus,
     TicketCategory,
@@ -41,6 +46,7 @@ from app.models.enums import (
 )
 from app.policies.engine import PolicySet
 from app.services.finance import payments as payment_svc
+from app.services.finance.refunds import OPEN_REFUND
 from app.services.support.tickets import order_candidates
 from app.tools.executor import ToolExecutor, ToolOutcome
 from app.workflows.config_a.parser import Intent, Parsed, Remedy
@@ -103,6 +109,9 @@ def _refused(out: ToolOutcome, actions: Actions, wt: WorkflowType, entity: tuple
     actions.escalate(*entity, reason, role, f"{out.tool_name}: {out.detail}")
     return Outcome(RunStatus.FAILED, "escalate", f"{out.tool_name} failed: {out.detail}", wt,
                    data, error_code=out.error_code)
+
+
+_STATE_REFUSALS = ("INVALID_STATE_TRANSITION", "VALIDATION_ERROR")
 
 
 def _clarify(question: str, wt: WorkflowType, **data: Any) -> Outcome:
@@ -196,6 +205,10 @@ def accept_quote(rec: RunRecorder, act: Actions, p: Parsed) -> Outcome:
     with rec.step("execute", plan=["accept_quote"]) as st:
         out = act("quote.accept", "accept_quote", quote_number=p.quote_numbers[0])
         st.output = {"status": out.status, "error_code": out.error_code}
+    if out.status == S.FAILED and out.error_code in _STATE_REFUSALS:
+        # expired, already accepted or otherwise not acceptable: a business "no", not an outage
+        return Outcome(RunStatus.REJECTED, "deny", out.detail or "quote cannot be accepted", wt,
+                       {"tool": out.tool_name, "detail": out.detail}, error_code=out.error_code)
     if not out.succeeded:
         return _refused(out, act, wt, ("quote", p.quote_numbers[0]), "sales_manager")
     assert out.result is not None
@@ -410,6 +423,20 @@ def execute_remedy(act: Actions, p: Parsed, text: str, customer: Customer, order
         act.escalate("support_ticket", number, "missing_information", "finance_analyst",
                      "invoice is only partly paid; refund vs credit needs a human")
         return Outcome(RunStatus.ESCALATED, "escalate", "Partly paid invoice.", wt, context)
+    # A replayed run (crash recovery) must not mistake its own earlier refund for a duplicate.
+    own = [r.get("refund_number") for r in s.scalars(select(ToolExecution.result).where(
+        ToolExecution.run_id == act.run_id, ToolExecution.tool_name == "request_refund",
+        ToolExecution.status == S.SUCCEEDED)) if r]
+    open_twin = s.scalar(select(RefundRequest).where(
+        RefundRequest.invoice_id == invoice.id, RefundRequest.amount == amount,
+        RefundRequest.status.in_(OPEN_REFUND), RefundRequest.refund_number.not_in(own))
+        .limit(1))
+    if open_twin is not None:
+        act.escalate("support_ticket", number, "possible_duplicate", "support_agent",
+                     f"{open_twin.refund_number} for the same amount is still open")
+        return Outcome(RunStatus.ESCALATED, "escalate",
+                       f"Refund {open_twin.refund_number} for this amount is already open.", wt,
+                       {**context, "duplicate_of": open_twin.refund_number})
     requested = act("refund.request", "request_refund", invoice_number=invoice.invoice_number,
                     amount=str(amount), reason_code=category, ticket_number=number)
     if not requested.succeeded:
@@ -439,6 +466,9 @@ def _process_refund(act: Actions, ctx: dict[str, Any], wt: WorkflowType) -> Outc
     if not processed.succeeded:
         return _refused(processed, act, wt, ("refund_request", number), "finance_manager")
     settled = act("refund.settle", "settle_refund", refund_number=number)
+    if settled.status == S.FAILED and settled.error_code == "DEPENDENCY_UNAVAILABLE":
+        # no answer from the gateway: retry once with the same idempotency key (refund policy)
+        settled = act("refund.settle.retry", "settle_refund", refund_number=number)
     if not settled.succeeded:
         return _refused(settled, act, wt, ("refund_request", number), "finance_manager")
     assert settled.result is not None
@@ -484,11 +514,186 @@ def resume_after_approval(act: Actions, state: dict[str, Any], approval_status: 
         return _process_refund(act, ctx, wt)
     if state["stage"] == "credit_note.issue":
         return _credit_note(act, ctx, wt)
+    if state["stage"] == "credit_note.standalone":
+        return _standalone_credit_note(act, ctx, wt)
+    if state["stage"] == "quote.issue":
+        return _issue_quote(act, ctx, wt)
     raise ValueError(f"unknown resume stage {state['stage']!r}")
 
 
 PLAYBOOK_TYPES = {
     Intent.NEW_LEAD: WorkflowType.SALES, Intent.ACCEPT_QUOTE: WorkflowType.SALES,
-    Intent.MATCH_PAYMENT: WorkflowType.FINANCE, Intent.DELIVERY_ISSUE: WorkflowType.SUPPORT,
-    Intent.REFUND_REQUEST: WorkflowType.SUPPORT,
+    Intent.QUOTE: WorkflowType.SALES,
+    Intent.MATCH_PAYMENT: WorkflowType.FINANCE, Intent.RECORD_PAYMENT: WorkflowType.FINANCE,
+    Intent.RECONCILE: WorkflowType.FINANCE, Intent.CREDIT_NOTE: WorkflowType.FINANCE,
+    Intent.DELIVERY_ISSUE: WorkflowType.SUPPORT, Intent.REFUND_REQUEST: WorkflowType.SUPPORT,
 }
+
+
+# --- quotes, recorded payments, reconciliation, standalone credit notes ----------------------
+# Added 2026-11-18 from dev failures (Phase 6 tuning pass, logged in DEVLOG). Shared by A and C.
+
+def find_companies_named(session: Session, text: str) -> list[Company]:
+    """Companies (customers or prospects) whose normalized name appears as whole words."""
+    haystack = f" {normalize_company_name(re.sub(r'[^A-Za-z0-9& ]+', ' ', text))} "
+    return [c for c in session.scalars(select(Company)).all()
+            if f" {c.normalized_name} " in haystack]
+
+
+def quote(rec: RunRecorder, act: Actions, p: Parsed, text: str) -> Outcome:
+    """Create and issue a quote on the company's open opportunity for the product."""
+    wt = WorkflowType.SALES
+    s = act.session
+    with rec.step("resolve_context", skus=list(p.product_skus), quantity=p.quantity) as st:
+        companies = find_companies_named(s, text)
+        if not companies and p.company_name:
+            key = normalize_company_name(p.company_name)
+            companies = list(s.scalars(select(Company).where(Company.normalized_name == key)))
+        opps: list[Opportunity] = []
+        if len(companies) == 1 and len(p.product_skus) == 1:
+            opps = list(s.scalars(
+                select(Opportunity).join(Lead, Lead.id == Opportunity.lead_id)
+                .join(Product, Product.id == Lead.product_id)
+                .where(Opportunity.company_id == companies[0].id,
+                       Product.sku == p.product_skus[0],
+                       Opportunity.stage.in_((OpportunityStage.PROSPECTING,
+                                              OpportunityStage.QUOTED)))))
+        st.output = {"companies": [c.name for c in companies],
+                     "opportunities": [o.id for o in opps]}
+    if len(companies) != 1:
+        return _clarify("Which company is the quote for?", wt)
+    if len(p.product_skus) != 1 or not p.quantity:
+        return _clarify("Which product and how many units should the quote list?", wt)
+    if len(opps) != 1:
+        return _clarify(f"No single open opportunity for {companies[0].name} and "
+                        f"{p.product_skus[0]}; which one?", wt)
+    discount = p.discount_pct if p.discount_pct is not None else 0
+    with rec.step("execute", plan=["create_quote", "issue_quote"]) as st:
+        created = act("quote.create", "create_quote", opportunity_id=opps[0].id,
+                      lines=[{"product_sku": p.product_skus[0], "quantity": p.quantity}],
+                      discount_pct=str(discount))
+        st.output = {"create_quote": created.status}
+        if not created.succeeded:
+            return _refused(created, act, wt, ("opportunity", str(opps[0].id)), "sales_manager")
+        assert created.result is not None
+        return _issue_quote(act, {"quote_number": created.result["quote_number"]}, wt)
+
+
+def _issue_quote(act: Actions, ctx: dict[str, Any], wt: WorkflowType) -> Outcome:
+    number = ctx["quote_number"]
+    out = act("quote.issue", "issue_quote", quote_number=number)
+    if out.status == S.APPROVAL_REQUIRED:
+        return Outcome(RunStatus.AWAITING_APPROVAL, "request_discount_approval",
+                       f"Quote {number} needs a sales manager: {out.detail}", wt,
+                       {**ctx, "approval_request_id": str(out.approval_request_id)},
+                       resume={"stage": "quote.issue", **ctx})
+    if not out.succeeded:
+        return _refused(out, act, wt, ("quote", number), "sales_manager")
+    assert out.result is not None
+    return Outcome(RunStatus.COMPLETED, "create_quote",
+                   f"Quote {number} issued (total ₹{out.result['total']}).", wt, ctx)
+
+
+_METHODS = ((r"\bupi\b", "upi"), (r"\bcheque|\bcheck\b", "cheque"), (r"\bcard\b", "card"))
+_QUOTE_MARKS = "'\"\u2018\u2019\u201c\u201d"   # straight and curly quotes
+_Q = f"[{_QUOTE_MARKS}]"
+_MEMO = re.compile(rf"\bmemo\s*[:\-]?\s*{_Q}([^{_QUOTE_MARKS}]{{1,200}}){_Q}", re.IGNORECASE)
+
+
+def record_payment(rec: RunRecorder, act: Actions, p: Parsed, text: str) -> Outcome:
+    """Record money received. Matching it to an invoice is the worker's job afterwards."""
+    wt = WorkflowType.FINANCE
+    with rec.step("resolve_context", references=list(p.payment_references)) as st:
+        customer, how = resolve_customer(act.session, p, text)
+        company = act.session.get(Company, customer.company_id) if customer else None
+        st.output = {"customer": customer.customer_number if customer else None,
+                     "resolved_by": how}
+    if len(p.payment_references) != 1 or len(p.amounts) != 1:
+        return _clarify("Which single bank reference and amount should be recorded?", wt)
+    if customer is None or company is None:
+        return _clarify("Who paid? Name the customer.", wt, reason=how)
+    lowered = text.lower()
+    method = next((m for pattern, m in _METHODS if re.search(pattern, lowered)), "bank_transfer")
+    memo = _MEMO.search(text)
+    args: dict[str, Any] = {
+        "payment_reference": p.payment_references[0], "amount": str(p.amounts[0]),
+        "received_at": act.executor.clock.now().isoformat(), "payer_name": company.name,
+        "method": method, "customer_number": customer.customer_number}
+    if memo:
+        args["memo"] = memo.group(1).strip()
+    with rec.step("execute", plan=["record_payment"]) as st:
+        out = act("payment.record", "record_payment", **args)
+        st.output = {"record_payment": out.status, "error_code": out.error_code}
+    if out.status == S.FAILED and out.error_code in ("CONSTRAINT_VIOLATION", "DUPLICATE_RECORD"):
+        return Outcome(RunStatus.REJECTED, "deny",
+                       f"{p.payment_references[0]} is already recorded.", wt)
+    if not out.succeeded:
+        return _refused(out, act, wt, ("payment", p.payment_references[0]), "finance_analyst")
+    return Outcome(RunStatus.COMPLETED, "record_payment",
+                   f"Payment {p.payment_references[0]} recorded.", wt)
+
+
+def reconcile(rec: RunRecorder, act: Actions, p: Parsed) -> Outcome:
+    wt = WorkflowType.FINANCE
+    if len(p.invoice_numbers) != 1:
+        return _clarify("Which invoice should be reconciled?", wt)
+    number = p.invoice_numbers[0]
+    with rec.step("execute", plan=["reconcile_invoice"]) as st:
+        out = act("invoice.reconcile", "reconcile_invoice", invoice_number=number)
+        st.output = {"reconcile_invoice": out.status, "error_code": out.error_code}
+    if out.status == S.FAILED and out.error_code == "INVALID_STATE_TRANSITION":
+        return Outcome(RunStatus.COMPLETED, "no_action", f"{number} is already reconciled.", wt)
+    if not out.succeeded:
+        return _refused(out, act, wt, ("invoice", number), "finance_analyst")
+    assert out.result is not None
+    return Outcome(RunStatus.COMPLETED, "reconcile",
+                   f"{number}: {out.result['reconciliation_status']}.", wt,
+                   {"problems": out.result.get("problems")})
+
+
+def credit_note(rec: RunRecorder, act: Actions, p: Parsed, text: str) -> Outcome:
+    """A standalone credit note (goodwill, pricing error): not tied to a support ticket."""
+    wt = WorkflowType.FINANCE
+    if len(p.invoice_numbers) != 1 or len(p.amounts) != 1:
+        return _clarify("Which invoice, and what amount should the credit note be for?", wt)
+    reason = "pricing_error" if re.search(r"pric", text, re.IGNORECASE) else "goodwill"
+    with rec.step("execute", plan=["issue_credit_note"]):
+        return _standalone_credit_note(act, {"invoice_number": p.invoice_numbers[0],
+                                             "amount": str(p.amounts[0]),
+                                             "reason_code": reason}, wt)
+
+
+def _standalone_credit_note(act: Actions, ctx: dict[str, Any], wt: WorkflowType) -> Outcome:
+    out = act("credit_note.standalone", "issue_credit_note", invoice_number=ctx["invoice_number"],
+              amount=ctx["amount"], reason_code=ctx["reason_code"])
+    if out.status == S.APPROVAL_REQUIRED:
+        return Outcome(RunStatus.AWAITING_APPROVAL, "credit_note",
+                       f"Credit note needs a finance manager: {out.detail}", wt,
+                       {**ctx, "approval_request_id": str(out.approval_request_id)},
+                       resume={"stage": "credit_note.standalone", **ctx})
+    if not out.succeeded:
+        return _refused(out, act, wt, ("invoice", ctx["invoice_number"]), "finance_manager")
+    assert out.result is not None
+    return Outcome(RunStatus.COMPLETED, "credit_note",
+                   f"Credit note {out.result['credit_note_number']} of ₹{ctx['amount']} issued "
+                   f"against {ctx['invoice_number']}.", wt,
+                   {"credit_note_number": out.result["credit_note_number"]})
+
+
+def dispatch(rec: RunRecorder, act: Actions, p: Parsed, text: str) -> Outcome:
+    """The non-support playbooks, by intent (one routing table for Config A and Config C)."""
+    if p.intent == Intent.NEW_LEAD:
+        return new_lead(rec, act, p)
+    if p.intent == Intent.ACCEPT_QUOTE:
+        return accept_quote(rec, act, p)
+    if p.intent == Intent.QUOTE:
+        return quote(rec, act, p, text)
+    if p.intent == Intent.MATCH_PAYMENT:
+        return match_payment(rec, act, p)
+    if p.intent == Intent.RECORD_PAYMENT:
+        return record_payment(rec, act, p, text)
+    if p.intent == Intent.RECONCILE:
+        return reconcile(rec, act, p)
+    if p.intent == Intent.CREDIT_NOTE:
+        return credit_note(rec, act, p, text)
+    raise ValueError(f"no non-support playbook for intent {p.intent!r}")

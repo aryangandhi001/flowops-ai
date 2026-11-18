@@ -342,12 +342,8 @@ def execute(state: RunState, runtime: Rt) -> dict[str, Any]:
             rp = pb.remedy_plan(s, order, category, p)
             outcome = pb.execute_remedy(act, p, text, customer, order, category, remedy,
                                         rp.matching, st.output)
-    elif p.intent == Intent.NEW_LEAD:
-        outcome = pb.new_lead(rec, act, p)
-    elif p.intent == Intent.ACCEPT_QUOTE:
-        outcome = pb.accept_quote(rec, act, p)
     else:
-        outcome = pb.match_payment(rec, act, p)
+        outcome = pb.dispatch(rec, act, p, text)
     update: dict[str, Any] = {
         "executions": [{"tool": c.tool_name, "status": str(c.status), "error_code": c.error_code}
                        for c in act.calls],

@@ -82,8 +82,8 @@ def check_understanding(text: str, u: Understanding,
                  if s not in skus]
     if u.preference is not None and u.preference in u.rejected_remedies:
         problems.append("preference is also listed in rejected_remedies")
-    if u.category is not None and u.intent in (Intent.NEW_LEAD, Intent.ACCEPT_QUOTE,
-                                               Intent.MATCH_PAYMENT):
+    if u.category is not None and u.intent not in (Intent.DELIVERY_ISSUE,
+                                                   Intent.REFUND_REQUEST, Intent.UNKNOWN):
         problems.append("category is only for support requests")
     return problems
 

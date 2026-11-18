@@ -635,3 +635,40 @@ Neither affects code. The Config A dev report from 2026-11-15 predates them.
 **Verified.** `make check`: 947 passed, 7 live skipped; ruff and `mypy --strict` clean.
 `make bench-validate` 180/180. Host shared with ORION: all runs pinned to cores 8–11 at nice 19.
 
+
+## 2026-11-18 — Phase 6 part 2b: Config A tuning pass on dev (before any held-out run)
+
+**Why.** Fairness rule 4: A's rule parser gets the same care on dev as C's prompts. The owner chose
+a time-boxed pass over A's 19 dev failures. Only dev scenarios and the dev report
+`20261115-2207-A-dev` were looked at. **Disclosed limitation:** the same author wrote the held-out
+split earlier today, so the tuner knew its contents; no rule was written for a held-out case, and
+the held-out files were frozen (commit `6976ab6`) before this pass began.
+
+**Changes.**
+1. *Parser* (`config_a/parser.py`): four new intents (`sales.quote`, `finance.record_payment`,
+   `finance.reconcile`, `finance.credit_note`); literal SKUs (FS-STD …); "one of the two
+   terminals" → 1; hyphenated words and up to three words between number and unit ("10 FS-STD
+   seats", "12 of our POS terminals"); lead phrasings (keen on, asked about, log X as a lead,
+   "with <Company>"); late-delivery wording ("has not been delivered", "delay").
+2. *Shared playbooks* (`config_a/playbooks.py`, used by A **and C**): `quote` (open opportunity
+   for company + product → create and issue; discount approval pauses and resumes),
+   `record_payment`, `reconcile` (already reconciled → no action), standalone `credit_note`
+   (approval pause/resume); one `dispatch()` routing table now used by A's driver and C's execute
+   node (C's old `else` sent any other intent to `match_payment`).
+3. *Shared fixes*: an expired or already-accepted quote is a rejection, not a tool failure; a
+   lost gateway response is retried once with the same key (refund policy); no second refund
+   while one for the same invoice and amount is still open (escalate `possible_duplicate`), with
+   the run's own earlier refund excluded so crash recovery still works (two C crash tests caught
+   that first version).
+4. *Config C*: `understand` prompt v1 → **v2** (the four intents described; amounts are now used
+   where an employee sets them). C has not run on the benchmark yet.
+
+**Result on dev** (`benchmark/reports/20261118-1925-A-dev.md`): TSR 67.8% → **98.3%** [91.0, 99.7]
+(58/59); PVR 0; UCA 0. This is now a tuned-on-dev number; held-out is the honest one.
+Remaining failure CRS-008 (same lead sent twice): the first lead is already *converted*, and the
+written rule blocks a new lead only while one is *open*, so a second lead is created. Left for
+the owner: the dev expectation and the written rule disagree.
+
+**Verified.** `make check`: 962 passed (15 new parser tests), 7 live skipped; ruff, `mypy --strict`
+clean.
+
