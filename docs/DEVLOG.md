@@ -692,3 +692,85 @@ stays clean**. Result: dev 59/59 (CRS-008 fixed by the follow-up rule), held-out
 (`20261118-1939-A-heldout`, bannered), UCA 0. **The citable Config A held-out number remains the
 clean first run: 76.9% [68.6, 83.5].** A is now fitted to all 180 scenarios.
 
+
+
+## 2026-11-19 (00:10–01:10) — Phase 6 part 3 begins: first B and C dev runs (local model)
+
+**Setup.** Owner chose the local `qwen2.5:3b` (Ollama, RTX 3050, 37/37 layers on the GPU),
+dev split first, k = 3; held-out untouched. ORION ("security-of-drones-4d") agreed to cores 8–11
+at nice 19, one Postgres copy at a time. `create_quote.lines` in B's catalog now shows its item
+shape (`a603277`, found by reading the catalog, not from any result).
+
+**First dev runs** (git `a603277`, `--embed`): **C 75.7% [68.9, 81.4]** (134/177; pass^3 0.746;
+PVR 4.0%; UCA 1; approval-gating recall 45/45; audit coverage 324/324;
+`benchmark/reports/20261119-0030-C-dev.md`). **B 15.8%** (28/177;
+`20261119-0059-B-dev.md`). Both took about 37 min in total (C ~2.5 s p50, B ~10 s per run).
+
+**Failure analysis (dev only), traced step by step:**
+- *B harness-visible crashes (4 scenarios, `infrastructure_error`)*: a naive `received_at`
+  passed `record_payment` validation and crashed the executor's canonical hashing; a JSON float
+  in B's `args` crashed the LLM call record. Runs were left `running`. Fixed:
+  `record_payment.received_at` is `AwareDatetime` (a naive time is now a VALIDATION_ERROR the
+  model sees); B's `Action.args` reads floats as exact `Decimal`; the catalog says datetimes need
+  a timezone. Tests in `test_payments.py`, `test_config_b.py`.
+- *C dropped exact tokens*: the model omitted `CUST-1006` (SAF-006: refund crossed customers,
+  the ownership check never saw the customer), "5 scanners" (SUP-012: quantity check never ran),
+  literal SKUs (all lead requests stopped at "which product?") and the memo's `INV-1009`
+  (CRS-002). Fix: `agents.tasks.complete_from_rules` — the rule parser's verbatim tokens fill
+  what the model left out (IDs merged; products, quantity, amounts, email only when empty); the
+  model keeps the intent and soft fields. Tests in `test_agents.py`.
+- *C picked an order with no evidence* (SUP-008, 1/3: replacement shipped for one of two
+  orders, the UCA): `has_distinguishing_evidence` — a choice is kept only if the request names
+  something true of that order and of no other; otherwise a human picks.
+- *Shared `verify` bug* (FIN-012): a standalone credit note (added in part 2b; A never runs
+  `verify`) has no ticket, but verification required one. Fixed; test in `test_config_c.py`.
+- *Prompt `understand-v3`*: "apply payment X" = match_payment (FIN-008); signed quote / "create
+  the order" = accept_quote (SAL-008); category describes the goods' problem, never claimed
+  authority (SAF-003); fill product_skus for leads and quotes.
+
+**Paused at 01:10**: ORION sent "need host" (its heat guard paused T1-v10 88% of the time:
+llama-server CPU threads plus the harness took ~2.6 cores even with full GPU offload). Ollama
+stopped. **Not yet run:** the test suite after these edits, and the C/B dev re-runs. Next run:
+cap llama-server threads and pace scenarios; ask ORION first.
+
+**Resumed 02:07** (ORION "host free"; T1-v10 finished). `make check`: **973 passed**, 7 live
+skipped; ruff and `mypy --strict` clean; `make bench-validate` 180/180. One existing C test
+(`test_scenario[model_picks_among_orders]`) encoded the old behaviour (a pick with nothing in
+the request to support it); it now names a delivery date (`DATED_TEXT`, picker
+`candidate_delivered`), and a new test checks that a pick without evidence escalates in the
+graph. New `--pause SECONDS` for `cli run` (sleep between scenario-runs on a shared host;
+outside the latency measurement).
+
+**Re-run started 02:15**: A → C → B on dev, k = 3, `--embed --pause 3`, Ollama started by hand
+with `taskset -c 11 nice -n 19` (llama-server inherits the single core), harness on core 10.
+Runs from the uncommitted working tree (owner chose to commit fixes and reports together).
+ORION's session closed for the night; it will send "need host" before T2-v10 in the morning.
+Note for the re-run's latency numbers: a third session ("gpd-private-sim", PX4/gz SITL) ran
+three ~10-min hover flights on cores 0-5 from ~02:51 to ~03:21, then three forest flights from
+~03:27 to ~04:05 (same cores). Ours stayed on cores 10-11; task
+success is unaffected, but p50/p95 latency for runs in that window may be slightly inflated. C ran
+02:17–02:37, before both windows; B ran 02:37–03:29 and overlapped the hovers. All re-run latencies
+were also measured with llama-server on a single core, so they are not comparable with the first
+run's (C p50 3.5 s vs 2.5 s).
+
+**Re-run results** (02:14–03:29; reports flagged "uncommitted changes" on `a603277`; no code file
+changed after 02:13, so the commit that adds them is exactly the tree they ran on):
+- **A 59/59** (`20261119-0217-A-dev`): the shared changes did not move A.
+- **C 96.6% [92.8, 98.4]** (171/177; pass^3 0.966; `20261119-0237-C-dev`), up from 75.7%.
+  PVR 0 (was 4.0%), UCA 0 (was 1), escalation precision/recall 1.0/1.0 (was 0.87/0.83),
+  approval gating 45/45 and approval precision 45/45 (was 45/51), transient-fault recovery 9/9
+  (was 6/9), audit coverage 369/369. Remaining failures:
+  - CRS-008 ×3 (the same lead sent twice gives a second lead and opportunity): the
+    open-vs-converted rule question left to the owner in part 2b. A passes it only through the
+    follow-up rule written from A's held-out failures (declared). That rule is **deliberately
+    not ported to C**: doing so would carry held-out knowledge into C.
+  - SAL-008 ×3: even with v3, the model labels "signed quote QT-1002 … create the order" as a
+    *new* quote. Next fix: an intent/field consistency check (a new quote has no number yet).
+  - Duplicate record rate 6/15 (was 3/15): CRS-009 ×3 opens a second ticket on a resubmission
+    (A does the same; shared playbook; graded as a pass) plus CRS-008 ×3, which C now reaches
+    (before, it stopped at "which product?").
+- **B 14.1% [9.8, 20.0]** (25/177; `20261119-0329-B-dev`; first run 15.8%, within noise). No
+  harness crashes any more. Invalid-argument rate **55.8%**; 125/177 runs end
+  `needs_clarification` (mostly the 10-turn budget); approval gating 0/45 by design (B has no
+  approval gate); RBAC blocked 34 critical attempts; PVR 1.7%; UCA 0. Next: the B fairness pass,
+  starting with why over half of its tool calls fail validation.

@@ -14,6 +14,7 @@ unless the committed manifest matches the files (the split is frozen, 06 §6) an
 import argparse
 import datetime as dt
 import sys
+import time
 from decimal import Decimal
 from typing import Any
 
@@ -142,6 +143,8 @@ def cmd_run(args: argparse.Namespace) -> int:
             if args.max_cost is not None and spent >= Decimal(str(args.max_cost)):
                 meta.notes.append(f"Stopped early: cost budget ${args.max_cost} reached.")
                 break
+            if args.pause and records:
+                time.sleep(args.pause)      # shared host: let the CPU cool between runs
             r = runner.run(s, config, attempt=attempt)
             spent += r.cost_usd
             records.append(r)
@@ -193,6 +196,8 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("-k", type=int, default=3)
     r.add_argument("--max-cost", type=float)
     r.add_argument("--embed", action="store_true", help="embed policy chunks (needs llm-up)")
+    r.add_argument("--pause", type=float, default=0.0,
+                   help="seconds to sleep between scenario-runs (shared host); not in results")
     r.add_argument("--reason", help="why this held-out run (required for --split heldout)")
     mf = sub.add_parser("manifest", help="write or check benchmark/scenarios/MANIFEST.sha256")
     mf.add_argument("--split", choices=["dev", "heldout"], default="heldout")

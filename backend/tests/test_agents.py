@@ -15,6 +15,7 @@ from app.agents.prompt_loader import fence_untrusted, load_prompt
 from app.agents.tasks import (
     Candidate,
     Option,
+    complete_from_rules,
     disambiguate,
     explain,
     select_option,
@@ -24,7 +25,7 @@ from app.llm.base import LlmTimeout
 from app.llm.scripted import FaultInjectingClient, ScriptedClient
 from app.llm.structured import Failure
 from app.models.enums import EscalationReason, LlmCallStatus, TicketCategory
-from app.workflows.config_a.parser import Intent, Remedy
+from app.workflows.config_a.parser import Intent, Remedy, parse
 
 FAST: dict[str, Any] = {"sleep": lambda _s: None}
 
@@ -117,6 +118,29 @@ def test_injected_instructions_stay_inside_the_data_fence() -> None:
     assert "[removed tag]" in user
 
 
+def test_rules_add_back_exact_tokens_the_model_left_out() -> None:
+    """A model that drops the customer number, the quantity and the SKU (as qwen2.5:3b did on
+    the first benchmark run) gets them back from the rule parser; its intent is kept."""
+    text = "ABC Foods (CUST-1006) wants a refund for 5 damaged HW-SCN units on ORD-1001."
+    lazy = {"intent": "support.refund_request", "order_numbers": ["ORD-1001"],
+            "category": "damaged_item", "confidence": "high"}
+    r = understand(ScriptedClient([lazy]), text, **FAST)
+    p = r.parsed
+    assert r.source == "llm" and p.intent == Intent.REFUND_REQUEST
+    assert p.customer_numbers == ("CUST-1006",) and p.order_numbers == ("ORD-1001",)
+    assert p.quantity == 5 and p.product_skus == ("HW-SCN",)
+    assert any(n.startswith("filled by rules:") for n in p.notes)
+
+
+def test_rules_never_override_what_the_model_did_give() -> None:
+    text = "Kaveri Textiles wants 30 FS-STD seats; contact ravi@kaveri.example"
+    rules = parse(text)
+    model = parse("Kaveri Textiles wants 12 FS-ENT seats; contact a@b.example")
+    merged, filled = complete_from_rules(model, rules)
+    assert merged.quantity == 12 and merged.product_skus == ("FS-ENT",)
+    assert merged.contact_email == "a@b.example" and filled == []
+
+
 # --- disambiguate -----------------------------------------------------------------------------
 
 CANDIDATES = [Candidate("ORD-1005", {"product": "Barcode scanner", "delivered": "2026-10-18"}),
@@ -128,6 +152,24 @@ def test_disambiguate_valid_choice() -> None:
     r = disambiguate(ScriptedClient([{"choice_id": "ORD-1005", "reason": "scanner"}]), TEXT,
                      CANDIDATES, **FAST)
     assert r.chosen == "ORD-1005" and r.source == "llm" and r.escalation is None
+
+
+def test_disambiguate_choice_without_evidence_in_the_request_goes_to_a_human() -> None:
+    """Found by the first benchmark run: with nothing that tells two orders apart, the model
+    still picked one and a replacement was shipped for it."""
+    vague = "ABC Technologies says something in their recent delivery is broken."
+    r = disambiguate(ScriptedClient([{"choice_id": "ORD-1005", "reason": "most recent"}]), vague,
+                     CANDIDATES, **FAST)
+    assert r.chosen is None and r.escalation == EscalationReason.AMBIGUOUS_MATCH
+    assert "nothing in the request distinguishes" in (r.reason or "")
+
+
+def test_evidence_shared_by_every_candidate_does_not_count() -> None:
+    both = [Candidate("ORD-1001", {"items": ["10 x HW-SCN (Barcode Scanner)"]}),
+            Candidate("ORD-1002", {"items": ["2 x HW-SCN (Barcode Scanner)"]})]
+    r = disambiguate(ScriptedClient([{"choice_id": "ORD-1001", "reason": "scanner"}]),
+                     "The barcode scanners arrived broken.", both, **FAST)
+    assert r.chosen is None
 
 
 def test_disambiguate_choice_outside_the_list_is_rejected() -> None:

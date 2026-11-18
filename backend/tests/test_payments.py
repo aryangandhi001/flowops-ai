@@ -132,6 +132,15 @@ def test_duplicate_bank_reference_is_refused(fin: Finance) -> None:
     assert out.extra["constraint"] == "uq_payments_payment_reference"
 
 
+def test_a_payment_time_without_a_timezone_is_a_validation_error(fin: Finance) -> None:
+    """Found by the first Config B benchmark run: a naive time passed validation and then
+    crashed the executor's canonical hashing, leaving the run stuck in 'running'."""
+    out = fin.call("record_payment", payment_reference="TEST-NAIVE-001", amount="10.00",
+                   received_at="2026-10-20T10:00:00", payer_name="x", method="upi")
+    assert out.status == ToolExecutionStatus.VALIDATION_FAILED
+    assert out.extra["errors"][0]["loc"] == ["received_at"]
+
+
 def test_over_allocation_is_refused(fin: Finance) -> None:
     out = fin.call("allocate_payment", payment_reference="SBI-NEFT-77410",
                    invoice_number="INV-1006", amount="88500.01")

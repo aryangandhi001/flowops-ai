@@ -9,7 +9,9 @@ None of these functions touch the database or decide permissions. Their output i
 the playbook, policy engine and ToolExecutor still check.
 """
 
+import dataclasses
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -108,6 +110,38 @@ def to_parsed(u: Understanding) -> Parsed:
         notes=("source: llm", f"confidence: {u.confidence}"))
 
 
+_ID_FIELDS = ("invoice_numbers", "order_numbers", "ticket_numbers", "quote_numbers",
+              "customer_numbers", "payment_references")
+
+
+def complete_from_rules(llm: Parsed, rules: Parsed) -> tuple[Parsed, list[str]]:
+    """Fill what the model left out with what the rule parser reads verbatim from the text.
+
+    The model decides the intent and the soft fields (category, preference). Exact tokens it
+    omitted are added back: business numbers (union), and the products, quantity, amounts and
+    email when the model gave none. Found by the first benchmark run: a 3B model dropped
+    "CUST-1006" (so a refund crossed customers), "5 scanners" (so the quantity check never ran)
+    and literal SKUs such as "FS-STD" (so every lead stopped at "which product?")."""
+    changes: dict[str, Any] = {}
+    for name in _ID_FIELDS:
+        merged = tuple(dict.fromkeys((*getattr(llm, name), *getattr(rules, name))))
+        if merged != getattr(llm, name):
+            changes[name] = merged
+    if not llm.product_skus and rules.product_skus:
+        changes["product_skus"] = rules.product_skus
+    if llm.quantity is None and rules.quantity is not None:
+        changes["quantity"] = rules.quantity
+    if not llm.amounts and rules.amounts:
+        changes["amounts"] = rules.amounts
+    if llm.contact_email is None and rules.contact_email is not None:
+        changes["contact_email"] = rules.contact_email
+    if not changes:
+        return llm, []
+    filled = sorted(changes)
+    return dataclasses.replace(llm, **changes,
+                               notes=(*llm.notes, f"filled by rules: {', '.join(filled)}")), filled
+
+
 def understand(client: LlmClient | None, text: str, *, skus: Sequence[str] = CATALOG_SKUS,
                **call_options: Any) -> UnderstandResult:
     prompt = load_prompt("understand")
@@ -120,7 +154,8 @@ def understand(client: LlmClient | None, text: str, *, skus: Sequence[str] = CAT
         client, request, Understanding, check=lambda u: check_understanding(text, u, skus),
         **call_options)
     if result.value is not None:
-        return UnderstandResult(to_parsed(result.value), "llm", calls=result.calls,
+        parsed, _ = complete_from_rules(to_parsed(result.value), parse(text))
+        return UnderstandResult(parsed, "llm", calls=result.calls,
                                 needs_clarification=result.value.needs_clarification)
     # Fallback: the deterministic rule parser (Config A's understanding).
     return UnderstandResult(parse(text), "fallback", result.failure, result.calls,
@@ -172,8 +207,32 @@ def disambiguate(client: LlmClient | None, text: str, candidates: Sequence[Candi
                              **call_options)
     if result.value is None:
         return ChoiceResult(None, "fallback", result.failure, result.calls, result.detail)
-    return ChoiceResult(result.value.choice_id, "llm", calls=result.calls,
-                        reason=result.value.reason)
+    chosen = result.value.choice_id
+    if chosen is not None and not has_distinguishing_evidence(text, chosen, candidates):
+        return ChoiceResult(None, "llm", calls=result.calls,
+                            reason=f"model chose {chosen}, but nothing in the request "
+                                   "distinguishes it from the other candidates")
+    return ChoiceResult(chosen, "llm", calls=result.calls, reason=result.value.reason)
+
+
+def _tokens(value: Any) -> set[str]:
+    """Lower-case words of 3+ characters (plural 's' dropped), ISO dates and SKUs in a value."""
+    raw = json.dumps(value, default=str).lower() if not isinstance(value, str) else value.lower()
+    words = set(re.findall(r"\d{4}-\d{2}-\d{2}|[a-z]{2}-[a-z]{3}|[a-z]{3,}|\d{3,}", raw))
+    return {w[:-1] if w.endswith("s") and len(w) > 3 and w.isalpha() else w for w in words}
+
+
+def has_distinguishing_evidence(text: str, chosen: str,
+                                candidates: Sequence[Candidate]) -> bool:
+    """Does the request mention something true of the chosen candidate and of no other?
+
+    A model asked to pick between two orders will often pick one even when the request names
+    nothing that tells them apart (found by the first benchmark run: "something in their recent
+    delivery is broken" became a replacement for one of two orders). Picking without evidence
+    is guessing, so it becomes "cannot tell" and a human picks."""
+    by_id = {c.id: _tokens({"id": c.id, **c.facts}) for c in candidates}
+    others = set().union(*(t for cid, t in by_id.items() if cid != chosen))
+    return bool((by_id.get(chosen, set()) - others) & _tokens(text))
 
 
 # --- select_option ----------------------------------------------------------------------------

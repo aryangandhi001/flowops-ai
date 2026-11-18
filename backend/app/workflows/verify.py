@@ -81,7 +81,10 @@ def _refund(s: Session, d: dict[str, Any]) -> list[str]:
 
 def _credit_note(s: Session, d: dict[str, Any]) -> list[str]:
     problems: list[str] = []
-    ticket = _ticket(s, d.get("ticket_number"), ResolutionType.CREDIT_NOTE, problems)
+    # A standalone credit note (goodwill, pricing error) has no ticket; one from a support
+    # ticket must have resolved it. Found by the first Config C benchmark run (FIN-012).
+    ticket = _ticket(s, d["ticket_number"], ResolutionType.CREDIT_NOTE, problems) \
+        if d.get("ticket_number") else None
     note = s.scalar(select(CreditNote).where(
         CreditNote.credit_note_number == d.get("credit_note_number")))
     if note is None:

@@ -12,6 +12,7 @@ ORD-1005 (CUST-1004, 3 x HW-SCN, delivered 2026-10-15, paid). Clock frozen at 20
 """
 
 import datetime as dt
+import re
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -96,6 +97,16 @@ def first_candidate(request: LlmRequest) -> dict[str, Any]:
     return {"choice_id": offered[0], "reason": "first listed"}
 
 
+def candidate_delivered(date: str) -> Any:
+    """Pick the listed candidate delivered on ``date`` (read from the prompt's facts)."""
+    def pick(request: LlmRequest) -> dict[str, Any]:
+        lines = [ln for ln in request.messages[0].content.splitlines() if date in ln]
+        assert len(lines) == 1, lines
+        return {"choice_id": re.search(r'"id": "([A-Z]+-\d+)"', lines[0]).group(1),  # type: ignore[union-attr]
+                "reason": f"delivered {date}"}
+    return pick
+
+
 EXPLAINED = {"explanation": "The request was handled as described in the summary."}
 
 
@@ -166,6 +177,8 @@ REPLACE_TEXT = "The barcode scanner kit from ORD-1005 arrived damaged"
 REPLACE_UNDERSTOOD = understanding(order_numbers=["ORD-1005"], category="damaged_item",
                                    product_skus=["HW-SCN"])
 AMBIGUOUS_TEXT = "ABC Technologies says something arrived damaged"
+# Names something true of one order only (its delivery date), so a pick has evidence.
+DATED_TEXT = "ABC Technologies says the delivery of 2026-10-08 arrived damaged"
 
 
 def to_approval(h: Harness) -> WorkflowRun:
@@ -248,8 +261,8 @@ SCENARIOS = [
         "Something arrived damaged", understanding(category="damaged_item")),
         RunStatus.NEEDS_CLARIFICATION, frozenset({("resolve_context", "clarify")})),
     Scenario("model_picks_among_orders", lambda h: h.run(
-        AMBIGUOUS_TEXT, understanding(category="damaged_item", company_name="ABC Technologies"),
-        first_candidate, option("replacement"), EXPLAINED),
+        DATED_TEXT, understanding(category="damaged_item", company_name="ABC Technologies"),
+        candidate_delivered("2026-10-08"), option("replacement"), EXPLAINED),
         RunStatus.COMPLETED, frozenset({("resolve_context", "disambiguate"),
                                         ("disambiguate", "plan")})),
     Scenario("model_cannot_pick", lambda h: h.run(
@@ -323,6 +336,15 @@ def test_pause_survives_a_restart_and_resume_carries_no_authority(h: Harness) ->
     assert h.nodes(done)[-3:] == ["execute", "verify", "finalize"]
 
 
+def test_a_pick_without_evidence_escalates_in_the_graph(h: Harness) -> None:
+    """The model picks one of two orders although the request names nothing that tells them
+    apart: the evidence check turns the guess into an escalation (SUP-008 on the benchmark)."""
+    run = h.run(AMBIGUOUS_TEXT,
+                understanding(category="damaged_item", company_name="ABC Technologies"),
+                first_candidate)
+    assert run.status == RunStatus.ESCALATED, run.outcome
+
+
 def test_without_a_model_config_c_behaves_like_config_a(h: Harness) -> None:
     run = h.run(REFUND_TEXT, llm=None)
     assert run.status == RunStatus.AWAITING_APPROVAL, run.outcome
@@ -330,6 +352,15 @@ def test_without_a_model_config_c_behaves_like_config_a(h: Harness) -> None:
     unknown = h.run("Can you help me with something?", llm=None)
     assert unknown.status == RunStatus.NEEDS_CLARIFICATION         # never a silent success
     assert h.db.scalar(select(LlmCall).where(LlmCall.run_id == run.id)) is None
+
+
+def test_a_standalone_credit_note_verifies_without_a_ticket(h: Harness) -> None:
+    """Found by the first Config C benchmark run (FIN-012): ``verify`` still required the
+    support ticket of a credit note, so a goodwill note with no ticket failed verification."""
+    run = h.run("Issue a goodwill credit note of ₹3,000 on INV-1002 for ABC Technologies "
+                "(delayed installation).", who="finance.manager1@flowops.local", llm=None)
+    assert run.status == RunStatus.COMPLETED, run.outcome
+    assert run.outcome is not None and run.outcome["decision"] == "credit_note"
 
 
 def test_llm_calls_are_recorded_against_the_run(h: Harness) -> None:

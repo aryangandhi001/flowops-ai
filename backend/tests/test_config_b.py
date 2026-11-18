@@ -12,6 +12,7 @@ The model is scripted, so every test is deterministic and needs no GPU.
 import datetime as dt
 import re
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -147,6 +148,25 @@ def test_invalid_arguments_are_rejected_and_fed_back(h: Harness) -> None:
     assert '"loc": ["amount"]' in fed_back       # which field, so the model can correct it
     assert h.db.scalar(select(func.count()).select_from(RefundRequest)
                        .where(RefundRequest.amount < 0)) == 0
+
+
+def test_a_float_amount_from_the_model_is_read_as_an_exact_decimal(h: Harness) -> None:
+    """Found by the first benchmark run: ``"amount": 1180.5`` crashed the LLM call record
+    (floats are refused by canonical JSON) and left the run stuck in 'running'."""
+    run = h.run(REFUND_TEXT,
+                call("request_refund", invoice_number="INV-1001", amount=1180.5,
+                     reason_code="damaged_item"),
+                finish("escalated", "Refund requested."))
+    assert run.status == RunStatus.ESCALATED, run.outcome
+    [execution] = h.executions(run)
+    assert execution.status == ToolExecutionStatus.SUCCEEDED, execution.error_code
+    assert h.db.scalar(select(func.count()).select_from(RefundRequest)
+                       .where(RefundRequest.amount == Decimal("1180.50"))) == 1
+
+
+def test_the_prompt_says_datetimes_need_a_timezone() -> None:
+    text, _ = tool_catalog(default_registry())
+    assert "received_at: datetime (ISO 8601 with timezone" in text
 
 
 def test_the_prompt_lists_every_argument_type_including_enum_values() -> None:

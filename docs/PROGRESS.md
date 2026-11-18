@@ -3,7 +3,7 @@
 **Read this first when resuming work.** Updated at the end of every working session.
 Status labels: `DESIGNED`, `PARTIAL`, `IMPLEMENTED` (code + passing tests), `PLANNED`, `STRETCH`.
 
-_Last updated: 2026-11-19. **Phase 6 part 2 done, handbook Ch. 12 included** (`ecbd7af`): **Config A clean held-out TSR 76.9% [68.6, 83.5]** (`18f8f5c`); A's held-out later partially consumed (declared, 121/121, bannered); C's held-out still clean. B's tool catalog now shows list-argument shapes (`create_quote.lines`). 964 tests. Next: part 3 (B, C on dev, then held-out)._
+_Last updated: 2026-11-19 03:45. **Phase 6 part 3 in progress** (local `qwen2.5:3b`, dev only so far). After dev-driven fixes: **C 96.6%** (171/177, PVR 0, UCA 0), **B 14.1%** (25/177), A still 59/59. Next: C intent/field check (SAL-008), then the B fairness pass (invalid-argument rate 55.8%). CRS-008 is an open question for the owner. Held-out for B/C untouched. See DEVLOG 2026-11-19._
 
 ## Resume here
 
@@ -92,16 +92,28 @@ CRS-008 left as a ground-truth question), then the first held-out run
 **No change may be made because of held-out failures without declaring it in `heldout_log.md`.**
 
 **Resume order (important):**
-1. Handbook Ch. 12 full write-up (harness, amendments, held-out design, tuning pass, A dev and
-   held-out results, SUP-016 analysis), Ch. 1/19/20, Start-here; rebuild with `make handbook`.
-2. Config A's held-out split is **partially consumed** (declared in
+1. **Done 03:29:** dev re-run A → C → B (reports `20261119-0217-A-dev`, `0237-C-dev`,
+   `0329-B-dev`), committed together with the fixes they ran on.
+2. **C, next:** an intent/field consistency check in `check_understanding` (a `sales.quote` that
+   names an existing QT number is a misread: the quote playbook never uses quote numbers; SAL-008).
+   **CRS-008 is the owner's call** (the same lead twice after the first is converted: the
+   written rule allows a second lead, the dev expectation does not). A's fix came from held-out
+   failures, so it must not be copied into C.
+3. **B fairness pass on dev** before any held-out run (06 §7: B is "C minus the control layer",
+   not a strawman). So far B got only crash fixes. Analyse its dev failures for B-side defects
+   (tool-loop prompt, catalog, observations) and give it the same care C got.
+4. **Ask the owner which model runs the B/C held-out** (local 3B, or a stronger model in a
+   Kaggle notebook as D3 planned). Each split can be run clean only once. Log it in
+   `heldout_log.md` with a reason.
+5. Then: held-out B and C, the A/B/C comparison (McNemar, per-scenario table, every case where
+   A or B beats C), handbook Ch. 12 (part 3) and Ch. 10 (B findings), Start-here, rebuild.
+6. Config A's held-out split is **partially consumed** (declared in
    `benchmark/reports/heldout_declarations.md`); cite A's clean held-out 76.9%. Do not declare
-   anything for B or C: their held-out runs must stay clean. CRS-008 resolved by A's follow-up
-   rule (no dev expectation changed).
-3. Part 3: B and C on dev, then held-out (local model; ask ORION for a quiet window; D3 model
-   choice, mind the Qwen Research licence). C now uses `understand-v2`. B's tool list fixed
-   2026-11-19 (`create_quote.lines` now shows its item shape; test in `test_config_b.py`).
-4. The owner has not merged phase branches into `main`; ask before any merge.
+   anything for B or C: their held-out runs must stay clean.
+7. **Shared host:** ORION plans T2-v10 (~4–5 h, quiet host) on the morning of 2026-11-19 and will
+   send "need host": stop at the current scenario, `make llm-down`, confirm. While ORION runs
+   anything, start Ollama with `taskset -c 11 nice -n 19` (not `make llm-up`, which pins 8–11).
+8. The owner has not merged phase branches into `main`; ask before any merge.
 
 ## Phase status
 
@@ -112,7 +124,7 @@ CRS-008 left as a ground-truth question), then the first held-out run
 | 3 Deterministic workflows + Config A | **Done** (gate reviewed 2026-11-13 19:45): executor, policy engine, approvals, audit chain, outbox + worker, gateway + stuck-payout reconciler, 24 tools, direct-action API, Config A. Part 1 `fc9b91f`, part 2 `4afbfd0`, part 3 "Phase 3 (part 3)" | 737 tests pass; the ten required tests, transition tables, thread races and audit-chain tamper tests are mapped in handbook §11.7 (every cited test checked to exist) |
 | 4 LLM integration and retrieval | **Done** 2026-11-14: LLM layer, agent tasks, Anthropic adapter, retrieval + measured metrics, local model (part 1 `390d6f7`); experiments, handbook Ch. 5–8 (part 2). Exit criterion 2 met at task level; the Config C half moves to Phase 5 | `test_llm.py`, `test_agents.py` (each task: valid, invalid → repair → fallback, timeout → retry → fallback, out-of-list choice rejected) |
 | 5 LangGraph Config C, Config B | **Done** 2026-11-15: code, handbook Ch. 9–10, live run on the local model (§10.13) | `test_config_c.py`, `test_bypass.py`, `test_config_b.py`, `test_live_workflows.py`; 873 tests |
-| 6 FlowOps-Bench | **Part 1 done** 2026-11-15: harness, 59 dev scenarios, Config A dev result. **Part 2a done** 2026-11-18: 121 held-out scenarios, manifest. Held-out runs and part 3 (B, C) open | `test_bench_*.py` (74); `make bench-validate` 180/180; `make bench-manifest`; `benchmark/reports/20261115-2207-A-dev.md` |
+| 6 FlowOps-Bench | **Parts 1–2 done** (harness, 180 scenarios, manifest; Config A dev and clean held-out 76.9%, then declared and partially consumed). **Part 3 in progress** 2026-11-19: first B/C dev runs on local `qwen2.5:3b` (C 75.7%, B 15.8%); dev fixes; re-run in flight | `test_bench_*.py`; `make bench-validate` 180/180; `make bench-manifest`; `benchmark/reports/20261118-1928-A-heldout.md`, `20261119-0030-C-dev.md`, `20261119-0059-B-dev.md` |
 | 7–10 | Not started | — |
 
 ### Phase 2 exit criteria: evidence

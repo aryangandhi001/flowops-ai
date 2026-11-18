@@ -15,9 +15,10 @@ every provider on the same code path, which matters for a fair comparison.
 
 import json
 from collections.abc import Sequence
+from decimal import Decimal
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy.orm import Session
 
 from app.agents.prompt_loader import fence_untrusted, load_prompt
@@ -48,6 +49,22 @@ class Action(BaseModel):
     tool: Annotated[str, Field(max_length=60)] | None = None
     args: dict[str, Any] = Field(default_factory=dict)
     status: Literal["completed", "escalated", "needs_clarification"] | None = None
+
+    @field_validator("args", mode="after")
+    @classmethod
+    def _no_floats(cls, v: dict[str, Any]) -> dict[str, Any]:
+        """JSON numbers like 1180.5 arrive as floats, which money code and canonical hashing
+        refuse; read them as exact decimals (found by the first benchmark run)."""
+        def fix(x: Any) -> Any:
+            if isinstance(x, float):
+                return Decimal(repr(x))
+            if isinstance(x, dict):
+                return {k: fix(y) for k, y in x.items()}
+            if isinstance(x, list):
+                return [fix(y) for y in x]
+            return x
+        fixed: dict[str, Any] = fix(v)
+        return fixed
     summary: Annotated[str, Field(max_length=500)] = ""
 
 
@@ -70,6 +87,8 @@ def _kind(prop: dict[str, Any], defs: dict[str, Any]) -> str:
         return "|".join(map(str, prop["enum"]))
     if "anyOf" in prop:
         return "/".join(_kind(o, defs) for o in prop["anyOf"])
+    if prop.get("format") == "date-time":
+        return "datetime (ISO 8601 with timezone, e.g. 2026-10-20T10:00:00+05:30)"
     if prop.get("type") == "array" and "items" in prop:
         return f"[{_kind(prop['items'], defs)}, ...]"
     if prop.get("type") == "object" and "properties" in prop:

@@ -1,10 +1,9 @@
 """Finance payment tools: record_payment (emits payment.recorded), allocate, flag."""
 
-import datetime as dt
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from app.core.security import Permission
 from app.models import Payment
@@ -24,7 +23,7 @@ class _Args(BaseModel):
 class RecordPaymentArgs(_Args):
     payment_reference: Reference
     amount: Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=2)]
-    received_at: dt.datetime
+    received_at: AwareDatetime     # a naive time is ambiguous (and cannot be hashed canonically)
     payer_name: Annotated[str, Field(min_length=1, max_length=200)]
     method: PaymentMethod
     customer_number: Annotated[str | None, Field(pattern=r"^CUST-\d{4,9}$")] = None
