@@ -70,6 +70,12 @@ def _kind(prop: dict[str, Any], defs: dict[str, Any]) -> str:
         return "|".join(map(str, prop["enum"]))
     if "anyOf" in prop:
         return "/".join(_kind(o, defs) for o in prop["anyOf"])
+    if prop.get("type") == "array" and "items" in prop:
+        return f"[{_kind(prop['items'], defs)}, ...]"
+    if prop.get("type") == "object" and "properties" in prop:
+        required = set(prop.get("required", []))
+        return "{" + ", ".join(f"{n}{'' if n in required else '?'}: {_kind(p, defs)}"
+                               for n, p in prop["properties"].items()) + "}"
     return str(prop.get("type", "?"))
 
 

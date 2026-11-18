@@ -3,7 +3,7 @@
 **Read this first when resuming work.** Updated at the end of every working session.
 Status labels: `DESIGNED`, `PARTIAL`, `IMPLEMENTED` (code + passing tests), `PLANNED`, `STRETCH`.
 
-_Last updated: 2026-11-18 19:45. **Phase 6 part 2 done except handbook**: held-out frozen (`6976ab6`); **Config A clean held-out TSR 76.9% [68.6, 83.5]** (`18f8f5c`); then, at the owner's request, all held-out failures fixed and **declared** (A's held-out now partially consumed: 121/121, bannered; C's held-out still clean). 963 tests. Next: handbook Ch. 12, then part 3 (B, C)._
+_Last updated: 2026-11-19. **Phase 6 part 2 done, handbook Ch. 12 included** (`ecbd7af`): **Config A clean held-out TSR 76.9% [68.6, 83.5]** (`18f8f5c`); A's held-out later partially consumed (declared, 121/121, bannered); C's held-out still clean. B's tool catalog now shows list-argument shapes (`create_quote.lines`). 964 tests. Next: part 3 (B, C on dev, then held-out)._
 
 ## Resume here
 
@@ -99,8 +99,8 @@ CRS-008 left as a ground-truth question), then the first held-out run
    anything for B or C: their held-out runs must stay clean. CRS-008 resolved by A's follow-up
    rule (no dev expectation changed).
 3. Part 3: B and C on dev, then held-out (local model; ask ORION for a quiet window; D3 model
-   choice, mind the Qwen Research licence). C now uses `understand-v2`. Check B's tool list
-   (`create_quote.lines` shows only `array`).
+   choice, mind the Qwen Research licence). C now uses `understand-v2`. B's tool list fixed
+   2026-11-19 (`create_quote.lines` now shows its item shape; test in `test_config_b.py`).
 4. The owner has not merged phase branches into `main`; ask before any merge.
 
 ## Phase status

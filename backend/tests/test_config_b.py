@@ -157,6 +157,13 @@ def test_the_prompt_lists_every_argument_type_including_enum_values() -> None:
     assert not re.search(r": (,|$)", text, re.MULTILINE), "an argument has an empty type"
 
 
+def test_the_prompt_shows_the_shape_of_list_arguments() -> None:
+    """``create_quote.lines`` was shown as a bare ``array``: the model had to guess its items."""
+    text, _ = tool_catalog(default_registry())
+    assert "lines: [{product_sku: string, quantity: integer}, ...]" in text
+    assert not re.search(r": (array|object)\b", text), "a list or object argument has no shape"
+
+
 def test_a_tool_outside_the_catalog_is_repaired_then_fails_the_run(h: Harness) -> None:
     # The sent schema already constrains the name; validation checks it again, gives one
     # repair, then fails: an unknown tool never reaches the executor.
