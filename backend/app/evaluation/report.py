@@ -45,6 +45,8 @@ class Meta:
     finished_at: str = ""
     fault_seed: str = "none: faults are scripted per scenario, not sampled"
     notes: list[str] = field(default_factory=list)
+    # 06 §6: changes declared after looking at held-out failures that affect this config
+    heldout_declarations: list[str] = field(default_factory=list)
 
 
 RESULT_PATHS = ("backend", "benchmark/scenarios", "benchmark/datasets", "config",

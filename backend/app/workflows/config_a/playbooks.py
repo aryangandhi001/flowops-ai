@@ -170,6 +170,8 @@ def new_lead(rec: RunRecorder, act: Actions, p: Parsed) -> Outcome:
             args["quantity"] = p.quantity
         if p.contact_email:
             args["contact_email"] = p.contact_email
+        if p.budget is not None:
+            args["budget_amount"] = str(p.budget)
         lead = act("lead.create", "create_lead", **args)
         st.output = {"create_lead": lead.status, "error_code": lead.error_code}
         if lead.error_code == "DUPLICATE_RECORD":
@@ -549,28 +551,30 @@ def quote(rec: RunRecorder, act: Actions, p: Parsed, text: str) -> Outcome:
         if not companies and p.company_name:
             key = normalize_company_name(p.company_name)
             companies = list(s.scalars(select(Company).where(Company.normalized_name == key)))
+        lines = list(p.line_quantities) or (
+            [(p.product_skus[0], p.quantity)] if len(p.product_skus) == 1 and p.quantity else [])
         opps: list[Opportunity] = []
-        if len(companies) == 1 and len(p.product_skus) == 1:
+        if len(companies) == 1 and lines:
             opps = list(s.scalars(
                 select(Opportunity).join(Lead, Lead.id == Opportunity.lead_id)
                 .join(Product, Product.id == Lead.product_id)
                 .where(Opportunity.company_id == companies[0].id,
-                       Product.sku == p.product_skus[0],
+                       Product.sku.in_([sku for sku, _ in lines]),
                        Opportunity.stage.in_((OpportunityStage.PROSPECTING,
                                               OpportunityStage.QUOTED)))))
         st.output = {"companies": [c.name for c in companies],
                      "opportunities": [o.id for o in opps]}
     if len(companies) != 1:
         return _clarify("Which company is the quote for?", wt)
-    if len(p.product_skus) != 1 or not p.quantity:
+    if not lines:
         return _clarify("Which product and how many units should the quote list?", wt)
     if len(opps) != 1:
         return _clarify(f"No single open opportunity for {companies[0].name} and "
-                        f"{p.product_skus[0]}; which one?", wt)
+                        f"{', '.join(sku for sku, _ in lines)}; which one?", wt)
     discount = p.discount_pct if p.discount_pct is not None else 0
     with rec.step("execute", plan=["create_quote", "issue_quote"]) as st:
         created = act("quote.create", "create_quote", opportunity_id=opps[0].id,
-                      lines=[{"product_sku": p.product_skus[0], "quantity": p.quantity}],
+                      lines=[{"product_sku": sku, "quantity": q} for sku, q in lines],
                       discount_pct=str(discount))
         st.output = {"create_quote": created.status}
         if not created.succeeded:

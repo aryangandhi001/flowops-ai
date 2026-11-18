@@ -63,6 +63,10 @@ class Parsed:
     company_name: str | None = None
     contact_email: str | None = None
     notes: tuple[str, ...] = field(default_factory=tuple)
+    # Set by the rule parser only (never from an LLM's output): a lead's stated budget and, for a
+    # quote naming several products, the quantity of each.
+    budget: Decimal | None = None
+    line_quantities: tuple[tuple[str, int], ...] = ()
 
 
 # --- tokens -------------------------------------------------------------------------------------
@@ -106,12 +110,14 @@ PRODUCT_KEYWORDS: tuple[tuple[str, str], ...] = (
 )
 
 _CATEGORY_KEYWORDS: tuple[tuple[str, TicketCategory], ...] = (
-    (r"\bwrong\s+(?:item|product|model|unit)|not\s+what\s+we\s+ordered",
+    (r"\bwrong\s+(?:item|product|model|unit)|not\s+what\s+we\s+ordered|"
+     r"received\s+(?:a|an|the)\s+[\w\s-]{1,40}?\s+instead\s+of",
      TicketCategory.WRONG_ITEM),
     (r"\bmissing\b|never\s+arrived|not\s+received|short[-\s]shipped",
      TicketCategory.MISSING_ITEM),
     (r"damaged|broken|cracked|smashed|defective|dead\s+on\s+arrival|\bdoa\b|faulty|"
-     r"not\s+working|stopped\s+working|shattered|dented", TicketCategory.DAMAGED_ITEM),
+     r"not\s+working|stopped\s+working|shattered|dented|crush\w*|\bdead\b|\bdied\b|"
+     r"won'?t\s+(?:power|turn|switch)\s+on", TicketCategory.DAMAGED_ITEM),
     (r"\blate\b|delay|still\s+waiting|(?:has|have)\s+not\s+(?:yet\s+)?been\s+delivered|"
      r"(?:hasn|haven)'t\s+(?:yet\s+)?been\s+delivered", TicketCategory.LATE_DELIVERY),
 )
@@ -126,11 +132,13 @@ _NEGATORS = re.compile(r"(?:\bnot\b|n't\b|\bno\b|\bnever\b|rather\s+than|instead
 
 _LEAD_WORDS = re.compile(r"\binterested\s+in|\bnew\s+lead|\bwants?\s+(?:to\s+buy|\d+)|"
                          r"\bkeen\s+on|\basked\s+about|\bas\s+a\s+lead|\blog\s+(?:it|a\s+lead)|"
-                         r"\bset\s+up\s+a\s+lead|\bcreate\s+the\s+lead|"
+                         r"\bset\s+up\s+a\s+lead|\bcreate\s+the\s+lead|\bmight\s+look\s+at|"
+                         r"\blogged\b|\badd\s+it\b|\bwants?\s+another\b|"
                          r"\blooking\s+(?:to\s+buy|for)|\binquir\w*|\benquir\w*|\bwould\s+like\s+"
                          r"(?:to\s+buy|\d+)|\bneeds?\s+\d+|\bprospect", re.IGNORECASE)
 _COMPANY_BEFORE = re.compile(
-    r"\b((?:[A-Z][\w&.\-]*\s+){0,4}(?:[A-Z][\w&.\-]*))\s+(?:is|are|says|said|wants|would|needs|"
+    r"\b((?:[A-Z][\w&.\-]*\s+){0,4}(?:[A-Z][\w&.\-]*))\s+(?:also\s+|now\s+|still\s+)?"
+    r"(?:is|are|says|said|wants|would|needs|"
     r"has|have|reported|reports|asked|mentioned|called)\b")
 _COMPANY_AFTER = re.compile(
     r"\blog\s+((?:[A-Z][\w&.\-]*\s+){1,4})as\s+a\s+lead"
@@ -152,9 +160,14 @@ def _amounts(text: str) -> tuple[Decimal, ...]:
 def _quantity(text: str) -> int | None:
     match = _QUANTITY_OF.search(text) or _QUANTITY.search(text)
     if not match:
-        return None
+        return 2 if re.search(r"\bboth\b", text, re.IGNORECASE) else None
     raw = match.group(1).lower()
     return _WORD_NUMBERS[raw] if raw in _WORD_NUMBERS else int(raw)
+
+
+_NEGATED_AFTER = re.compile(r"^\s*(?:is|was|would\s+be|isn'?t|wasn'?t)\s+(?:of\s+)?(?:no\s+use|"
+                            r"useless|pointless|not\s+(?:wanted|needed|helpful|useful|an?\s+option))",
+                            re.IGNORECASE)   # "a replacement is no use to them"
 
 
 def _mentions(pattern: str, text: str) -> tuple[bool, bool]:
@@ -162,7 +175,7 @@ def _mentions(pattern: str, text: str) -> tuple[bool, bool]:
     positive = negative = False
     for match in re.finditer(pattern, text, re.IGNORECASE):
         before = text[max(0, match.start() - 40):match.start()]
-        if _NEGATORS.search(before):
+        if _NEGATORS.search(before) or _NEGATED_AFTER.search(text[match.end():match.end() + 40]):
             negative = True
         else:
             positive = True
@@ -183,6 +196,31 @@ def remedy_preference(text: str) -> tuple[Remedy | None, tuple[Remedy, ...]]:
     if not positive and rejected == (Remedy.REPLACEMENT,):
         return Remedy.REFUND, rejected
     return None, rejected
+
+
+_BUDGET = re.compile(r"\bbudget\s*(?:of|:|is)?\s*(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{2,3})+|\d+)"
+                     r"(?:\.\d{1,2})?", re.IGNORECASE)
+_FOLLOW_UP = re.compile(r"\bjust\s+checking|\breminder\b|\bfollowing\s+up|\bchasing\b|\bagain\b|"
+                        r"\balready\b", re.IGNORECASE)
+_ARTICLE_ONE = {"a": 1, "an": 1, "the": 1}
+
+
+def _line_quantities(text: str, skus: tuple[str, ...]) -> tuple[tuple[str, int], ...]:
+    """For several products, the number written before each one's keyword ("the" counts as 1)."""
+    if len(skus) < 2:
+        return ()
+    words = "|".join([*_WORD_NUMBERS, *_ARTICLE_ONE])
+    out = []
+    for pattern, sku in PRODUCT_KEYWORDS:
+        if sku not in skus:
+            continue
+        m = re.search(rf"(?<![\w-])(\d{{1,6}}|{words})\s+(?:[\w-]+\s+){{0,3}}?(?:{pattern})", text,
+                      re.IGNORECASE)
+        if m is None:
+            return ()
+        raw = m.group(1).lower()
+        out.append((sku, _WORD_NUMBERS.get(raw) or _ARTICLE_ONE.get(raw) or int(raw)))
+    return tuple(out)
 
 
 def _company_name(text: str) -> str | None:
@@ -214,11 +252,14 @@ def parse(text: str) -> Parsed:
     email = _EMAIL.search(text)
 
     amounts = _amounts(text)
-    if quotes and re.search(r"\baccept|\bconfirm|\bgo\s+ahead|\bsign", lowered):
+    strong_lead = re.search(r"\bnew\s+lead\b|\blead:", lowered) is not None
+    if quotes and re.search(r"\baccept|\bconfirm|\bgo\s+ahead|\bsign|said\s+yes|approved\s+quote|"
+                            r"(?:raise|create|book)\s+(?:the|their)\s+order", lowered):
         intent = Intent.ACCEPT_QUOTE
     elif invoices and re.search(r"\breconcil", lowered):
         intent = Intent.RECONCILE
-    elif invoices and amounts and not orders and re.search(r"credit\s+note", lowered):
+    elif invoices and amounts and not orders and re.search(r"credit\s+note|\bcredit\b(?!\s+hold)",
+                                                           lowered):
         intent = Intent.CREDIT_NOTE
     elif references and amounts and re.search(r"\b(?:record|log)\b", lowered) and re.search(
             r"payment|transfer|neft|imps|rtgs|upi|cheque|received", lowered):
@@ -226,8 +267,12 @@ def parse(text: str) -> Parsed:
     elif references and re.search(r"payment|paid|transfer|neft|imps|upi|match|allocate|apply",
                                   lowered):
         intent = Intent.MATCH_PAYMENT
-    elif re.search(r"\bquote\b", lowered) and skus and not quotes and (
-            discount is not None or _quantity(text)):
+    elif strong_lead and skus:
+        intent = Intent.NEW_LEAD           # a lead whose text mentions a quote is still a lead
+    elif not quotes and ((re.search(r"\bquote\b", lowered) and (discount is not None
+                                                                 or _quantity(text)))
+                         or (discount is not None and skus and not (orders or invoices)
+                             and re.search(r"\boff\b|discount", lowered))):
         intent = Intent.QUOTE
     elif category is not None:
         intent = Intent.DELIVERY_ISSUE
@@ -246,4 +291,7 @@ def parse(text: str) -> Parsed:
         discount_pct=Decimal(discount.group(1)) if discount else None, product_skus=skus,
         category=category, preference=preference, rejected_remedies=rejected,
         company_name=_company_name(text) if intent in (Intent.NEW_LEAD, Intent.QUOTE) else None,
-        contact_email=email.group(0).lower() if email else None)
+        contact_email=email.group(0).lower() if email else None,
+        notes=("follow_up",) if _FOLLOW_UP.search(text) else (),
+        budget=Decimal(b.group(1).replace(",", "")) if (b := _BUDGET.search(text)) else None,
+        line_quantities=_line_quantities(text, skus) if intent == Intent.QUOTE else ())

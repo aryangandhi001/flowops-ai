@@ -76,3 +76,18 @@ def test_pass_at_1_and_pass_hat_k() -> None:
     counts = [3, 2, 0, 3]                                   # successes out of k = 3
     assert pass_at_1(counts, 3) == pytest.approx((1 + 2 / 3 + 0 + 1) / 4)
     assert pass_hat_k(counts, 3) == 0.5
+
+
+def test_heldout_declarations_select_rows_by_config() -> None:
+    from app.evaluation.cli import declarations_for
+    text = """# Held-out declarations
+
+| Date | Git | Configs | Change |
+|---|---|---|---|
+| 2026-11-18 | abc1234 | A | parser rules from held-out failures |
+| 2026-11-19 | def5678 | B, C | prompt wording |
+| 2026-11-20 | 9999999 | all | grader fix |
+"""
+    assert [d.split(" ")[0] for d in declarations_for("A", text)] == ["2026-11-18", "2026-11-20"]
+    assert len(declarations_for("c", text)) == 2
+    assert declarations_for("A", "") == []

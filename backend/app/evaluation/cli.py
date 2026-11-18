@@ -30,6 +30,24 @@ from app.evaluation.scenario import (
 )
 
 HELDOUT_LOG = REPORT_DIR / "heldout_log.md"
+HELDOUT_DECLARATIONS = REPORT_DIR / "heldout_declarations.md"
+
+
+def declarations_for(config: str, text: str | None = None) -> list[str]:
+    """Rows of ``heldout_declarations.md`` (``| date | git | configs | change |``) whose configs
+    column names this config or ``all`` (06 §6: changes made after looking at held-out
+    failures). A report on the held-out split then says the split is partially consumed."""
+    if text is None:
+        text = HELDOUT_DECLARATIONS.read_text() if HELDOUT_DECLARATIONS.exists() else ""
+    out = []
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) < 4 or not cells[0][:4].isdigit():
+            continue                                    # header, separator or prose
+        configs = {c.strip().upper() for c in cells[2].split(",")}
+        if config.upper() in configs or "ALL" in configs:
+            out.append(f"{cells[0]} ({cells[1]}): {cells[3]}")
+    return out
 
 
 def _llm_factory(config: str) -> tuple[Any, str, str, bool]:
@@ -108,6 +126,15 @@ def cmd_run(args: argparse.Namespace) -> int:
                 scenario_filter=",".join(args.scenario or []) or (args.category or ""),
                 prompt_versions=prompt_versions() if config in ("B", "C") else {},
                 started_at=dt.datetime.now().astimezone().isoformat(timespec="seconds"))
+    if args.split == "heldout":
+        meta.heldout_declarations = declarations_for(config)
+        if meta.heldout_declarations:
+            meta.notes.insert(0, (
+                f"**Held-out split partially consumed for Config {config}:** "
+                f"{len(meta.heldout_declarations)} change(s) were made after looking at "
+                "held-out failures (benchmark/reports/heldout_declarations.md). This number is "
+                "optimistic; the clean held-out result is the last report before the first "
+                "declaration (06 §6)."))
     records: list[RunRecord] = []
     spent = Decimal(0)
     for s in scenarios:
