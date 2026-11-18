@@ -199,7 +199,7 @@ horizontal scaling; real customer data.
 | Retrieved text in prompts with citations | **Planned** (Phase 5) | Chapter 7 §7.9 |
 | Learning experiments: tokenization, attention toy, LangChain comparison, LLM call trace | **Implemented** (isolated; not app code) | `experiments/`; Chapters 5, 6, 8 |
 | LangGraph orchestration (Config C) and basic tool loop (Config B) | **Implemented · Tested** with a scripted model; live smoke run on the local model done (C as designed; B wanders, §10.13) | `backend/app/workflows/config_c/`, `config_b/`; `test_config_c.py`, `test_config_b.py`, `test_bypass.py`; Chapters 9–10 |
-| FlowOps-Bench: scenarios, graders, oracles, reports | **Planned** (Phase 6) | design: `06` (pre-registered) |
+| FlowOps-Bench: scenarios, graders, oracles, reports | **Implemented · Tested**; 180 scenarios (121 held-out, hash-frozen); Config A measured (clean held-out TSR 76.9 %); B and C **Planned** (Phase 6 part 3) | `backend/app/evaluation/`; `benchmark/`; Chapter 12 §12.11 |
 | React dashboard | **Planned** (Phase 8) | — |
 | Docker Compose, CI | **Planned** (Phase 9) | — |
 

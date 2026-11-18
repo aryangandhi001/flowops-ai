@@ -1,0 +1,8 @@
+flowchart TB
+  D["Dev split: tune freely"] --> T["Config A tuned: dev 98.3 %"]
+  T --> F["Held-out frozen by hash"]
+  F --> H1["First held-out run: 76.9 % (citable)"]
+  H1 --> X{"Fix held-out failures?"}
+  X -- "yes: declare first" --> DEC["heldout_declarations.md"]
+  DEC --> H2["Later held-out runs: banner 'partially consumed'"]
+  X -- "no" --> KEEP["Held-out stays clean for the next comparison"]

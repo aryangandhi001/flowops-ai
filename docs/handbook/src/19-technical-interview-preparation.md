@@ -371,7 +371,7 @@ failure class it targets: authorised, well-formed, wrong actions (§10.11).
 | Database and SQL | 10 (+ Ch. 4) | Phase 3 |
 | System design | 6 (+ Ch. 2, 13) | Phases 3, 5 |
 | Security | 5 (+ Ch. 14) | Phases 3, 5, 7 |
-| Evaluation | 3 (+ Ch. 12) | Phase 6 |
+| Evaluation | 3 (+ 9 in Ch. 12) | Phase 6 part 3 |
 | FlowOps-specific | 2 (+ Ch. 1) | every phase |
 | LLM fundamentals, Transformer, prompt engineering, RAG, LangChain | 12 (+ Ch. 5–8) | Phases 5, 6 |
 | LangGraph, agentic AI | 6 (+ Ch. 9–10) | Phases 6, 7 |

@@ -1,6 +1,6 @@
 # 20. Complete Project Explanation for Interviews
 
-> **Chapter status.** Rewritten for the state after Phase 5 code (2026-11-14). Every explanation below
+> **Chapter status.** Updated for the state after Phase 6 part 2 (2026-11-18). Every explanation below
 > is truthful *today*: it describes the design as design and the implementation as
 > implementation. It is rewritten as phases complete, and finalized in Phase 10 with real
 > benchmark numbers.
@@ -16,7 +16,9 @@ a policy engine, payload-bound approvals, a hash-chained audit log, a transactio
 rule-based workflows for all three departments), the LLM layer (validated structured calls with
 fallbacks, four narrow agent tasks, hybrid retrieval with measured metrics), and two LLM
 architectures on top: a LangGraph workflow that pauses durably for human approval, and a plain
-tool-calling agent as the baseline. Next is a pre-registered benchmark comparing the three.""
+tool-calling agent as the baseline. I also built a pre-registered benchmark of 180 scenarios with a
+hash-frozen held-out split; the rule-based baseline scores 98 % on the scenarios it was tuned on
+and 77 % on held-out ones, and the LLM configurations are measured next.""
 
 ## 20.2 2-minute explanation
 
@@ -81,8 +83,10 @@ Add to the 30-second version:
 
 - Do **not** say FlowOps has been shown to work reliably on a real model. The LangGraph
   workflow and the baseline agent are tested with a scripted model and have had a live smoke run
-  on a 3B local model (Chapter 10 §10.13); that is not a success rate. The benchmark comes next.
-- Do **not** quote any success rate, latency or cost. None has been measured.
+  on a 3B local model (Chapter 10 §10.13); that is not a success rate. Their benchmark runs come
+  next.
+- Do **not** quote any success rate for B or C. Only Config A is measured; quote its **clean
+  held-out** 76.9 % [68.6, 83.5], never the 100 % after the declared fixes (Chapter 12 §12.13).
 - Do **not** call the auth "secure authentication". It is development auth with good token
   hygiene.
 - Do **not** call the audit log tamper-proof. It is tamper-evident.

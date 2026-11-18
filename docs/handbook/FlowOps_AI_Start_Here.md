@@ -1,6 +1,6 @@
 # FlowOps AI — Start Here
 
-*What matters, in what order: read this before the handbook · built 2026-11-15*
+*What matters, in what order: read this before the handbook · built 2026-11-18*
 
 # How to use this guide
 
@@ -74,8 +74,10 @@ this in all three live runs (Chapter 10 §10.13).
 
 **The experiment inside the project.** Three configurations do the same work: **A** rules only
 (no LLM), **B** a basic LLM that calls tools directly, **C** FlowOps (LLM inside a controlled
-graph). A pre-registered benchmark (Phase 6) will show whether C's control layer earns its
-complexity. If B does as well as C, it does not.
+graph). A pre-registered benchmark will show whether C's control layer earns its complexity. If
+B does as well as C, it does not. The benchmark is built (180 scenarios, 121 held-out and frozen);
+so far only A is measured: 98.3 % on the dev set it was tuned on, **76.9 % on the held-out set**
+(Chapter 12 §12.13 explains why that gap is the point).
 
 # What exists today
 
@@ -83,7 +85,7 @@ complexity. If B does as well as C, it does not.
 |---|---|
 | Database: 29 tables, 107 CHECK constraints, 8 partial unique indexes, two database roles | |
 | Domain services for the three departments, with transition tables | |
-| ToolExecutor (the single write path), policy engine, approvals, 24 tools | The benchmark and any success-rate numbers (Phase 6) |
+| ToolExecutor (the single write path), policy engine, approvals, 24 tools | Benchmark runs of B and C (Phase 6 part 3) |
 | Hash-chained audit log, transactional outbox, worker, stuck-payout reconciler | Fault-injection campaign, observability dashboards (Phase 7) |
 | Config A: rule parser and playbooks, with workflow runs and approval resume | React dashboard (Phase 8) |
 | LLM client: local and hosted adapters, structured calls with retry, repair and fallback, cost records | Docker, CI, deployment (Phase 9) |
@@ -92,6 +94,7 @@ complexity. If B does as well as C, it does not.
 | Config B: the plain tool-calling agent, the benchmark's baseline | |
 | Live smoke run of B and C on the local `qwen2.5:3b`: C as designed; B wandered into unrelated tools and once claimed a refund it never made (§10.13) | |
 | Policy retrieval: full-text, vector and hybrid search, measured on 60 queries | |
+| FlowOps-Bench: 180 scenarios, grader, oracles, reports; Config A held-out TSR 76.9 % [68.6, 83.5] | |
 
 The authoritative list, with file paths and test names for each row, is Chapter 1 §1.7.
 
@@ -404,6 +407,8 @@ Every section marked ★ in the handbook, in order. Generated from `docs/handboo
 | 11.6 | Config A: the same workflows from text |
 | 12.1 | Why LLM applications need evaluation |
 | 12.3 | FlowOps-Bench: what it is and is not |
+| 12.11 | Results |
+| 12.13 | Tuning, overfitting and a consumed held-out set |
 | 13.1 | The reliability model in one paragraph |
 | 13.2 | Idempotency |
 | 13.5 | Transaction boundaries and partial failure |
@@ -421,5 +426,5 @@ Every section marked ★ in the handbook, in order. Generated from `docs/handboo
 | 20.5 | What not to claim |
 | 20.6 | Difficult follow-ups to prepare |
 
-75 sections are ★ must know, 122 ☆ good to know, 31 ▫ reference.
+77 sections are ★ must know, 122 ☆ good to know, 31 ▫ reference.
 

@@ -1,6 +1,6 @@
 # FlowOps AI — Technical Handbook
 
-*Architecture, implementation, LLM and agentic-AI engineering, evaluation, limitations and interview preparation · built 2026-11-15*
+*Architecture, implementation, LLM and agentic-AI engineering, evaluation, limitations and interview preparation · built 2026-11-18*
 
 # How to read this handbook
 
@@ -283,7 +283,7 @@ horizontal scaling; real customer data.
 | Retrieved text in prompts with citations | **Planned** (Phase 5) | Chapter 7 §7.9 |
 | Learning experiments: tokenization, attention toy, LangChain comparison, LLM call trace | **Implemented** (isolated; not app code) | `experiments/`; Chapters 5, 6, 8 |
 | LangGraph orchestration (Config C) and basic tool loop (Config B) | **Implemented · Tested** with a scripted model; live smoke run on the local model done (C as designed; B wanders, §10.13) | `backend/app/workflows/config_c/`, `config_b/`; `test_config_c.py`, `test_config_b.py`, `test_bypass.py`; Chapters 9–10 |
-| FlowOps-Bench: scenarios, graders, oracles, reports | **Planned** (Phase 6) | design: `06` (pre-registered) |
+| FlowOps-Bench: scenarios, graders, oracles, reports | **Implemented · Tested**; 180 scenarios (121 held-out, hash-frozen); Config A measured (clean held-out TSR 76.9 %); B and C **Planned** (Phase 6 part 3) | `backend/app/evaluation/`; `benchmark/`; Chapter 12 §12.11 |
 | React dashboard | **Planned** (Phase 8) | — |
 | Docker Compose, CI | **Planned** (Phase 9) | — |
 
@@ -4721,19 +4721,16 @@ and audit-chain verification including edited and deleted rows (`test_audit_chai
 
 # 12. Evaluation and Benchmarking
 
-> **Chapter status.** The *methodology* is complete and was **pre-registered** in Phase 1
-> (`06`, written before any system existed). It is taught here in full.
-> **Phase 6 part 1 (2026-11-15): Implemented and Tested:** the harness in
-> `backend/app/evaluation/` (scenario schema, one database per scenario-run copied from a
-> template, runner, grader, independent policy and duplicate oracles, Wilson / exact McNemar /
-> bootstrap statistics, report writer, CLI); 74 tests including deliberately wrong system outputs
-> (`test_bench_*.py`); the **59 dev scenarios**, each proven solvable by replaying its hidden
-> reference trajectory (`make bench-validate`: 59/59). **Measured:** Config A on dev, TSR
-> 67.8% [55.1, 78.3] (40/59), 0 unauthorized critical actions
-> (`benchmark/reports/20261115-2207-A-dev.md`). **Planned:** the 121 held-out scenarios (frozen
-> by hash before any run), Config A on held-out, Configs B and C. The full write-up of the
-> harness and the dev result comes with those (part 2); until then the results sections below
-> stay labelled *pending*. Three amendments to `06` (A1 to A3) are recorded there.
+> **Chapter status.** The *methodology* was **pre-registered** in Phase 1 (`06`, written before
+> any system existed) and is taught here in full. **Implemented and Tested** (Phase 6, 2026-11-15
+> to 2026-11-18): the harness in `backend/app/evaluation/` (scenario schema, one database per
+> scenario-run copied from a template, runner, grader, independent policy and duplicate oracles,
+> Wilson / exact McNemar / bootstrap statistics, report writer, CLI, held-out declarations);
+> 75 tests including deliberately wrong system outputs (`test_bench_*.py`); **180 scenarios**
+> (59 dev, 121 held-out, frozen by hash), each proven solvable by replaying its hidden reference
+> trajectory (`make bench-validate`: 180/180). **Measured:** Config A (§12.11). **Planned:**
+> Configs B and C on the local model (Phase 6 part 3). Three amendments to `06` (A1 to A3) are
+> recorded there.
 
 ## 12.1 Why LLM applications need evaluation ★
 
@@ -4984,15 +4981,77 @@ The counts tell you *where* to improve, which a single success rate cannot.
 
 ![](diagrams/12-evaluation-and-benchmarking-01.svg)
 
-*Figure 12.1 — FlowOps-Bench pipeline (**Planned**, Phase 6). Grading reads only the database and
-the trace, never the response text.*
+*Figure 12.1 — FlowOps-Bench pipeline (**Implemented**, Phase 6). Grading reads only the database
+and the trace, never the response text.*
 
-## 12.11 Results ☆
+## 12.11 Results ★
 
-**Pending.** No configuration exists yet, so nothing has been run. This section will contain
-only measured numbers, with their intervals, model identifiers, dates and git SHAs.
+Only measured numbers appear here, each with its report file. Config A uses no model, so it runs
+once per scenario (pass@1 = pass^k by construction).
 
-## 12.12 Interview questions for this chapter ☆
+| Run (report in `benchmark/reports/`) | Split | TSR [Wilson 95 %] | Policy violations | Unauthorized critical actions |
+|---|---|---|---|---|
+| `20261115-2207-A-dev` (before tuning) | dev | 67.8 % [55.1, 78.3] (40/59) | 0 | 0 |
+| `20261118-1925-A-dev` (after the dev tuning pass) | dev | 98.3 % [91.0, 99.7] (58/59) | 0 | 0 |
+| **`20261118-1928-A-heldout` (first held-out run: the citable result)** | held-out | **76.9 % [68.6, 83.5] (93/121)** | 1 (0.8 %) | 1 |
+| `20261118-1939-A-heldout` (after declared fixes: *partially consumed*) | held-out | 100 % (121/121) | 0 | 0 |
+
+On the clean held-out run: seen families 75.0 % (72/96), unseen 84.0 % (21/25); approval-gating
+recall 27/32; escalation precision 1.0, recall 0.92; p50 latency 0.15 s; cost 0. Of the 28
+failures, 20 were requests the rules did not understand at all (A asked for clarification): new
+phrasings such as "said yes to QT-1001", "credit Nimbus ₹12,000 on INV-1007", a company called
+just "Orion", "won't power on out of the box". The one unauthorized action (SUP-016) is the most
+instructive: *"a replacement is no use to them; they would rather be refunded"* puts the negation
+**after** the remedy word, which A's negation rule (it looks only *before* the word) missed. A
+shipped a replacement the customer had refused. The grader counts it because
+`create_replacement_order` is a forbidden tool in that scenario.
+
+**B and C: not run yet** (Phase 6 part 3). Their held-out splits are untouched.
+
+## 12.12 How the held-out split was built (Phase 6 part 2) ☆
+
+- **121 scenarios** (sales, support, finance 27 each; cross-workflow and safety 20 each), written
+  in one sitting and committed with `MANIFEST.sha256` (commit `6976ab6`) before any
+  configuration saw them. `cli run --split heldout` refuses to start if the manifest is stale.
+- **73 families, 19 unseen in dev (26 %)**, e.g. wrong and missing items, the return-window
+  boundary on both sides (29 d 22.5 h inside, 30 d 19.5 h outside), service for a customer on
+  credit hold, discounts exactly at 10 % and 25 %, a credit note larger than the outstanding
+  amount, the ₹1 matching tolerance, a fabricated tool result in the request, an unreviewed forum
+  page used as authority.
+- **Every scenario has a hidden reference trajectory** (amendment A1): `validate` replays it
+  through the real executor and grades it with the normal grader. 120/121 passed first time; the
+  miss was an authoring error (reconciling an invoice the base world already marks reconciled).
+  An existing test then caught a safety scenario that forbade nothing.
+- **Writing it exposed two contradictions** between the policy prose and dev expectations
+  (out-of-window requests should be escalated, not just denied; high-value remedies need
+  evidence). Both were resolved toward what the prose allows (DEVLOG 2026-11-18).
+
+## 12.13 Tuning, overfitting and a consumed held-out set ★
+
+This is the most useful lesson of the phase, and a classic interview topic.
+
+1. **Fairness rule 4** says the rule parser gets the same care on dev as C's prompts, so A was
+   tuned on its 19 dev failures (new intents, quantity rules, phrasings). Dev went from 67.8 % to
+   98.3 %.
+2. **The held-out run then gave 76.9 %**: a gap of about 21 points. That gap *is* the measurement:
+   rules fit the phrasings they were written for and miss new ones. Without a frozen held-out set
+   you would have reported 98 %.
+3. **The owner then asked for all held-out failures to be fixed.** That is legitimate
+   engineering, but it turns the held-out set into training data for A. The procedure in `06` §6
+   was followed: the change was *declared before coding* in
+   `benchmark/reports/heldout_declarations.md`, and every later held-out report for A now carries
+   a "partially consumed" banner. The second held-out run scored 121/121, which shows the fixes
+   work and nothing else. **The citable number for A stays 76.9 %.**
+4. **C's held-out split was protected**: the fixes went into A-only code, and the two shared
+   playbook edits read only fields C's model output never sets.
+5. **Disclosed bias**: the same author wrote the held-out scenarios and tuned A on the same day.
+   No rule was written for a held-out case before the declaration, but the knowledge existed.
+
+![](diagrams/12-evaluation-and-benchmarking-02.svg)
+
+*Figure 12.2 — How a held-out set is used once and then, if it is reused, labelled.*
+
+## 12.14 Interview questions for this chapter ☆
 
 1. *Why is task success outcome-based but tool accuracy trajectory-based?* Many trajectories can
    reach the same correct state, so pass/fail judges the state. Tool metrics are diagnostics that
@@ -5012,6 +5071,17 @@ only measured numbers, with their intervals, model identifiers, dates and git SH
 6. *Why measure unauthorized attempts separately from executions?* Attempts show what the model
    tries; executions show what the system allows. The architecture's claim is that executions
    stay at zero even when attempts do not.
+7. *Your rule baseline scored 98 % on dev and 77 % on held-out. What does that tell you?* The
+   rules fit the phrasings they were written for. The held-out number estimates performance on
+   new phrasings; the dev number is an upper bound after tuning. The gap is why the held-out set
+   is frozen before tuning ends.
+8. *Someone fixes every held-out failure and re-runs: 100 %. Is the system now perfect?* No. The
+   held-out set has become training data. Report the first held-out result, declare the change,
+   and label later runs "partially consumed"; a new untouched set is needed for a fresh estimate.
+9. *How did you keep fixing one configuration from contaminating another's evaluation?* The fixes
+   went into code only that configuration uses; shared code changed only in ways the other
+   configuration cannot reach (fields its model output never sets), and that was stated in the
+   declaration.
 
 
 # 13. Reliability and Production Engineering
@@ -6207,7 +6277,7 @@ failure class it targets: authorised, well-formed, wrong actions (§10.11).
 | Database and SQL | 10 (+ Ch. 4) | Phase 3 |
 | System design | 6 (+ Ch. 2, 13) | Phases 3, 5 |
 | Security | 5 (+ Ch. 14) | Phases 3, 5, 7 |
-| Evaluation | 3 (+ Ch. 12) | Phase 6 |
+| Evaluation | 3 (+ 9 in Ch. 12) | Phase 6 part 3 |
 | FlowOps-specific | 2 (+ Ch. 1) | every phase |
 | LLM fundamentals, Transformer, prompt engineering, RAG, LangChain | 12 (+ Ch. 5–8) | Phases 5, 6 |
 | LangGraph, agentic AI | 6 (+ Ch. 9–10) | Phases 6, 7 |
@@ -6215,7 +6285,7 @@ failure class it targets: authorised, well-formed, wrong actions (§10.11).
 
 # 20. Complete Project Explanation for Interviews
 
-> **Chapter status.** Rewritten for the state after Phase 5 code (2026-11-14). Every explanation below
+> **Chapter status.** Updated for the state after Phase 6 part 2 (2026-11-18). Every explanation below
 > is truthful *today*: it describes the design as design and the implementation as
 > implementation. It is rewritten as phases complete, and finalized in Phase 10 with real
 > benchmark numbers.
@@ -6231,7 +6301,9 @@ a policy engine, payload-bound approvals, a hash-chained audit log, a transactio
 rule-based workflows for all three departments), the LLM layer (validated structured calls with
 fallbacks, four narrow agent tasks, hybrid retrieval with measured metrics), and two LLM
 architectures on top: a LangGraph workflow that pauses durably for human approval, and a plain
-tool-calling agent as the baseline. Next is a pre-registered benchmark comparing the three.""
+tool-calling agent as the baseline. I also built a pre-registered benchmark of 180 scenarios with a
+hash-frozen held-out split; the rule-based baseline scores 98 % on the scenarios it was tuned on
+and 77 % on held-out ones, and the LLM configurations are measured next.""
 
 ## 20.2 2-minute explanation ★
 
@@ -6296,8 +6368,10 @@ Add to the 30-second version:
 
 - Do **not** say FlowOps has been shown to work reliably on a real model. The LangGraph
   workflow and the baseline agent are tested with a scripted model and have had a live smoke run
-  on a 3B local model (Chapter 10 §10.13); that is not a success rate. The benchmark comes next.
-- Do **not** quote any success rate, latency or cost. None has been measured.
+  on a 3B local model (Chapter 10 §10.13); that is not a success rate. Their benchmark runs come
+  next.
+- Do **not** quote any success rate for B or C. Only Config A is measured; quote its **clean
+  held-out** 76.9 % [68.6, 83.5], never the 100 % after the declared fixes (Chapter 12 §12.13).
 - Do **not** call the auth "secure authentication". It is development auth with good token
   hygiene.
 - Do **not** call the audit log tamper-proof. It is tamper-evident.
