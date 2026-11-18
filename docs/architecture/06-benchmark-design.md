@@ -361,3 +361,10 @@ was run on any held-out scenario before the manifest was committed.
   ₹1,00,000, which no code implements. The request now says photos are attached, so the expected
   replacement is right under both readings. Held-out SUP-034 states the evidence the same way.
 
+**Declared held-out changes.** Changes made after looking at held-out failures are listed in
+`benchmark/reports/heldout_declarations.md` (date, git, configs, change) before they are coded.
+Every later held-out report for a listed configuration carries a "partially consumed" banner and
+the list in its JSON (`meta.heldout_declarations`); the citable held-out result for that
+configuration is its last report before the first declaration. Config A was declared on
+2026-11-18 (clean result: `20261118-1928-A-heldout`, TSR 76.9%).
+

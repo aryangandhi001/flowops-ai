@@ -680,3 +680,15 @@ be refunded") was read as a replacement request and a replacement was shipped. 2
 failures are requests the rules did not understand at all (clarify). Nothing was changed after
 reading these failures.
 
+**Held-out failures fixed at the owner's request (declared).** The owner asked for all 28 failures
+to be fixed. Under 06 §6 that consumes the held-out split for Config A, so the change was declared
+*before* coding in the new `benchmark/reports/heldout_declarations.md`; `cli.declarations_for()`
+now puts a "partially consumed" banner on every later held-out report for a declared config
+(test in `test_bench_stats.py`). Fixes stayed in A-only code (parser, driver enrichment: known
+company by full or unique first name, quote product from the company's only open opportunity,
+follow-up resubmissions → no second lead); the two shared-playbook edits only read new optional
+`Parsed` fields (`budget`, `line_quantities`) that C's LLM path never sets, so **C's held-out split
+stays clean**. Result: dev 59/59 (CRS-008 fixed by the follow-up rule), held-out 121/121
+(`20261118-1939-A-heldout`, bannered), UCA 0. **The citable Config A held-out number remains the
+clean first run: 76.9% [68.6, 83.5].** A is now fitted to all 180 scenarios.
+

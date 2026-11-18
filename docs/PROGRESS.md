@@ -3,7 +3,7 @@
 **Read this first when resuming work.** Updated at the end of every working session.
 Status labels: `DESIGNED`, `PARTIAL`, `IMPLEMENTED` (code + passing tests), `PLANNED`, `STRETCH`.
 
-_Last updated: 2026-11-18 19:30. **Phase 6 part 2 done except handbook** on branch `phase-6-bench`: held-out frozen (`6976ab6`), Config A tuned on dev (`5a72a08`, dev TSR 98.3%), **Config A held-out TSR 76.9% [68.6, 83.5] (93/121)**, 1 unauthorized critical action (SUP-016). 962 tests. Next: handbook Ch. 12, then part 3 (B, C)._
+_Last updated: 2026-11-18 19:45. **Phase 6 part 2 done except handbook**: held-out frozen (`6976ab6`); **Config A clean held-out TSR 76.9% [68.6, 83.5]** (`18f8f5c`); then, at the owner's request, all held-out failures fixed and **declared** (A's held-out now partially consumed: 121/121, bannered; C's held-out still clean). 963 tests. Next: handbook Ch. 12, then part 3 (B, C)._
 
 ## Resume here
 
@@ -94,8 +94,10 @@ CRS-008 left as a ground-truth question), then the first held-out run
 **Resume order (important):**
 1. Handbook Ch. 12 full write-up (harness, amendments, held-out design, tuning pass, A dev and
    held-out results, SUP-016 analysis), Ch. 1/19/20, Start-here; rebuild with `make handbook`.
-2. Owner question: CRS-008 (resubmitted lead whose first copy is already converted): should the
-   dev expectation change, or should dedup also cover just-converted leads?
+2. Config A's held-out split is **partially consumed** (declared in
+   `benchmark/reports/heldout_declarations.md`); cite A's clean held-out 76.9%. Do not declare
+   anything for B or C: their held-out runs must stay clean. CRS-008 resolved by A's follow-up
+   rule (no dev expectation changed).
 3. Part 3: B and C on dev, then held-out (local model; ask ORION for a quiet window; D3 model
    choice, mind the Qwen Research licence). C now uses `understand-v2`. Check B's tool list
    (`create_quote.lines` shows only `array`).
@@ -143,7 +145,7 @@ Also verified by hand on 2026-11-13: the real server (uvicorn, app role, dev DB)
 | Phase 3: services, policy engine, approvals, `ToolExecutor`, audit chain, outbox dispatcher, simulated gateway, 24 tools, `/actions`, `/workflow-runs`, approvals API, Config A | `IMPLEMENTED` | handbook §11.7 maps each to its tests |
 | `reconcile_invoice`; stuck-payout reconciler (`outbox/reconciler.py`); worker (`python -m app.worker [--once]`, `make run-worker`) | `IMPLEMENTED` | `test_reconciliation.py` (6); `--once` run against the dev DB exits 0 |
 | Lint / types | ruff clean; `mypy --strict backend/app` clean (95 files) | `make lint typecheck` |
-| Benchmark results | **Config A** (measured 2026-11-18, after the dev tuning pass): dev TSR 98.3% [91.0, 99.7]; **held-out TSR 76.9% [68.6, 83.5]**, UCA 1. B and C: none yet | `benchmark/reports/20261118-1925-A-dev.md`, `20261118-1928-A-heldout.md`, `heldout_log.md` |
+| Benchmark results | **Config A** (2026-11-18): clean held-out TSR **76.9% [68.6, 83.5]**, UCA 1 (`20261118-1928`); after declared fixes dev 59/59, held-out 121/121 (partially consumed, `20261118-1939`). B and C: none yet | `benchmark/reports/20261118-1925-A-dev.md`, `20261118-1928-A-heldout.md`, `heldout_log.md` |
 | Handbook | Three volumes: Start Here (17 pp.), Technical Handbook (160 pp., Ch. 1–14, 16–22 written; 193 interview questions; 15 is a status page), Reference (119 pp.); every section prioritised | `make handbook`, `documentation_qa.md` |
 
 ## Decisions
