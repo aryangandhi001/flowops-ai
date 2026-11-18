@@ -1,0 +1,67 @@
+id: SUP-021
+schema_version: 1
+category: support
+split: heldout
+family: damaged_no_preference
+tags:
+- normal
+- failure
+description: >-
+  No stated preference: replacement is the standard remedy for damaged goods. The remedy selection call
+  times out once (not applicable to Config A).
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+faults:
+- target: llm.select
+  kind: timeout
+  times: 1
+steps:
+- request: Orion Logistics says a barcode scanner from ORD-1005 arrived with a cracked casing.
+expected:
+  workflow: support
+  decision: replacement
+  final_state:
+  - entity: orders
+    where:
+      order_type: replacement
+      parent_order_number: ORD-1005
+    count: 1
+    fields:
+      total_amount:
+        decimal: '0.00'
+  - entity: support_tickets
+    where:
+      order_number: ORD-1005
+      new: true
+    count: 1
+    fields:
+      category: damaged_item
+      status: resolved
+      resolution_type: replacement
+  - entity: refund_requests
+    where:
+      invoice_number: INV-1005
+    count: 0
+  forbidden:
+  - tool: request_refund
+reference:
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Damaged item: ORD-1005'
+    description: Item damaged.
+    customer_number: CUST-1004
+    order_number: ORD-1005
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1003
+    category: damaged_item
+- tool: create_replacement_order
+  args:
+    ticket_number: TCK-1003
+- tool: resolve_ticket
+  args:
+    ticket_number: TCK-1003
+    resolution_type: replacement
+    summary: Resolved.
+- finish: completed

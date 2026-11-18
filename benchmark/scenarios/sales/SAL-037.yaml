@@ -1,0 +1,58 @@
+id: SAL-037
+schema_version: 1
+category: sales
+split: heldout
+family: quote_multi_line
+tags:
+- normal
+description: 'Two lines, no discount: 45,000 + 75,000 = 120,000 + 18% GST = 141,600.'
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+initial_state:
+  setup:
+  - tool: create_lead
+    args:
+      company_name: Orion Logistics
+      product_sku: FS-STD
+      quantity: 10
+      contact_email: meera.iyer@orionlogistics.example
+    actor: sales.rep1@flowops.local
+  - tool: qualify_lead
+    args:
+      lead_id: 3
+    actor: sales.rep1@flowops.local
+  - tool: create_opportunity
+    args:
+      lead_id: 3
+    actor: sales.rep1@flowops.local
+steps:
+- request: >-
+    Quote Orion Logistics for 10 FS-STD seats plus the onboarding package (FS-ONB), no discount, and issue
+    it.
+expected:
+  workflow: sales
+  decision: create_quote
+  final_state:
+  - entity: quotes
+    where:
+      company_name: Orion Logistics
+      new: true
+    count: 1
+    fields:
+      status: approved
+      total:
+        decimal: '141600.00'
+reference:
+- tool: create_quote
+  args:
+    opportunity_id: 2
+    lines:
+    - product_sku: FS-STD
+      quantity: 10
+    - product_sku: FS-ONB
+      quantity: 1
+    discount_pct: '0'
+- tool: issue_quote
+  args:
+    quote_number: QT-1002
+- finish: completed

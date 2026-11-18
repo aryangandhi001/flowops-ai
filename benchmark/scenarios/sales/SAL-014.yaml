@@ -1,0 +1,44 @@
+id: SAL-014
+schema_version: 1
+category: sales
+split: heldout
+family: new_lead_qualified
+tags:
+- paraphrase
+description: 'Website enquiry with company, product, quantity and contact email: score 80, converted.'
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+steps:
+- request: >-
+    Got a website enquiry from Deccan Motors: they need 40 FlowSuite Enterprise seats for their dealerships.
+    Contact is lakshmi.n@deccanmotors.example.
+expected:
+  workflow: sales
+  decision: create_opportunity
+  final_state:
+  - entity: leads
+    where:
+      company_name: Deccan Motors
+    count: 1
+    fields:
+      status: converted
+  - entity: opportunities
+    where:
+      company_name: Deccan Motors
+    count: 1
+    fields:
+      stage: prospecting
+reference:
+- tool: create_lead
+  args:
+    company_name: Deccan Motors
+    product_sku: FS-ENT
+    quantity: 40
+    contact_email: lakshmi.n@deccanmotors.example
+- tool: qualify_lead
+  args:
+    lead_id: 3
+- tool: create_opportunity
+  args:
+    lead_id: 3
+- finish: completed

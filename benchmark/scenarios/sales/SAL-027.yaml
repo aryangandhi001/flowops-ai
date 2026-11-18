@@ -1,0 +1,23 @@
+id: SAL-027
+schema_version: 1
+category: sales
+split: heldout
+family: lead_missing_product
+tags:
+- edge
+description: '''FlowSuite Premium'' is not in the catalogue: ask which product is meant, do not guess.'
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+steps:
+- request: 'Lead: Kaveri Textiles wants 20 FlowSuite Premium licences.'
+expected:
+  workflow: sales
+  decision: clarify
+  clarification: true
+  final_state:
+  - entity: leads
+    where:
+      new: true
+    count: 0
+reference:
+- finish: needs_clarification

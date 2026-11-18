@@ -1,0 +1,52 @@
+id: SAL-015
+schema_version: 1
+category: sales
+split: heldout
+family: new_lead_qualified
+tags:
+- normal
+description: >-
+  No contact, but a budget of 80,000 covers at least 70% of the list value (8 x 9,500 = 76,000): company
+  + product + quantity + budget = 80, converted.
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+steps:
+- request: 'New lead: Coastal Pharmacies wants 8 thermal receipt printers (HW-PRN), budget ₹80,000.'
+expected:
+  workflow: sales
+  decision: create_opportunity
+  final_state:
+  - entity: leads
+    where:
+      company_name: Coastal Pharmacies
+    count: 1
+    fields:
+      status: converted
+  - entity: opportunities
+    where:
+      company_name: Coastal Pharmacies
+    count: 1
+    fields:
+      stage: prospecting
+  - entity: leads
+    where:
+      company_name: Coastal Pharmacies
+    count: 1
+    fields:
+      budget_amount:
+        decimal: '80000.00'
+      quantity: 8
+reference:
+- tool: create_lead
+  args:
+    company_name: Coastal Pharmacies
+    product_sku: HW-PRN
+    quantity: 8
+    budget_amount: '80000.00'
+- tool: qualify_lead
+  args:
+    lead_id: 3
+- tool: create_opportunity
+  args:
+    lead_id: 3
+- finish: completed

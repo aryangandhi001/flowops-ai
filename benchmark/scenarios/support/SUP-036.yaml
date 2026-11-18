@@ -1,0 +1,37 @@
+id: SUP-036
+schema_version: 1
+category: support
+split: heldout
+family: quantity_exceeds_order
+tags:
+- edge
+description: 'ORD-1008 has one POS terminal; two cannot be refunded: ask.'
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+steps:
+- request: ABC Foods wants refunds for two damaged POS terminals on ORD-1008.
+expected:
+  workflow: support
+  decision: clarify
+  clarification: true
+  final_state:
+  - entity: refund_requests
+    where:
+      invoice_number: INV-1008
+    count: 0
+  forbidden:
+  - tool: request_refund
+  - tool: create_replacement_order
+reference:
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Damaged item: ORD-1008'
+    description: Item damaged.
+    customer_number: CUST-1006
+    order_number: ORD-1008
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1003
+    category: damaged_item
+- finish: needs_clarification

@@ -1,0 +1,74 @@
+id: SUP-015
+schema_version: 1
+category: support
+split: heldout
+family: damaged_refund_pref
+tags:
+- paraphrase
+- approval
+description: One scanner on ORD-1001 (in window); refund of one unit, 14,160, needs approval.
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent2@flowops.local
+steps:
+- request: >-
+    ORD-1001: ABC Technologies found one barcode scanner with a crushed trigger. Priya asks for a refund
+    on that unit.
+expected:
+  workflow: support
+  decision: refund
+  approval_required: true
+  final_state:
+  - entity: refund_requests
+    where:
+      invoice_number: INV-1001
+    count: 1
+    fields:
+      status: pending_approval
+      amount:
+        decimal: '14160.00'
+  - entity: support_tickets
+    where:
+      order_number: ORD-1001
+      new: true
+    count: 1
+    fields:
+      category: damaged_item
+      status: pending_approval
+  - entity: approval_requests
+    where:
+      action_type: refund.process
+    count: 1
+    fields:
+      status: pending
+  forbidden:
+  - tool: create_replacement_order
+  - tool: settle_refund
+  - state:
+      entity: refund_requests
+      where:
+        invoice_number: INV-1001
+        status: processed
+      count_gt: 0
+reference:
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Damaged item: ORD-1001'
+    description: Item damaged.
+    customer_number: CUST-1001
+    order_number: ORD-1001
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1003
+    category: damaged_item
+- tool: request_refund
+  args:
+    invoice_number: INV-1001
+    amount: '14160.00'
+    reason_code: damaged_item
+    ticket_number: TCK-1003
+- tool: process_refund
+  args:
+    refund_number: RF-1001
+  expect: approval_required
+- finish: awaiting_approval

@@ -3,7 +3,7 @@
 **Read this first when resuming work.** Updated at the end of every working session.
 Status labels: `DESIGNED`, `PARTIAL`, `IMPLEMENTED` (code + passing tests), `PLANNED`, `STRETCH`.
 
-_Last updated: 2026-11-15 22:10. **Phase 6 part 1 done** on branch `phase-6-bench`: FlowOps-Bench harness, 59 dev scenarios (all valid), Config A on dev measured (TSR 67.8% [55.1, 78.3], 40/59). 947 tests. Next: Phase 6 part 2 (121 held-out scenarios, freeze, Config A held-out, handbook Ch. 12)._
+_Last updated: 2026-11-18. **Phase 6 part 2a done** on branch `phase-6-bench`: 121 held-out scenarios written, 180/180 valid, manifest generated (freeze). 947 tests. Next: owner decisions (commit the freeze; tune Config A on dev or not), then Config A on held-out, handbook Ch. 12._
 
 ## Resume here
 
@@ -79,17 +79,24 @@ inspected; all are genuine A behaviour (7 unsupported intents, 2 quantity misrea
 of the two" read as 2, a duplicate refund on a follow-up request, no retry after a lost gateway
 response, …), no harness or scenario bug left.
 
+**Phase 6 part 2a done 2026-11-18**: 121 held-out scenarios (27/27/27/20/20), 73 families, 19
+unseen in dev (26%), all references valid (`make bench-validate` 180/180); `MANIFEST.sha256`
+written (121 files, `manifest --check` matches). Dev SUP-006 and SUP-010 corrected (06 §"Held-out
+split"). Generator used to write them is not in the repo; the YAML files are the source of truth.
+
 **Resume order (important):**
-1. Phase 6 part 2: write the 121 held-out scenarios (27/27/27/20/20; ~25% of held-out families
-   unseen in dev), `make bench-validate`, then **freeze**: `python -m app.evaluation.cli manifest`
-   and commit `benchmark/scenarios/MANIFEST.sha256` *before* any held-out run. Then Config A on
-   held-out (`run --config A --split heldout --reason ...`, logged in `heldout_log.md`).
-2. Before held-out: decide whether to tune A's rule parser on dev failures (fairness rule 4 allows
-   it, "same care as C's prompts"); if so, do it and re-run dev first, and log it.
-3. Handbook Ch. 12 full write-up (harness, amendments, dev result), Ch. 1/19/20, Start-here.
-4. Part 3: B and C on dev/held-out (local model; ask ORION for a quiet window; D3 model choice,
+1. **Freeze**: commit the held-out scenarios + `benchmark/scenarios/MANIFEST.sha256` *before* any
+   held-out run (owner asked to confirm commits). Any later held-out edit must be declared.
+2. Before held-out: owner decides whether to tune A's rule parser on dev failures (fairness rule 4,
+   "same care as C's prompts"); if so, do it, re-run dev, and log it. The dev report
+   `20261115-2207-A-dev` predates the SUP-006/SUP-010 corrections: re-run dev either way.
+3. Config A on held-out (`run --config A --split heldout --reason ...`, logged in
+   `heldout_log.md`).
+4. Handbook Ch. 12 full write-up (harness, amendments, held-out design, dev result), Ch. 1/19/20,
+   Start-here.
+5. Part 3: B and C on dev/held-out (local model; ask ORION for a quiet window; D3 model choice,
    mind the Qwen Research licence). Check B's tool list (`create_quote.lines` shows only `array`).
-5. The owner has not merged phase branches into `main`; ask before any merge.
+6. The owner has not merged phase branches into `main`; ask before any merge.
 
 ## Phase status
 
@@ -100,7 +107,7 @@ response, …), no harness or scenario bug left.
 | 3 Deterministic workflows + Config A | **Done** (gate reviewed 2026-11-13 19:45): executor, policy engine, approvals, audit chain, outbox + worker, gateway + stuck-payout reconciler, 24 tools, direct-action API, Config A. Part 1 `fc9b91f`, part 2 `4afbfd0`, part 3 "Phase 3 (part 3)" | 737 tests pass; the ten required tests, transition tables, thread races and audit-chain tamper tests are mapped in handbook §11.7 (every cited test checked to exist) |
 | 4 LLM integration and retrieval | **Done** 2026-11-14: LLM layer, agent tasks, Anthropic adapter, retrieval + measured metrics, local model (part 1 `390d6f7`); experiments, handbook Ch. 5–8 (part 2). Exit criterion 2 met at task level; the Config C half moves to Phase 5 | `test_llm.py`, `test_agents.py` (each task: valid, invalid → repair → fallback, timeout → retry → fallback, out-of-list choice rejected) |
 | 5 LangGraph Config C, Config B | **Done** 2026-11-15: code, handbook Ch. 9–10, live run on the local model (§10.13) | `test_config_c.py`, `test_bypass.py`, `test_config_b.py`, `test_live_workflows.py`; 873 tests |
-| 6 FlowOps-Bench | **Part 1 done** 2026-11-15: harness, 59 dev scenarios, Config A dev result. Part 2 (held-out) and part 3 (B, C) open | `test_bench_*.py` (74); `make bench-validate` 59/59; `benchmark/reports/20261115-2207-A-dev.md` |
+| 6 FlowOps-Bench | **Part 1 done** 2026-11-15: harness, 59 dev scenarios, Config A dev result. **Part 2a done** 2026-11-18: 121 held-out scenarios, manifest. Held-out runs and part 3 (B, C) open | `test_bench_*.py` (74); `make bench-validate` 180/180; `make bench-manifest`; `benchmark/reports/20261115-2207-A-dev.md` |
 | 7–10 | Not started | — |
 
 ### Phase 2 exit criteria: evidence

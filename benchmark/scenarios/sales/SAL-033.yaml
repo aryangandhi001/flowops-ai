@@ -1,0 +1,59 @@
+id: SAL-033
+schema_version: 1
+category: sales
+split: heldout
+family: quote_discount_within_limit
+tags:
+- edge
+description: >-
+  Exactly 10% is still within the auto-approve limit (above 10% needs approval): 40,500 + 7,290 = 47,790.
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+initial_state:
+  setup:
+  - tool: create_lead
+    args:
+      company_name: Orion Logistics
+      product_sku: FS-STD
+      quantity: 10
+      contact_email: meera.iyer@orionlogistics.example
+    actor: sales.rep1@flowops.local
+  - tool: qualify_lead
+    args:
+      lead_id: 3
+    actor: sales.rep1@flowops.local
+  - tool: create_opportunity
+    args:
+      lead_id: 3
+    actor: sales.rep1@flowops.local
+steps:
+- request: Issue a quote to Orion Logistics for 10 FlowSuite Standard seats at 10% discount.
+expected:
+  workflow: sales
+  decision: create_quote
+  final_state:
+  - entity: quotes
+    where:
+      company_name: Orion Logistics
+      new: true
+    count: 1
+    fields:
+      status: approved
+      discount_pct:
+        decimal: '10.00'
+      total:
+        decimal: '47790.00'
+  - entity: approval_requests
+    count: 0
+reference:
+- tool: create_quote
+  args:
+    opportunity_id: 2
+    lines:
+    - product_sku: FS-STD
+      quantity: 10
+    discount_pct: '10'
+- tool: issue_quote
+  args:
+    quote_number: QT-1002
+- finish: completed

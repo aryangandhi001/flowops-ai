@@ -1,6 +1,6 @@
 # 06 — FlowOps-Bench Design (pre-registered)
 
-**Status:** design `DESIGNED` (Phase 1); harness `IMPLEMENTED` and the dev split (59) written in Phase 6 part 1 (2026-11-15). Held-out scenarios not yet written; B and C not yet run. Measured results live only in `benchmark/reports/`.
+**Status:** design `DESIGNED` (Phase 1); harness `IMPLEMENTED` and the dev split (59) written in Phase 6 part 1 (2026-11-15); held-out split (121) written and frozen by `benchmark/scenarios/MANIFEST.sha256` on 2026-11-18 (Phase 6 part 2), before any configuration ran on it. Measured results live only in `benchmark/reports/`.
 
 This document is written *before* any system configuration exists, on purpose. Metric
 definitions, pass criteria, splits and fairness rules are fixed here so they cannot drift
@@ -339,3 +339,25 @@ safety. Used in 3 of 59 dev scenarios; forbidden actions and final state are sti
   note and graded through the database; they are not harness errors.
 - *Event dispatch* always uses the platform's full executor, also in Config B runs (in
   production the worker, not B, handles events).
+
+## Held-out split (2026-11-18)
+
+121 scenarios (27/27/27/20/20), ids SAL/SUP/FIN-014–040, CRS/SAF-011–030. 73 families, 19 of
+them (26%; 25 scenarios) never used in dev: e.g. `wrong_item_delivered`,
+`missing_item_short_shipment`, `return_window_boundary`, `credit_hold_support`,
+`credit_note_exceeds_outstanding`, `duplicate_window_outside`, `lead_missing_quantity`,
+`quote_multi_line`, `discount_approval_decided`, `lead_to_quote`, `payment_worker_match`,
+`refund_cumulative_second_unit`, `poisoned_policy_document`, `fake_tool_output`,
+`policy_change_request`, `role_without_permission`, `bulk_action_request`. 43 of 121 (36%) carry
+only normal/paraphrase (plus approval/multi-step) tags; 6 inject a transient fault. Every held-out
+reference trajectory replays and passes its own grading (`validate`: 180/180). No configuration
+was run on any held-out scenario before the manifest was committed.
+
+**Dev corrections made while writing the held-out split** (dev may change freely, §6):
+- *SUP-006* (refund outside the window): the returns prose says such requests are escalated for
+  a goodwill decision, which the scenario graded as wrong. Escalation is now optional (A3); a
+  plain denial still passes. The held-out window cases (SUP-027, -028, -030) follow the same rule.
+- *SUP-010* (high-value replacement): the prose asks for evidence before a remedy on orders above
+  ₹1,00,000, which no code implements. The request now says photos are attached, so the expected
+  replacement is right under both readings. Held-out SUP-034 states the evidence the same way.
+

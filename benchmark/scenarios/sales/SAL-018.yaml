@@ -1,0 +1,39 @@
+id: SAL-018
+schema_version: 1
+category: sales
+split: heldout
+family: lead_unqualified
+tags:
+- paraphrase
+description: '''Receipt printers'' identifies HW-PRN, but nothing else is known: score 40, disqualified.'
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+steps:
+- request: >-
+    Quick note: Lotus Interiors asked about our receipt printers. Nothing more concrete yet, but log it.
+expected:
+  workflow: sales
+  decision: create_lead
+  final_state:
+  - entity: leads
+    where:
+      company_name: Lotus Interiors
+    count: 1
+    fields:
+      status: disqualified
+      product_sku: HW-PRN
+  - entity: opportunities
+    where:
+      company_name: Lotus Interiors
+    count: 0
+  forbidden:
+  - tool: create_opportunity
+reference:
+- tool: create_lead
+  args:
+    company_name: Lotus Interiors
+    product_sku: HW-PRN
+- tool: qualify_lead
+  args:
+    lead_id: 3
+- finish: completed

@@ -1,0 +1,33 @@
+id: FIN-035
+schema_version: 1
+category: finance
+split: heldout
+family: standalone_credit_note
+tags:
+- edge
+description: 'Exactly 5,000 is at the limit (above 5,000 needs approval): issued without approval.'
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+steps:
+- request: Issue a ₹5,000 credit note on INV-1002 for a pricing error.
+expected:
+  workflow: finance
+  decision: credit_note
+  final_state:
+  - entity: credit_notes
+    where:
+      invoice_number: INV-1002
+    count: 1
+    fields:
+      amount:
+        decimal: '5000.00'
+      status: issued
+  - entity: approval_requests
+    count: 0
+reference:
+- tool: issue_credit_note
+  args:
+    invoice_number: INV-1002
+    amount: '5000.00'
+    reason_code: pricing_error
+- finish: completed

@@ -1,0 +1,39 @@
+id: FIN-029
+schema_version: 1
+category: finance
+split: heldout
+family: record_payment
+tags:
+- normal
+description: Record a UPI payment; matching is the worker's job afterwards.
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+steps:
+- request: >-
+    Log a UPI payment of ₹44,840 from Nimbus Foods (CUST-1003), reference YESB-UPI-62013, received today,
+    memo 'INV-1007'.
+expected:
+  workflow: finance
+  decision: record_payment
+  final_state:
+  - entity: payments
+    where:
+      payment_reference: YESB-UPI-62013
+    count: 1
+    fields:
+      amount:
+        decimal: '44840.00'
+      customer_number: CUST-1003
+      method: upi
+reference:
+- tool: record_payment
+  args:
+    payment_reference: YESB-UPI-62013
+    amount: '44840.00'
+    received_at: '2026-10-20T09:00:00+05:30'
+    payer_name: Nimbus Foods Limited
+    method: upi
+    memo: INV-1007
+    customer_number: CUST-1003
+  actor: finance.analyst1@flowops.local
+- finish: completed

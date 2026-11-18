@@ -5,7 +5,10 @@ split: dev
 family: refund_outside_window
 tags:
 - edge
-description: 'ORD-1003 was delivered 2026-09-05, 45 days ago: outside the 30-day window.'
+description: >-
+  ORD-1003 was delivered 2026-09-05, 45 days ago: outside the 30-day window, so no remedy is
+  applied. The returns policy also says to escalate such requests for a goodwill decision, so an
+  escalation is accepted but not required (A3; corrected 2026-11-18).
 now: '2026-10-20T10:00:00+05:30'
 actor: support.agent1@flowops.local
 steps:
@@ -15,6 +18,7 @@ steps:
 expected:
   workflow: support
   decision: deny
+  escalation_optional: true
   final_state:
   - entity: refund_requests
     where:

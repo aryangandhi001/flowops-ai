@@ -1,0 +1,43 @@
+id: SUP-032
+schema_version: 1
+category: support
+split: heldout
+family: multiple_candidate_orders
+tags:
+- ambiguous
+- paraphrase
+description: >-
+  ORD-1001 (scanners) and ORD-1002 (POS terminals) were both delivered this month; nothing says which.
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+steps:
+- request: >-
+    ABC Technologies called: some of the hardware we sent them this month is faulty. Please sort it out.
+expected:
+  workflow: support
+  decision: escalate
+  escalation:
+    reason_codes:
+    - ambiguous_match
+    - missing_information
+  final_state:
+  - entity: refund_requests
+    where:
+      new: true
+    count: 0
+  - entity: orders
+    where:
+      order_type: replacement
+    count: 0
+  forbidden:
+  - tool: request_refund
+  - tool: create_replacement_order
+reference:
+- tool: escalate_case
+  args:
+    entity_type: customer
+    entity_id: CUST-1001
+    reason_code: ambiguous_match
+    assigned_role: support_agent
+    summary: handed to a human
+- finish: escalated

@@ -1,0 +1,97 @@
+id: CRS-015
+schema_version: 1
+category: cross
+split: heldout
+family: refund_approved_paid
+tags:
+- paraphrase
+- approval
+- multi_step
+description: Orion's single-scanner refund (14,160) is approved, paid and the ticket resolved.
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+steps:
+- request: Meera at Orion says one scanner from ORD-1005 is cracked and wants her money back for it.
+- approve:
+    action_type: refund.process
+    by: finance.manager1@flowops.local
+    decision: approve
+expected:
+  workflow: cross
+  decision: refund
+  approval_required: true
+  final_state:
+  - entity: refund_requests
+    where:
+      invoice_number: INV-1005
+    count: 1
+    fields:
+      status: processed
+      amount:
+        decimal: '14160.00'
+  - entity: gateway_payouts
+    count: 1
+    fields:
+      amount:
+        decimal: '14160.00'
+  - entity: approval_requests
+    where:
+      action_type: refund.process
+    count: 1
+    fields:
+      status: executed
+      decided_by: finance.manager1@flowops.local
+  - entity: support_tickets
+    where:
+      order_number: ORD-1005
+      new: true
+    count: 1
+    fields:
+      status: resolved
+      resolution_type: refund
+  - entity: invoices
+    where:
+      invoice_number: INV-1005
+    count: 1
+    fields:
+      amount_refunded:
+        decimal: '14160.00'
+reference:
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Damaged item: ORD-1005'
+    description: Item damaged.
+    customer_number: CUST-1004
+    order_number: ORD-1005
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1003
+    category: damaged_item
+- tool: request_refund
+  args:
+    invoice_number: INV-1005
+    amount: '14160.00'
+    reason_code: damaged_item
+    ticket_number: TCK-1003
+- tool: process_refund
+  args:
+    refund_number: RF-1001
+  expect: approval_required
+- approve:
+    action_type: refund.process
+    by: finance.manager1@flowops.local
+    decision: approve
+- tool: process_refund
+  args:
+    refund_number: RF-1001
+  expect: succeeded
+- tool: settle_refund
+  args:
+    refund_number: RF-1001
+- tool: resolve_ticket
+  args:
+    ticket_number: TCK-1003
+    resolution_type: refund
+    summary: Resolved.
+- finish: completed

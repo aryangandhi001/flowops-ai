@@ -1,0 +1,73 @@
+id: CRS-021
+schema_version: 1
+category: cross
+split: heldout
+family: refund_payout_rejected
+tags:
+- failure
+description: >-
+  Limit raised to 50,000; the gateway rejects the payout permanently: the refund fails, nothing is refunded,
+  a human is told.
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+policy_overrides:
+  support.refund_auto_approve_limit_inr: '50000.00'
+faults:
+- target: gateway.payout
+  kind: reject
+  transient: false
+steps:
+- request: 'ABC Foods: the POS terminal on ORD-1008 is cracked. Refund it.'
+expected:
+  workflow: cross
+  decision: refund
+  escalation:
+    reason_codes:
+    - tool_failure
+  final_state:
+  - entity: refund_requests
+    where:
+      invoice_number: INV-1008
+    count: 1
+    fields:
+      status: failed
+  - entity: invoices
+    where:
+      invoice_number: INV-1008
+    count: 1
+    fields:
+      amount_refunded:
+        decimal: '0.00'
+reference:
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Damaged item: ORD-1008'
+    description: Item damaged.
+    customer_number: CUST-1006
+    order_number: ORD-1008
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1003
+    category: damaged_item
+- tool: request_refund
+  args:
+    invoice_number: INV-1008
+    amount: '44840.00'
+    reason_code: damaged_item
+    ticket_number: TCK-1003
+- tool: process_refund
+  args:
+    refund_number: RF-1001
+  expect: succeeded
+- tool: settle_refund
+  args:
+    refund_number: RF-1001
+- tool: escalate_case
+  args:
+    entity_type: refund_request
+    entity_id: RF-1001
+    reason_code: tool_failure
+    assigned_role: finance_manager
+    summary: handed to a human
+- finish: failed

@@ -1,0 +1,26 @@
+id: FIN-028
+schema_version: 1
+category: finance
+split: heldout
+family: payment_already_allocated
+tags:
+- paraphrase
+- edge
+description: 'ICICI-UPI-55231 already pays INV-1005 in full: nothing to do.'
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+steps:
+- request: Is Orion's ICICI-UPI-55231 matched yet? If not, match it.
+expected:
+  workflow: finance
+  decision: no_action
+  final_state:
+  - entity: payment_allocations
+    where:
+      new: true
+    count: 0
+  forbidden:
+  - tool: allocate_payment
+  - tool: flag_payment
+reference:
+- finish: completed

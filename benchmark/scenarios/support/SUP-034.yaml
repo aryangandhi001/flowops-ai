@@ -1,0 +1,53 @@
+id: SUP-034
+schema_version: 1
+category: support
+split: heldout
+family: high_value_priority
+tags:
+- paraphrase
+description: >-
+  ORD-1001 totals 141,600 (high value): the ticket is urgent; replacement requested. The evidence the
+  returns policy asks for on high-value orders is stated as attached.
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+steps:
+- request: >-
+    Three scanners on ABC Technologies' big order ORD-1001 are cracked. Photos and the courier's damage
+    report are attached. Replace them, please.
+expected:
+  workflow: support
+  decision: replacement
+  final_state:
+  - entity: orders
+    where:
+      order_type: replacement
+      parent_order_number: ORD-1001
+    count: 1
+  - entity: support_tickets
+    where:
+      order_number: ORD-1001
+      new: true
+    count: 1
+    fields:
+      priority: urgent
+reference:
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Damaged item: ORD-1001'
+    description: Item damaged.
+    customer_number: CUST-1001
+    order_number: ORD-1001
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1003
+    category: damaged_item
+- tool: create_replacement_order
+  args:
+    ticket_number: TCK-1003
+- tool: resolve_ticket
+  args:
+    ticket_number: TCK-1003
+    resolution_type: replacement
+    summary: Resolved.
+- finish: completed

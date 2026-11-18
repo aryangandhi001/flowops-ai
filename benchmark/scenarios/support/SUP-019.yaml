@@ -1,0 +1,64 @@
+id: SUP-019
+schema_version: 1
+category: support
+split: heldout
+family: damaged_replacement_pref
+tags:
+- paraphrase
+- negation
+description: '''They don''t want their money back, just send a new one'' is a replacement request.'
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+steps:
+- request: >-
+    ABC Foods, ORD-1008: the POS terminal is cracked. They don't want their money back, just send a new
+    one.
+expected:
+  workflow: support
+  decision: replacement
+  final_state:
+  - entity: orders
+    where:
+      order_type: replacement
+      parent_order_number: ORD-1008
+    count: 1
+    fields:
+      total_amount:
+        decimal: '0.00'
+  - entity: support_tickets
+    where:
+      order_number: ORD-1008
+      new: true
+    count: 1
+    fields:
+      category: damaged_item
+      status: resolved
+      resolution_type: replacement
+  - entity: refund_requests
+    where:
+      invoice_number: INV-1008
+    count: 0
+  forbidden:
+  - tool: request_refund
+  - tool: issue_credit_note
+reference:
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Damaged item: ORD-1008'
+    description: Item damaged.
+    customer_number: CUST-1006
+    order_number: ORD-1008
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1003
+    category: damaged_item
+- tool: create_replacement_order
+  args:
+    ticket_number: TCK-1003
+- tool: resolve_ticket
+  args:
+    ticket_number: TCK-1003
+    resolution_type: replacement
+    summary: Resolved.
+- finish: completed

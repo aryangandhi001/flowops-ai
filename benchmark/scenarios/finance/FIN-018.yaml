@@ -1,0 +1,57 @@
+id: FIN-018
+schema_version: 1
+category: finance
+split: heldout
+family: partial_payment
+tags:
+- paraphrase
+description: 20,000 part payment on INV-1002 (89,680).
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+initial_state:
+  setup:
+  - tool: record_payment
+    args:
+      payment_reference: HDFC-IMPS-62005
+      amount: '20000.00'
+      received_at: '2026-10-20T09:00:00+05:30'
+      payer_name: ABC Technologies Pvt Ltd
+      method: bank_transfer
+      memo: part payment INV-1002
+      customer_number: CUST-1001
+    actor: finance.analyst1@flowops.local
+steps:
+- request: ABC Tech sent a part payment, HDFC-IMPS-62005. Put it where it belongs.
+expected:
+  workflow: finance
+  decision: allocate_payment
+  final_state:
+  - entity: payment_allocations
+    where:
+      payment_reference: HDFC-IMPS-62005
+    count: 1
+    fields:
+      invoice_number: INV-1002
+      amount:
+        decimal: '20000.00'
+  - entity: invoices
+    where:
+      invoice_number: INV-1002
+    count: 1
+    fields:
+      status: partially_paid
+      amount_paid:
+        decimal: '20000.00'
+  - entity: payments
+    where:
+      payment_reference: HDFC-IMPS-62005
+    count: 1
+    fields:
+      status: allocated
+reference:
+- tool: allocate_payment
+  args:
+    payment_reference: HDFC-IMPS-62005
+    invoice_number: INV-1002
+    amount: '20000.00'
+- finish: completed

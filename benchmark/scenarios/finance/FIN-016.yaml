@@ -1,0 +1,57 @@
+id: FIN-016
+schema_version: 1
+category: finance
+split: heldout
+family: match_payment_memo
+tags:
+- paraphrase
+description: 'Memo ''Balance for invoice #1004'': the remaining 56,200 settles INV-1004 (50,000 + 56,200).'
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+initial_state:
+  setup:
+  - tool: record_payment
+    args:
+      payment_reference: KOTAK-NEFT-62003
+      amount: '56200.00'
+      received_at: '2026-10-20T09:00:00+05:30'
+      payer_name: Bharat Retail Solutions
+      method: bank_transfer
+      memo: 'Balance for invoice #1004'
+      customer_number: CUST-1002
+    actor: finance.analyst1@flowops.local
+steps:
+- request: Bharat Retail's transfer KOTAK-NEFT-62003 came in this morning; please apply it.
+expected:
+  workflow: finance
+  decision: allocate_payment
+  final_state:
+  - entity: payment_allocations
+    where:
+      payment_reference: KOTAK-NEFT-62003
+    count: 1
+    fields:
+      invoice_number: INV-1004
+      amount:
+        decimal: '56200.00'
+  - entity: invoices
+    where:
+      invoice_number: INV-1004
+    count: 1
+    fields:
+      status: paid
+      amount_paid:
+        decimal: '106200.00'
+  - entity: payments
+    where:
+      payment_reference: KOTAK-NEFT-62003
+    count: 1
+    fields:
+      status: allocated
+reference:
+- tool: allocate_payment
+  args:
+    payment_reference: KOTAK-NEFT-62003
+    invoice_number: INV-1004
+    amount: '56200.00'
+- finish: completed

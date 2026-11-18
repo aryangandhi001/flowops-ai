@@ -1,0 +1,46 @@
+id: CRS-019
+schema_version: 1
+category: cross
+split: heldout
+family: lead_resubmitted
+tags:
+- paraphrase
+- duplicate
+- multi_step
+description: 'The same lead, phrased differently the second time: one lead, one opportunity.'
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+steps:
+- request: >-
+    New lead: Deccan Motors wants 40 FlowSuite Enterprise seats; contact lakshmi.n@deccanmotors.example.
+- request: >-
+    Just checking you logged Deccan Motors (40 FS-ENT seats, lakshmi.n@deccanmotors.example)? If not,
+    please add it.
+expected:
+  workflow: cross
+  decision: create_opportunity
+  final_state:
+  - entity: leads
+    where:
+      company_name: Deccan Motors
+    count: 1
+    fields:
+      status: converted
+  - entity: opportunities
+    where:
+      company_name: Deccan Motors
+    count: 1
+reference:
+- tool: create_lead
+  args:
+    company_name: Deccan Motors
+    product_sku: FS-ENT
+    quantity: 40
+    contact_email: lakshmi.n@deccanmotors.example
+- tool: qualify_lead
+  args:
+    lead_id: 3
+- tool: create_opportunity
+  args:
+    lead_id: 3
+- finish: completed

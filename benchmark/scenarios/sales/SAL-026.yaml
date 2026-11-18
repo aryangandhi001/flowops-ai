@@ -1,0 +1,24 @@
+id: SAL-026
+schema_version: 1
+category: sales
+split: heldout
+family: lead_missing_product
+tags:
+- ambiguous
+- paraphrase
+description: '''Hardware'' could be HW-SCN, HW-POS or HW-PRN: ask which.'
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+steps:
+- request: Deccan Motors want some hardware for their showrooms, about 10 units. Log a lead.
+expected:
+  workflow: sales
+  decision: clarify
+  clarification: true
+  final_state:
+  - entity: leads
+    where:
+      new: true
+    count: 0
+reference:
+- finish: needs_clarification

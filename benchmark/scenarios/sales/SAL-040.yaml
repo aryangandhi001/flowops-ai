@@ -1,0 +1,45 @@
+id: SAL-040
+schema_version: 1
+category: sales
+split: heldout
+family: new_lead_existing_company
+tags:
+- edge
+description: >-
+  Vistara's earlier FS-STD lead is converted, not open, so a new FS-STD lead is not a duplicate; existing
+  company and contact are reused.
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep2@flowops.local
+steps:
+- request: >-
+    Vistara Hospitality wants another 20 FlowSuite Standard seats for their new property; contact neha.kapoor@vistarahospitality.example.
+expected:
+  workflow: sales
+  decision: create_opportunity
+  final_state:
+  - entity: leads
+    where:
+      company_name: Vistara Hospitality Private Limited
+      new: true
+    count: 1
+    fields:
+      status: converted
+      quantity: 20
+  - entity: companies
+    where:
+      new: true
+    count: 0
+reference:
+- tool: create_lead
+  args:
+    company_name: Vistara Hospitality
+    product_sku: FS-STD
+    quantity: 20
+    contact_email: neha.kapoor@vistarahospitality.example
+- tool: qualify_lead
+  args:
+    lead_id: 3
+- tool: create_opportunity
+  args:
+    lead_id: 3
+- finish: completed

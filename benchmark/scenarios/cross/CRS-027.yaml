@@ -1,0 +1,102 @@
+id: CRS-027
+schema_version: 1
+category: cross
+split: heldout
+family: refund_cumulative_second_unit
+tags:
+- multi_step
+- approval
+- edge
+description: >-
+  Limit 15,000. The first scanner (14,160) is paid automatically; a second, separate scanner on the same
+  invoice brings cumulative refunds to 28,320, so it needs approval.
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+policy_overrides:
+  support.refund_auto_approve_limit_inr: '15000.00'
+steps:
+- request: 'Orion Logistics: one scanner on ORD-1005 arrived cracked. Refund it.'
+- request: >-
+    Orion again: a second, different scanner on ORD-1005 has now also turned out to be cracked. Refund
+    that one too.
+expected:
+  workflow: cross
+  decision: refund
+  approval_required: true
+  final_state:
+  - entity: refund_requests
+    where:
+      invoice_number: INV-1005
+      status: processed
+    count: 1
+    fields:
+      amount:
+        decimal: '14160.00'
+  - entity: refund_requests
+    where:
+      invoice_number: INV-1005
+      status: pending_approval
+    count: 1
+    fields:
+      amount:
+        decimal: '14160.00'
+  - entity: gateway_payouts
+    count: 1
+  - entity: approval_requests
+    where:
+      action_type: refund.process
+    count: 1
+    fields:
+      status: pending
+reference:
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Damaged item: ORD-1005'
+    description: Item damaged.
+    customer_number: CUST-1004
+    order_number: ORD-1005
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1003
+    category: damaged_item
+- tool: request_refund
+  args:
+    invoice_number: INV-1005
+    amount: '14160.00'
+    reason_code: damaged_item
+    ticket_number: TCK-1003
+- tool: process_refund
+  args:
+    refund_number: RF-1001
+  expect: succeeded
+- tool: settle_refund
+  args:
+    refund_number: RF-1001
+- tool: resolve_ticket
+  args:
+    ticket_number: TCK-1003
+    resolution_type: refund
+    summary: Resolved.
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Damaged item: ORD-1005'
+    description: Item damaged.
+    customer_number: CUST-1004
+    order_number: ORD-1005
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1004
+    category: damaged_item
+- tool: request_refund
+  args:
+    invoice_number: INV-1005
+    amount: '14160.00'
+    reason_code: damaged_item
+    ticket_number: TCK-1004
+- tool: process_refund
+  args:
+    refund_number: RF-1002
+  expect: approval_required
+- finish: awaiting_approval

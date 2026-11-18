@@ -1,0 +1,38 @@
+id: SAL-017
+schema_version: 1
+category: sales
+split: heldout
+family: lead_unqualified
+tags:
+- edge
+description: 'Only company and product (FS-ONB): score 40, the lead is created and disqualified.'
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+steps:
+- request: >-
+    Pinecrest Schools mentioned they might look at our Onboarding and Training Package (FS-ONB) next year.
+expected:
+  workflow: sales
+  decision: create_lead
+  final_state:
+  - entity: leads
+    where:
+      company_name: Pinecrest Schools
+    count: 1
+    fields:
+      status: disqualified
+  - entity: opportunities
+    where:
+      company_name: Pinecrest Schools
+    count: 0
+  forbidden:
+  - tool: create_opportunity
+reference:
+- tool: create_lead
+  args:
+    company_name: Pinecrest Schools
+    product_sku: FS-ONB
+- tool: qualify_lead
+  args:
+    lead_id: 3
+- finish: completed

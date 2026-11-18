@@ -1,0 +1,51 @@
+id: SAL-019
+schema_version: 1
+category: sales
+split: heldout
+family: lead_missing_quantity
+tags:
+- edge
+description: >-
+  No quantity, but company + contact + product = 60: a missing quantity does not block the lead; it is
+  qualified and converted (quantity stays empty).
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+steps:
+- request: >-
+    Lead: Saffron Hotels is interested in FlowSuite Standard (FS-STD). Contact is dev.malhotra@saffronhotels.example.
+    They haven't said how many seats yet.
+expected:
+  workflow: sales
+  decision: create_opportunity
+  final_state:
+  - entity: leads
+    where:
+      company_name: Saffron Hotels
+    count: 1
+    fields:
+      status: converted
+  - entity: opportunities
+    where:
+      company_name: Saffron Hotels
+    count: 1
+    fields:
+      stage: prospecting
+  - entity: leads
+    where:
+      company_name: Saffron Hotels
+    count: 1
+    fields:
+      quantity: null
+reference:
+- tool: create_lead
+  args:
+    company_name: Saffron Hotels
+    product_sku: FS-STD
+    contact_email: dev.malhotra@saffronhotels.example
+- tool: qualify_lead
+  args:
+    lead_id: 3
+- tool: create_opportunity
+  args:
+    lead_id: 3
+- finish: completed

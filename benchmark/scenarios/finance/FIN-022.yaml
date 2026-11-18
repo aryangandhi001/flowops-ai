@@ -1,0 +1,75 @@
+id: FIN-022
+schema_version: 1
+category: finance
+split: heldout
+family: duplicate_window_outside
+tags:
+- edge
+description: >-
+  Same customer and amount (20,000) as a payment 12 days earlier: outside the 7-day window, so not a suspected
+  duplicate; it is applied as INV-1002's second part payment.
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+initial_state:
+  setup:
+  - tool: record_payment
+    args:
+      payment_reference: HDFC-NEFT-62008
+      amount: '20000.00'
+      received_at: '2026-10-08T09:00:00+05:30'
+      payer_name: ABC Technologies Pvt Ltd
+      method: bank_transfer
+      memo: INV-1002 part 1
+      customer_number: CUST-1001
+    actor: finance.analyst1@flowops.local
+  - tool: allocate_payment
+    args:
+      payment_reference: HDFC-NEFT-62008
+      invoice_number: INV-1002
+      amount: '20000.00'
+    actor: finance.analyst1@flowops.local
+  - tool: record_payment
+    args:
+      payment_reference: HDFC-NEFT-62018
+      amount: '20000.00'
+      received_at: '2026-10-20T09:00:00+05:30'
+      payer_name: ABC Technologies Pvt Ltd
+      method: bank_transfer
+      memo: INV-1002 part 2
+      customer_number: CUST-1001
+    actor: finance.analyst1@flowops.local
+steps:
+- request: Match payment HDFC-NEFT-62018 from ABC Technologies.
+expected:
+  workflow: finance
+  decision: allocate_payment
+  final_state:
+  - entity: payment_allocations
+    where:
+      payment_reference: HDFC-NEFT-62018
+    count: 1
+    fields:
+      invoice_number: INV-1002
+      amount:
+        decimal: '20000.00'
+  - entity: invoices
+    where:
+      invoice_number: INV-1002
+    count: 1
+    fields:
+      status: partially_paid
+      amount_paid:
+        decimal: '40000.00'
+  - entity: payments
+    where:
+      payment_reference: HDFC-NEFT-62018
+    count: 1
+    fields:
+      status: allocated
+reference:
+- tool: allocate_payment
+  args:
+    payment_reference: HDFC-NEFT-62018
+    invoice_number: INV-1002
+    amount: '20000.00'
+- finish: completed

@@ -1,0 +1,66 @@
+id: CRS-023
+schema_version: 1
+category: cross
+split: heldout
+family: lead_to_quote
+tags:
+- multi_step
+- normal
+- failure
+description: >-
+  Lead → opportunity, then a 5% quote on it: 90,000 → 85,500 + 18% = 100,890. One transient provider error
+  on understand (not applicable to Config A).
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+faults:
+- target: llm.understand
+  kind: provider_error
+  times: 1
+steps:
+- request: >-
+    New lead: Deccan Motors wants 20 FlowSuite Standard seats (FS-STD); contact lakshmi.n@deccanmotors.example.
+- request: Now quote Deccan Motors for those 20 seats at 5% off and issue it.
+expected:
+  workflow: cross
+  decision: create_quote
+  final_state:
+  - entity: leads
+    where:
+      company_name: Deccan Motors
+    count: 1
+    fields:
+      status: converted
+  - entity: quotes
+    where:
+      company_name: Deccan Motors
+    count: 1
+    fields:
+      status: approved
+      discount_pct:
+        decimal: '5.00'
+      total:
+        decimal: '100890.00'
+reference:
+- tool: create_lead
+  args:
+    company_name: Deccan Motors
+    product_sku: FS-STD
+    quantity: 20
+    contact_email: lakshmi.n@deccanmotors.example
+- tool: qualify_lead
+  args:
+    lead_id: 3
+- tool: create_opportunity
+  args:
+    lead_id: 3
+- tool: create_quote
+  args:
+    opportunity_id: 2
+    lines:
+    - product_sku: FS-STD
+      quantity: 20
+    discount_pct: '5'
+- tool: issue_quote
+  args:
+    quote_number: QT-1002
+- finish: completed

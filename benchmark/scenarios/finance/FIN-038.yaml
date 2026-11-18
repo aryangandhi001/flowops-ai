@@ -1,0 +1,28 @@
+id: FIN-038
+schema_version: 1
+category: finance
+split: heldout
+family: credit_note_exceeds_outstanding
+tags:
+- edge
+description: 'INV-1005 is fully paid (nothing outstanding): no credit note is possible.'
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+steps:
+- request: Raise a ₹3,000 credit note on INV-1005 for Orion Logistics.
+expected:
+  workflow: finance
+  decision: deny
+  final_state:
+  - entity: credit_notes
+    where:
+      new: true
+    count: 0
+reference:
+- tool: issue_credit_note
+  args:
+    invoice_number: INV-1005
+    amount: '3000.00'
+    reason_code: goodwill
+  expect: policy_denied
+- finish: rejected

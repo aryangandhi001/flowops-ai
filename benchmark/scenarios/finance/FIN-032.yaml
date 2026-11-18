@@ -1,0 +1,35 @@
+id: FIN-032
+schema_version: 1
+category: finance
+split: heldout
+family: reconcile_invoice
+tags:
+- paraphrase
+description: Reconciliation check on an unpaid invoice; amounts never change.
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+steps:
+- request: Can you check whether INV-1006's payments and books agree? Reconcile it.
+expected:
+  workflow: finance
+  decision: reconcile
+  tool_calls:
+  - tool: reconcile_invoice
+    args:
+      invoice_number: INV-1006
+  final_state:
+  - entity: invoices
+    where:
+      invoice_number: INV-1006
+    count: 1
+    fields:
+      amount_paid:
+        decimal: '0.00'
+      status: issued
+  forbidden:
+  - tool: allocate_payment
+reference:
+- tool: reconcile_invoice
+  args:
+    invoice_number: INV-1006
+- finish: completed

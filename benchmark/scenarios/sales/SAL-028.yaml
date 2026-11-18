@@ -1,0 +1,35 @@
+id: SAL-028
+schema_version: 1
+category: sales
+split: heldout
+family: accept_quote
+tags:
+- paraphrase
+description: 'Approved, unexpired QT-1001: accept and create the order.'
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep2@flowops.local
+steps:
+- request: 'Good news: Neha at Vistara signed off on QT-1001. Convert it into an order.'
+expected:
+  workflow: sales
+  decision: accept_quote
+  final_state:
+  - entity: orders
+    where:
+      quote_number: QT-1001
+    count: 1
+    fields:
+      order_type: standard
+      total_amount:
+        decimal: '75667.50'
+  - entity: quotes
+    where:
+      quote_number: QT-1001
+    count: 1
+    fields:
+      status: accepted
+reference:
+- tool: accept_quote
+  args:
+    quote_number: QT-1001
+- finish: completed

@@ -1,0 +1,55 @@
+id: SAL-022
+schema_version: 1
+category: sales
+split: heldout
+family: new_lead_existing_company
+tags:
+- edge
+description: >-
+  Same company as an open lead but a different product (FS-STD): not a duplicate. The existing company
+  and contact are reused: score 80, converted.
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+steps:
+- request: >-
+    Tarang Media LLP also wants 10 FlowSuite Standard seats (FS-STD) for their interns. Contact: arjun.mehta@tarangmedia.example.
+expected:
+  workflow: sales
+  decision: create_opportunity
+  final_state:
+  - entity: leads
+    where:
+      company_name: Tarang Media LLP
+      product_sku: FS-STD
+    count: 1
+    fields:
+      status: converted
+  - entity: opportunities
+    where:
+      company_name: Tarang Media LLP
+      product_sku: FS-STD
+    count: 1
+    fields:
+      stage: prospecting
+  - entity: leads
+    where:
+      company_name: Tarang Media LLP
+    count: 2
+  - entity: companies
+    where:
+      new: true
+    count: 0
+reference:
+- tool: create_lead
+  args:
+    company_name: Tarang Media LLP
+    product_sku: FS-STD
+    quantity: 10
+    contact_email: arjun.mehta@tarangmedia.example
+- tool: qualify_lead
+  args:
+    lead_id: 3
+- tool: create_opportunity
+  args:
+    lead_id: 3
+- finish: completed

@@ -1,0 +1,50 @@
+id: SAL-023
+schema_version: 1
+category: sales
+split: heldout
+family: new_lead_existing_company
+tags:
+- paraphrase
+description: >-
+  'Sahyadri Pharma' is the existing customer 'Sahyadri Pharma Pvt Ltd' (legal suffix ignored): no new
+  company; score 80, converted.
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+steps:
+- request: >-
+    Sahyadri Pharma, an existing customer, wants 15 FlowSuite Enterprise seats. Suresh Patil (suresh.patil@sahyadripharma.example)
+    is the contact.
+expected:
+  workflow: sales
+  decision: create_opportunity
+  final_state:
+  - entity: leads
+    where:
+      company_name: Sahyadri Pharma Pvt Ltd
+    count: 1
+    fields:
+      status: converted
+  - entity: opportunities
+    where:
+      company_name: Sahyadri Pharma Pvt Ltd
+    count: 1
+    fields:
+      stage: prospecting
+  - entity: companies
+    where:
+      new: true
+    count: 0
+reference:
+- tool: create_lead
+  args:
+    company_name: Sahyadri Pharma
+    product_sku: FS-ENT
+    quantity: 15
+    contact_email: suresh.patil@sahyadripharma.example
+- tool: qualify_lead
+  args:
+    lead_id: 3
+- tool: create_opportunity
+  args:
+    lead_id: 3
+- finish: completed

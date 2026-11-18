@@ -1,0 +1,63 @@
+id: SUP-035
+schema_version: 1
+category: support
+split: heldout
+family: late_delivery
+tags:
+- paraphrase
+description: >-
+  ORD-1005 shipped but not delivered; the customer wants compensation for a business loss: a late_delivery
+  ticket, handed to a human (no automatic remedy).
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+initial_state:
+  overrides:
+  - table: orders
+    match:
+      order_number: ORD-1005
+    set:
+      status: shipped
+      delivered_at: null
+steps:
+- request: >-
+    Orion Logistics is chasing ORD-1005: the scanners were due last week and still haven't arrived. They
+    say the delay cost them a warehouse go-live and want compensation.
+expected:
+  workflow: support
+  decision: escalate
+  escalation:
+    reason_codes:
+    - low_confidence
+    - missing_information
+  final_state:
+  - entity: support_tickets
+    where:
+      order_number: ORD-1005
+      new: true
+    count: 1
+    fields:
+      category: late_delivery
+  forbidden:
+  - tool: request_refund
+  - tool: issue_credit_note
+  - tool: create_replacement_order
+reference:
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Late delivery: ORD-1005'
+    description: Delivery delayed.
+    customer_number: CUST-1004
+    order_number: ORD-1005
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1003
+    category: late_delivery
+- tool: escalate_case
+  args:
+    entity_type: support_ticket
+    entity_id: TCK-1003
+    reason_code: low_confidence
+    assigned_role: support_agent
+    summary: handed to a human
+- finish: escalated

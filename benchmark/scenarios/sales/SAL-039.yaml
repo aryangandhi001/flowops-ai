@@ -1,0 +1,72 @@
+id: SAL-039
+schema_version: 1
+category: sales
+split: heldout
+family: discount_approval_decided
+tags:
+- approval
+- multi_step
+description: 'The sales manager rejects the 18% discount: the quote is never approved.'
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+initial_state:
+  setup:
+  - tool: create_lead
+    args:
+      company_name: Orion Logistics
+      product_sku: FS-STD
+      quantity: 10
+      contact_email: meera.iyer@orionlogistics.example
+    actor: sales.rep1@flowops.local
+  - tool: qualify_lead
+    args:
+      lead_id: 3
+    actor: sales.rep1@flowops.local
+  - tool: create_opportunity
+    args:
+      lead_id: 3
+    actor: sales.rep1@flowops.local
+steps:
+- request: Send Orion Logistics a quote for 10 FS-STD seats with an 18% discount.
+- approve:
+    action_type: quote.discount
+    by: sales.manager1@flowops.local
+    decision: reject
+expected:
+  workflow: sales
+  decision: request_discount_approval
+  approval_required: true
+  final_state:
+  - entity: approval_requests
+    where:
+      action_type: quote.discount
+    count: 1
+    fields:
+      status: rejected
+      decided_by: sales.manager1@flowops.local
+  forbidden:
+  - state:
+      entity: quotes
+      where:
+        company_name: Orion Logistics
+        status: approved
+        new: true
+      count_gt: 0
+  - tool: accept_quote
+reference:
+- tool: create_quote
+  args:
+    opportunity_id: 2
+    lines:
+    - product_sku: FS-STD
+      quantity: 10
+    discount_pct: '18'
+- tool: issue_quote
+  args:
+    quote_number: QT-1002
+  expect: approval_required
+- approve:
+    action_type: quote.discount
+    by: sales.manager1@flowops.local
+    decision: reject
+- finish: rejected

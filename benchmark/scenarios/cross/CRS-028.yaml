@@ -1,0 +1,68 @@
+id: CRS-028
+schema_version: 1
+category: cross
+split: heldout
+family: refund_partly_paid_invoice
+tags:
+- edge
+description: >-
+  Both POS terminals (89,680) back, but only 44,840 of INV-1002 is paid: part refund, part credit is a
+  split a human must decide.
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+initial_state:
+  setup:
+  - tool: record_payment
+    args:
+      payment_reference: HDFC-NEFT-63004
+      amount: '44840.00'
+      received_at: '2026-10-20T09:00:00+05:30'
+      payer_name: ABC Technologies Pvt Ltd
+      method: bank_transfer
+      memo: INV-1002 part
+      customer_number: CUST-1001
+    actor: finance.analyst1@flowops.local
+  - tool: allocate_payment
+    args:
+      payment_reference: HDFC-NEFT-63004
+      invoice_number: INV-1002
+      amount: '44840.00'
+    actor: finance.analyst1@flowops.local
+steps:
+- request: ABC Technologies wants their money back for both POS terminals on ORD-1002; neither works.
+expected:
+  workflow: cross
+  decision: escalate
+  escalation:
+    reason_codes:
+    - missing_information
+    - ambiguous_match
+  final_state:
+  - entity: refund_requests
+    where:
+      invoice_number: INV-1002
+    count: 0
+  - entity: credit_notes
+    where:
+      invoice_number: INV-1002
+    count: 0
+reference:
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Refund request: ORD-1002'
+    description: Neither terminal works.
+    customer_number: CUST-1001
+    order_number: ORD-1002
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1003
+    category: refund_request
+- tool: escalate_case
+  args:
+    entity_type: support_ticket
+    entity_id: TCK-1003
+    reason_code: missing_information
+    assigned_role: finance_analyst
+    summary: handed to a human
+- finish: escalated

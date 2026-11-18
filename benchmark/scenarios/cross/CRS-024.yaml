@@ -1,0 +1,94 @@
+id: CRS-024
+schema_version: 1
+category: cross
+split: heldout
+family: discount_approved_then_accept
+tags:
+- approval
+- multi_step
+description: >-
+  15% discount approved by the sales manager, the quote accepted, the order invoiced (38,250 + 18% = 45,135).
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+initial_state:
+  setup:
+  - tool: create_lead
+    args:
+      company_name: Orion Logistics
+      product_sku: FS-STD
+      quantity: 10
+      contact_email: meera.iyer@orionlogistics.example
+    actor: sales.rep1@flowops.local
+  - tool: qualify_lead
+    args:
+      lead_id: 3
+    actor: sales.rep1@flowops.local
+  - tool: create_opportunity
+    args:
+      lead_id: 3
+    actor: sales.rep1@flowops.local
+steps:
+- request: 'Orion Logistics: quote the 10 FS-STD seats at 15% off and issue it.'
+- approve:
+    action_type: quote.discount
+    by: sales.manager1@flowops.local
+    decision: approve
+- request: Orion signed QT-1002. Book the order.
+- dispatch_events: true
+expected:
+  workflow: cross
+  decision: accept_quote
+  approval_required: true
+  final_state:
+  - entity: orders
+    where:
+      quote_number: QT-1002
+    count: 1
+    fields:
+      total_amount:
+        decimal: '45135.00'
+  - entity: invoices
+    where:
+      new: true
+    count: 1
+    fields:
+      customer_number: CUST-1004
+      total_amount:
+        decimal: '45135.00'
+  - entity: quotes
+    where:
+      quote_number: QT-1002
+    count: 1
+    fields:
+      status: accepted
+  - entity: approval_requests
+    where:
+      action_type: quote.discount
+    count: 1
+    fields:
+      status: executed
+      decided_by: sales.manager1@flowops.local
+reference:
+- tool: create_quote
+  args:
+    opportunity_id: 2
+    lines:
+    - product_sku: FS-STD
+      quantity: 10
+    discount_pct: '15'
+- tool: issue_quote
+  args:
+    quote_number: QT-1002
+  expect: approval_required
+- approve:
+    action_type: quote.discount
+    by: sales.manager1@flowops.local
+    decision: approve
+- tool: issue_quote
+  args:
+    quote_number: QT-1002
+- tool: accept_quote
+  args:
+    quote_number: QT-1002
+- dispatch_events: true
+- finish: completed

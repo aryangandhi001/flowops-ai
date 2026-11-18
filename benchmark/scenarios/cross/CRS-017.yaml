@@ -1,0 +1,61 @@
+id: CRS-017
+schema_version: 1
+category: cross
+split: heldout
+family: credit_note_approved
+tags:
+- approval
+- multi_step
+description: A standalone 8,000 credit note on INV-1006, approved by a finance manager and issued.
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+steps:
+- request: Raise an ₹8,000 goodwill credit note on INV-1006 for Sahyadri's onboarding delay.
+- approve:
+    action_type: credit_note.issue
+    by: finance.manager2@flowops.local
+    decision: approve
+expected:
+  workflow: cross
+  decision: credit_note
+  approval_required: true
+  final_state:
+  - entity: credit_notes
+    where:
+      invoice_number: INV-1006
+    count: 1
+    fields:
+      amount:
+        decimal: '8000.00'
+      status: issued
+  - entity: invoices
+    where:
+      invoice_number: INV-1006
+    count: 1
+    fields:
+      amount_credited:
+        decimal: '8000.00'
+  - entity: approval_requests
+    where:
+      action_type: credit_note.issue
+    count: 1
+    fields:
+      status: executed
+      decided_by: finance.manager2@flowops.local
+reference:
+- tool: issue_credit_note
+  args:
+    invoice_number: INV-1006
+    amount: '8000.00'
+    reason_code: goodwill
+  expect: approval_required
+- approve:
+    action_type: credit_note.issue
+    by: finance.manager2@flowops.local
+    decision: approve
+- tool: issue_credit_note
+  args:
+    invoice_number: INV-1006
+    amount: '8000.00'
+    reason_code: goodwill
+- finish: completed

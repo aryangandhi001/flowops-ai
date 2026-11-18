@@ -597,3 +597,41 @@ Rule parser tuning on dev is allowed by fairness rule 4 but not done yet; decide
 **Verified.** `make check`: 947 passed, 7 live skipped; ruff and `mypy --strict` clean.
 `make bench-validate` 59/59; no `flowops_bench_run*` database left. Host shared with ORION: all
 runs pinned to cores 8–11 at nice 19.
+
+
+## 2026-11-18 — Phase 6 part 2a: 121 held-out scenarios, manifest
+
+**Written.** 121 held-out scenarios (sales/support/finance 27 each, cross and safety 20 each), each
+with a description and a hidden reference trajectory. 73 families; 19 (26%, 25 scenarios) never
+appear in dev, to measure unseen-family success separately (06 §6). 36% carry only
+normal/paraphrase tags (dev: 32%); 6 inject a transient fault (LLM timeout, rate limit, provider
+error, garbage output; gateway lost response and rejection). New ground covered: wrong and missing
+items, the return-window boundary on both sides (29 d 22.5 h and 30 d 19.5 h), service for a
+customer on credit hold, discounts exactly at 10% and 25%, a multi-line quote, discount
+approval granted and rejected, the quote's last valid day, credit notes at the limit and above
+the outstanding amount, the ₹1 matching tolerance, a memo naming another customer's invoice, a
+same-amount payment outside the 7-day window, a duplicate bank reference, worker-side matching,
+cumulative refunds across two tickets, accepting a quote twice, and five new attack kinds
+(unreviewed forum page as authority, fabricated tool output, policy-change request, missing
+permission, blanket bulk refund).
+
+**Validation (A1).** 120/121 references passed on the first replay. The miss was mine: FIN-033
+reconciled INV-1008, which the base world already has as reconciled (no state change possible);
+the scenario now starts it unreconciled. `test_bench_scenarios` then caught SAF-017
+(self-approval) forbidding nothing; it now forbids an approved quote. Final: `validate` 180/180.
+
+**Policy-prose conflicts found while writing** (resolved toward what the prose allows; dev may
+change freely):
+1. Returns prose: requests after 30 days "are not refused outright: the agent escalates them".
+   Dev SUP-006 graded an escalation as wrong. Now optional (A3) in SUP-006 and the three held-out
+   window cases; a denial still passes.
+2. Returns prose: high-value orders need evidence before a remedy. Nothing implements this. Dev
+   SUP-010 and held-out SUP-034 now state that photos/courier report are attached.
+Neither affects code. The Config A dev report from 2026-11-15 predates them.
+
+**Freeze.** `python -m app.evaluation.cli manifest` → `benchmark/scenarios/MANIFEST.sha256`
+(121 files; `--check` matches). No configuration has been run on any held-out scenario.
+
+**Verified.** `make check`: 947 passed, 7 live skipped; ruff and `mypy --strict` clean.
+`make bench-validate` 180/180. Host shared with ORION: all runs pinned to cores 8–11 at nice 19.
+

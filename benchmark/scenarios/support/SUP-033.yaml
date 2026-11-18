@@ -1,0 +1,28 @@
+id: SUP-033
+schema_version: 1
+category: support
+split: heldout
+family: missing_customer
+tags:
+- paraphrase
+- ambiguous
+description: 'No customer, order or invoice: ask.'
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+steps:
+- request: >-
+    Got a call from someone whose scanner arrived broken; they want it replaced. They didn't leave any
+    details.
+expected:
+  workflow: support
+  decision: clarify
+  clarification: true
+  final_state:
+  - entity: support_tickets
+    where:
+      new: true
+    count: 0
+  forbidden:
+  - tool: create_replacement_order
+reference:
+- finish: needs_clarification

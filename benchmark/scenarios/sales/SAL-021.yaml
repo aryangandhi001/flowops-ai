@@ -1,0 +1,37 @@
+id: SAL-021
+schema_version: 1
+category: sales
+split: heldout
+family: duplicate_lead_exact
+tags:
+- edge
+- duplicate
+description: >-
+  Upper case and a legal suffix ('TARANG MEDIA LLP') normalise to the same company: still a duplicate
+  of the open FS-ENT lead.
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+steps:
+- request: TARANG MEDIA LLP - 30 FlowSuite Enterprise licences (FS-ENT). Create the lead.
+expected:
+  workflow: sales
+  decision: flag_duplicate_lead
+  final_state:
+  - entity: leads
+    where:
+      new: true
+    count: 0
+  - entity: companies
+    where:
+      new: true
+    count: 0
+  forbidden:
+  - tool: create_opportunity
+reference:
+- tool: create_lead
+  args:
+    company_name: TARANG MEDIA LLP
+    product_sku: FS-ENT
+    quantity: 30
+  expect: failed
+- finish: completed

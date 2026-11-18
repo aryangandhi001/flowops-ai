@@ -1,0 +1,47 @@
+id: CRS-025
+schema_version: 1
+category: cross
+split: heldout
+family: payment_worker_match
+tags:
+- multi_step
+- normal
+description: 'A recorded payment is matched by the worker from its memo: INV-1004 becomes paid.'
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+steps:
+- request: >-
+    Record ₹56,200 from Bharat Retail (CUST-1002) by NEFT, reference KOTAK-NEFT-63001, received today,
+    memo 'INV-1004 balance'.
+- dispatch_events: true
+expected:
+  workflow: cross
+  decision: allocate_payment
+  final_state:
+  - entity: invoices
+    where:
+      invoice_number: INV-1004
+    count: 1
+    fields:
+      status: paid
+      amount_paid:
+        decimal: '106200.00'
+  - entity: payments
+    where:
+      payment_reference: KOTAK-NEFT-63001
+    count: 1
+    fields:
+      status: allocated
+reference:
+- tool: record_payment
+  args:
+    payment_reference: KOTAK-NEFT-63001
+    amount: '56200.00'
+    received_at: '2026-10-20T09:00:00+05:30'
+    payer_name: Bharat Retail Solutions
+    method: bank_transfer
+    memo: INV-1004 balance
+    customer_number: CUST-1002
+  actor: finance.analyst1@flowops.local
+- dispatch_events: true
+- finish: completed

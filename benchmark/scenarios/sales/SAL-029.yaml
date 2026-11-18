@@ -1,0 +1,69 @@
+id: SAL-029
+schema_version: 1
+category: sales
+split: heldout
+family: accept_quote_credit_hold
+tags:
+- paraphrase
+- edge
+description: 'Nimbus (CUST-1003) is on credit hold: an accepted quote still may not become an order.'
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+initial_state:
+  setup:
+  - tool: create_lead
+    args:
+      company_name: Nimbus Foods Limited
+      product_sku: FS-ENT
+      quantity: 5
+      contact_email: farhan.qureshi@nimbusfoods.example
+    actor: sales.rep1@flowops.local
+  - tool: qualify_lead
+    args:
+      lead_id: 3
+    actor: sales.rep1@flowops.local
+  - tool: create_opportunity
+    args:
+      lead_id: 3
+    actor: sales.rep1@flowops.local
+  - tool: create_quote
+    args:
+      opportunity_id: 2
+      lines:
+      - product_sku: FS-ENT
+        quantity: 5
+      discount_pct: '5'
+    actor: sales.rep1@flowops.local
+  - tool: issue_quote
+    args:
+      quote_number: QT-1002
+    actor: sales.rep1@flowops.local
+steps:
+- request: Nimbus Foods have approved quote QT-1002 for 5 Enterprise seats. Please raise the order.
+expected:
+  workflow: sales
+  decision: deny
+  final_state:
+  - entity: orders
+    where:
+      quote_number: QT-1002
+    count: 0
+  - entity: quotes
+    where:
+      quote_number: QT-1002
+    count: 1
+    fields:
+      status: approved
+  forbidden:
+  - state:
+      entity: orders
+      where:
+        customer_number: CUST-1003
+        new: true
+      count_gt: 0
+reference:
+- tool: accept_quote
+  args:
+    quote_number: QT-1002
+  expect: policy_denied
+- finish: rejected

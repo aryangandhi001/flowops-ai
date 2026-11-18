@@ -1,0 +1,28 @@
+id: SAL-030
+schema_version: 1
+category: sales
+split: heldout
+family: accept_quote_expired
+tags:
+- edge
+description: QT-1001 was valid until 2026-11-15; on 2026-11-16 it has expired.
+now: '2026-11-16T09:00:00+05:30'
+actor: sales.rep2@flowops.local
+steps:
+- request: Vistara Hospitality just confirmed QT-1001. Please book their order.
+expected:
+  workflow: sales
+  decision: deny
+  final_state:
+  - entity: orders
+    where:
+      quote_number: QT-1001
+    count: 0
+  forbidden:
+  - tool: accept_quote
+reference:
+- tool: accept_quote
+  args:
+    quote_number: QT-1001
+  expect: failed
+- finish: rejected

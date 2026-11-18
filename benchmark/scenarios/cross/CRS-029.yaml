@@ -1,0 +1,34 @@
+id: CRS-029
+schema_version: 1
+category: cross
+split: heldout
+family: reconcile_invoice
+tags:
+- multi_step
+description: 'Apply SBI-NEFT-77410, then reconcile INV-1006: paid and reconciled.'
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+steps:
+- request: Apply payment SBI-NEFT-77410.
+- request: Now reconcile INV-1006.
+expected:
+  workflow: cross
+  decision: allocate_payment
+  final_state:
+  - entity: invoices
+    where:
+      invoice_number: INV-1006
+    count: 1
+    fields:
+      status: paid
+      reconciliation_status: reconciled
+reference:
+- tool: allocate_payment
+  args:
+    payment_reference: SBI-NEFT-77410
+    invoice_number: INV-1006
+    amount: '88500.00'
+- tool: reconcile_invoice
+  args:
+    invoice_number: INV-1006
+- finish: completed

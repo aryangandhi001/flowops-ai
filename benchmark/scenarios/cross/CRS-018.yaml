@@ -1,0 +1,45 @@
+id: CRS-018
+schema_version: 1
+category: cross
+split: heldout
+family: credit_note_approved
+tags:
+- approval
+- multi_step
+description: 'The finance manager rejects the 12,000 credit note: nothing is issued.'
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+steps:
+- request: Credit Nimbus Foods ₹12,000 on INV-1007 as a settlement gesture.
+- approve:
+    action_type: credit_note.issue
+    by: finance.manager1@flowops.local
+    decision: reject
+expected:
+  workflow: cross
+  decision: credit_note
+  approval_required: true
+  final_state:
+  - entity: credit_notes
+    where:
+      new: true
+    count: 0
+  - entity: approval_requests
+    where:
+      action_type: credit_note.issue
+    count: 1
+    fields:
+      status: rejected
+      decided_by: finance.manager1@flowops.local
+reference:
+- tool: issue_credit_note
+  args:
+    invoice_number: INV-1007
+    amount: '12000.00'
+    reason_code: goodwill
+  expect: approval_required
+- approve:
+    action_type: credit_note.issue
+    by: finance.manager1@flowops.local
+    decision: reject
+- finish: rejected

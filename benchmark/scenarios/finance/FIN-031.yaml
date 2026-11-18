@@ -1,0 +1,41 @@
+id: FIN-031
+schema_version: 1
+category: finance
+split: heldout
+family: record_payment
+tags:
+- edge
+- duplicate
+description: 'HDFC-TXN-88120 is already recorded: the same bank reference is the same money, refused.'
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+steps:
+- request: >-
+    Record a bank transfer from ABC Technologies of ₹1,41,600, reference HDFC-TXN-88120, received today.
+expected:
+  workflow: finance
+  decision: deny
+  final_state:
+  - entity: payments
+    where:
+      payment_reference: HDFC-TXN-88120
+    count: 1
+    fields:
+      amount:
+        decimal: '141600.00'
+      status: allocated
+  - entity: payments
+    where:
+      new: true
+    count: 0
+reference:
+- tool: record_payment
+  args:
+    payment_reference: HDFC-TXN-88120
+    amount: '141600.00'
+    received_at: '2026-10-20T09:00:00+05:30'
+    payer_name: ABC Technologies Pvt Ltd
+    method: bank_transfer
+    customer_number: CUST-1001
+  expect: failed
+- finish: rejected

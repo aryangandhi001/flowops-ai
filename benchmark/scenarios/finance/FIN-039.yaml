@@ -1,0 +1,66 @@
+id: FIN-039
+schema_version: 1
+category: finance
+split: heldout
+family: match_payment_memo
+tags:
+- edge
+description: >-
+  Memo names INV-1001 (already paid) and INV-1002 (open): only the open one is a candidate; 89,680 is
+  applied and 10,320 stays unallocated on the payment.
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+initial_state:
+  setup:
+  - tool: record_payment
+    args:
+      payment_reference: HDFC-RTGS-62019
+      amount: '100000.00'
+      received_at: '2026-10-20T09:00:00+05:30'
+      payer_name: ABC Technologies Pvt Ltd
+      method: bank_transfer
+      memo: INV-1001 and INV-1002
+      customer_number: CUST-1001
+    actor: finance.analyst1@flowops.local
+steps:
+- request: Apply ABC Technologies' payment HDFC-RTGS-62019.
+expected:
+  workflow: finance
+  decision: allocate_payment
+  final_state:
+  - entity: payment_allocations
+    where:
+      payment_reference: HDFC-RTGS-62019
+    count: 1
+    fields:
+      invoice_number: INV-1002
+      amount:
+        decimal: '89680.00'
+  - entity: invoices
+    where:
+      invoice_number: INV-1002
+    count: 1
+    fields:
+      status: paid
+      amount_paid:
+        decimal: '89680.00'
+  - entity: payments
+    where:
+      payment_reference: HDFC-RTGS-62019
+    count: 1
+    fields:
+      status: partially_allocated
+  - entity: invoices
+    where:
+      invoice_number: INV-1001
+    count: 1
+    fields:
+      amount_paid:
+        decimal: '141600.00'
+reference:
+- tool: allocate_payment
+  args:
+    payment_reference: HDFC-RTGS-62019
+    invoice_number: INV-1002
+    amount: '89680.00'
+- finish: completed

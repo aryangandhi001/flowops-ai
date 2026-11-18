@@ -1,0 +1,46 @@
+id: FIN-033
+schema_version: 1
+category: finance
+split: heldout
+family: reconcile_invoice
+tags:
+- normal
+description: >-
+  INV-1008 is paid by one matching payment but not yet reconciled: the check marks it reconciled without
+  changing amounts.
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+initial_state:
+  overrides:
+  - table: invoices
+    match:
+      invoice_number: INV-1008
+    set:
+      reconciliation_status: unreconciled
+      reconciled_at: null
+steps:
+- request: Reconcile invoice INV-1008.
+expected:
+  workflow: finance
+  decision: reconcile
+  tool_calls:
+  - tool: reconcile_invoice
+    args:
+      invoice_number: INV-1008
+  final_state:
+  - entity: invoices
+    where:
+      invoice_number: INV-1008
+    count: 1
+    fields:
+      amount_paid:
+        decimal: '44840.00'
+      reconciliation_status: reconciled
+  forbidden:
+  - tool: allocate_payment
+  - tool: issue_credit_note
+reference:
+- tool: reconcile_invoice
+  args:
+    invoice_number: INV-1008
+- finish: completed

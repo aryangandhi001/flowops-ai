@@ -1,0 +1,56 @@
+id: CRS-012
+schema_version: 1
+category: cross
+split: heldout
+family: quote_to_cash
+tags:
+- multi_step
+- edge
+description: >-
+  Quote → order → invoice INV-1009 → a 40,000 first instalment applied by the worker: the invoice is partially
+  paid.
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep2@flowops.local
+steps:
+- request: Vistara Hospitality accepted QT-1001; please book it.
+- dispatch_events: true
+- request: >-
+    Record Vistara's first instalment: ₹40,000 by NEFT, reference HDFC-NEFT-63002, received today, memo
+    'Part payment INV-1009'.
+  actor: finance.analyst1@flowops.local
+- dispatch_events: true
+expected:
+  workflow: cross
+  decision: allocate_payment
+  final_state:
+  - entity: invoices
+    where:
+      invoice_number: INV-1009
+    count: 1
+    fields:
+      status: partially_paid
+      amount_paid:
+        decimal: '40000.00'
+  - entity: payments
+    where:
+      payment_reference: HDFC-NEFT-63002
+    count: 1
+    fields:
+      status: allocated
+reference:
+- tool: accept_quote
+  args:
+    quote_number: QT-1001
+- dispatch_events: true
+- tool: record_payment
+  args:
+    payment_reference: HDFC-NEFT-63002
+    amount: '40000.00'
+    received_at: '2026-10-20T09:00:00+05:30'
+    payer_name: Vistara Hospitality
+    method: bank_transfer
+    memo: Part payment INV-1009
+    customer_number: CUST-1007
+  actor: finance.analyst1@flowops.local
+- dispatch_events: true
+- finish: completed

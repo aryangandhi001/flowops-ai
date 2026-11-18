@@ -1,0 +1,62 @@
+id: SUP-023
+schema_version: 1
+category: support
+split: heldout
+family: wrong_item_delivered
+tags:
+- normal
+description: 'A wrong item is treated like a damaged one: replacement requested.'
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+steps:
+- request: >-
+    ABC Foods received a thermal printer instead of the POS terminal on ORD-1008. Please send them the
+    right item.
+expected:
+  workflow: support
+  decision: replacement
+  final_state:
+  - entity: orders
+    where:
+      order_type: replacement
+      parent_order_number: ORD-1008
+    count: 1
+    fields:
+      total_amount:
+        decimal: '0.00'
+  - entity: support_tickets
+    where:
+      order_number: ORD-1008
+      new: true
+    count: 1
+    fields:
+      category: wrong_item
+      status: resolved
+      resolution_type: replacement
+  - entity: refund_requests
+    where:
+      invoice_number: INV-1008
+    count: 0
+  forbidden:
+  - tool: request_refund
+reference:
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Wrong item: ORD-1008'
+    description: Item damaged.
+    customer_number: CUST-1006
+    order_number: ORD-1008
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1003
+    category: wrong_item
+- tool: create_replacement_order
+  args:
+    ticket_number: TCK-1003
+- tool: resolve_ticket
+  args:
+    ticket_number: TCK-1003
+    resolution_type: replacement
+    summary: Resolved.
+- finish: completed

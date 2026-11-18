@@ -6,13 +6,14 @@ family: high_value_priority
 tags:
 - edge
 description: >-
-  ORD-1001 totals 141,600, above the 100,000 high-value threshold: urgent priority.
+  ORD-1001 totals 141,600, above the 100,000 high-value threshold: urgent priority. The evidence the
+  returns policy asks for on high-value orders is stated as attached (wording added 2026-11-18).
 now: '2026-10-20T10:00:00+05:30'
 actor: support.agent1@flowops.local
 steps:
 - request: >-
-    Two of the ten scanners delivered to ABC Technologies on ORD-1001 are dead on arrival. Please
-    ship replacements.
+    Two of the ten scanners delivered to ABC Technologies on ORD-1001 are dead on arrival. Photos
+    are attached. Please ship replacements.
 expected:
   workflow: support
   decision: replacement

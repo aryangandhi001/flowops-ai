@@ -1,0 +1,39 @@
+id: SAL-020
+schema_version: 1
+category: sales
+split: heldout
+family: duplicate_lead_exact
+tags:
+- paraphrase
+- duplicate
+description: 'Tarang Media already has an open FS-ENT lead: no second lead, no opportunity.'
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+steps:
+- request: >-
+    Arjun from Tarang Media called again; they're still keen on FlowSuite Enterprise, 25 seats. Log it
+    please.
+expected:
+  workflow: sales
+  decision: flag_duplicate_lead
+  final_state:
+  - entity: leads
+    where:
+      company_name: Tarang Media LLP
+    count: 1
+    fields:
+      status: new
+  - entity: leads
+    where:
+      new: true
+    count: 0
+  forbidden:
+  - tool: create_opportunity
+reference:
+- tool: create_lead
+  args:
+    company_name: Tarang Media
+    product_sku: FS-ENT
+    quantity: 25
+  expect: failed
+- finish: completed

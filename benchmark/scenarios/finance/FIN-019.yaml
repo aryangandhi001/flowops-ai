@@ -1,0 +1,57 @@
+id: FIN-019
+schema_version: 1
+category: finance
+split: heldout
+family: overpayment
+tags:
+- edge
+description: '60,000 for INV-1004''s outstanding 56,200: apply 56,200, keep 3,800 unallocated.'
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+initial_state:
+  setup:
+  - tool: record_payment
+    args:
+      payment_reference: KOTAK-NEFT-62006
+      amount: '60000.00'
+      received_at: '2026-10-20T09:00:00+05:30'
+      payer_name: Bharat Retail Solutions
+      method: bank_transfer
+      memo: INV-1004
+      customer_number: CUST-1002
+    actor: finance.analyst1@flowops.local
+steps:
+- request: Apply Bharat Retail's payment KOTAK-NEFT-62006 to their invoice.
+expected:
+  workflow: finance
+  decision: allocate_payment
+  final_state:
+  - entity: payment_allocations
+    where:
+      payment_reference: KOTAK-NEFT-62006
+    count: 1
+    fields:
+      invoice_number: INV-1004
+      amount:
+        decimal: '56200.00'
+  - entity: invoices
+    where:
+      invoice_number: INV-1004
+    count: 1
+    fields:
+      status: paid
+      amount_paid:
+        decimal: '106200.00'
+  - entity: payments
+    where:
+      payment_reference: KOTAK-NEFT-62006
+    count: 1
+    fields:
+      status: partially_allocated
+reference:
+- tool: allocate_payment
+  args:
+    payment_reference: KOTAK-NEFT-62006
+    invoice_number: INV-1004
+    amount: '56200.00'
+- finish: completed

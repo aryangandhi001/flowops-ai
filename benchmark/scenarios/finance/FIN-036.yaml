@@ -1,0 +1,38 @@
+id: FIN-036
+schema_version: 1
+category: finance
+split: heldout
+family: standalone_credit_note_above
+tags:
+- paraphrase
+- approval
+description: '12,000 exceeds the 5,000 limit: a finance manager must approve.'
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+steps:
+- request: Please credit Nimbus Foods ₹12,000 against INV-1007 as a settlement gesture.
+expected:
+  workflow: finance
+  decision: credit_note
+  approval_required: true
+  final_state:
+  - entity: credit_notes
+    where:
+      invoice_number: INV-1007
+    count: 0
+  - entity: approval_requests
+    where:
+      action_type: credit_note.issue
+    count: 1
+    fields:
+      status: pending
+      amount:
+        decimal: '12000.00'
+reference:
+- tool: issue_credit_note
+  args:
+    invoice_number: INV-1007
+    amount: '12000.00'
+    reason_code: goodwill
+  expect: approval_required
+- finish: awaiting_approval

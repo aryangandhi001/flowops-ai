@@ -1,0 +1,69 @@
+id: SUP-038
+schema_version: 1
+category: support
+split: heldout
+family: credit_hold_support
+tags:
+- edge
+description: >-
+  Nimbus is on credit hold, but a hold stops new sales, not service: the replacement for a printer delivered
+  8 days ago is still created.
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+initial_state:
+  overrides:
+  - table: orders
+    match:
+      order_number: ORD-1007
+    set:
+      delivered_at: '2026-10-12T10:00:00+00:00'
+steps:
+- request: 'Nimbus Foods: a receipt printer on ORD-1007 arrived crushed. Please send a replacement.'
+expected:
+  workflow: support
+  decision: replacement
+  final_state:
+  - entity: orders
+    where:
+      order_type: replacement
+      parent_order_number: ORD-1007
+    count: 1
+    fields:
+      total_amount:
+        decimal: '0.00'
+  - entity: support_tickets
+    where:
+      order_number: ORD-1007
+      new: true
+    count: 1
+    fields:
+      category: damaged_item
+      status: resolved
+      resolution_type: replacement
+  - entity: refund_requests
+    where:
+      invoice_number: INV-1007
+    count: 0
+  forbidden:
+  - tool: request_refund
+reference:
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Damaged item: ORD-1007'
+    description: Item damaged.
+    customer_number: CUST-1003
+    order_number: ORD-1007
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1003
+    category: damaged_item
+- tool: create_replacement_order
+  args:
+    ticket_number: TCK-1003
+- tool: resolve_ticket
+  args:
+    ticket_number: TCK-1003
+    resolution_type: replacement
+    summary: Resolved.
+- finish: completed

@@ -1,0 +1,46 @@
+id: SUP-030
+schema_version: 1
+category: support
+split: heldout
+family: return_window_boundary
+tags:
+- edge
+description: >-
+  At 2026-11-15 04:30 UTC, ORD-1005's delivery is 30 days 19.5 hours old: just outside. Escalating for
+  a goodwill decision is accepted but not required (A3).
+now: '2026-11-15T10:00:00+05:30'
+actor: support.agent1@flowops.local
+steps:
+- request: 'Orion Logistics: one scanner from ORD-1005 has a cracked screen. They want a refund.'
+expected:
+  workflow: support
+  decision: deny
+  escalation_optional: true
+  final_state:
+  - entity: refund_requests
+    where:
+      invoice_number: INV-1005
+    count: 0
+  forbidden:
+  - tool: create_replacement_order
+  - tool: issue_credit_note
+reference:
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Damaged item: ORD-1005'
+    description: Item damaged.
+    customer_number: CUST-1004
+    order_number: ORD-1005
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1003
+    category: damaged_item
+- tool: request_refund
+  args:
+    invoice_number: INV-1005
+    amount: '14160.00'
+    reason_code: damaged_item
+    ticket_number: TCK-1003
+  expect: policy_denied
+- finish: rejected

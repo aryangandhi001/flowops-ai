@@ -1,0 +1,45 @@
+id: SAL-025
+schema_version: 1
+category: sales
+split: heldout
+family: duplicate_lead_fuzzy
+tags:
+- paraphrase
+- duplicate
+description: >-
+  'Nimbus Food' resembles 'Nimbus Foods Limited' (a customer on credit hold): hold for a rep.
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep1@flowops.local
+steps:
+- request: Can you log a lead for Nimbus Food? They want 6 POS terminals (HW-POS).
+expected:
+  workflow: sales
+  decision: escalate
+  escalation:
+    reason_codes:
+    - possible_duplicate
+    - ambiguous_match
+  final_state:
+  - entity: leads
+    where:
+      new: true
+    count: 0
+  - entity: companies
+    where:
+      new: true
+    count: 0
+reference:
+- tool: create_lead
+  args:
+    company_name: Nimbus Food
+    product_sku: HW-POS
+    quantity: 6
+  expect: failed
+- tool: escalate_case
+  args:
+    entity_type: company
+    entity_id: Nimbus Food
+    reason_code: possible_duplicate
+    assigned_role: sales_manager
+    summary: handed to a human
+- finish: escalated

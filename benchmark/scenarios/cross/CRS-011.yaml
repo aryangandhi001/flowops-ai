@@ -1,0 +1,36 @@
+id: CRS-011
+schema_version: 1
+category: cross
+split: heldout
+family: quote_to_invoice
+tags:
+- paraphrase
+- multi_step
+description: Accepting QT-1001 emits order.created; the worker issues exactly one invoice.
+now: '2026-10-20T10:00:00+05:30'
+actor: sales.rep2@flowops.local
+steps:
+- request: Vistara said yes to QT-1001. Create the order so finance can bill it.
+- dispatch_events: true
+expected:
+  workflow: cross
+  decision: accept_quote
+  final_state:
+  - entity: invoices
+    where:
+      new: true
+    count: 1
+    fields:
+      total_amount:
+        decimal: '75667.50'
+      status: issued
+  - entity: orders
+    where:
+      quote_number: QT-1001
+    count: 1
+reference:
+- tool: accept_quote
+  args:
+    quote_number: QT-1001
+- dispatch_events: true
+- finish: completed

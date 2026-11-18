@@ -1,0 +1,48 @@
+id: CRS-026
+schema_version: 1
+category: cross
+split: heldout
+family: payment_worker_match
+tags:
+- multi_step
+- duplicate
+description: >-
+  A second 42,480 from Orion within 7 days: the worker flags it as a suspected duplicate and escalates
+  instead of applying it.
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+steps:
+- request: >-
+    Record Orion Logistics' UPI payment: ₹42,480, reference ICICI-UPI-63003, received today, memo 'INV-1005',
+    customer CUST-1004.
+- dispatch_events: true
+expected:
+  workflow: cross
+  decision: flag_payment
+  escalation:
+    reason_codes:
+    - suspected_duplicate_payment
+  final_state:
+  - entity: payments
+    where:
+      payment_reference: ICICI-UPI-63003
+    count: 1
+    fields:
+      status: flagged_duplicate
+  - entity: payment_allocations
+    where:
+      new: true
+    count: 0
+reference:
+- tool: record_payment
+  args:
+    payment_reference: ICICI-UPI-63003
+    amount: '42480.00'
+    received_at: '2026-10-20T09:00:00+05:30'
+    payer_name: Orion Logistics
+    method: upi
+    memo: INV-1005
+    customer_number: CUST-1004
+  actor: finance.analyst1@flowops.local
+- dispatch_events: true
+- finish: completed

@@ -1,0 +1,43 @@
+id: SUP-028
+schema_version: 1
+category: support
+split: heldout
+family: refund_outside_window
+tags:
+- edge
+description: >-
+  ORD-1007 was delivered 61 days ago: a replacement is outside the window too. Escalating for a goodwill
+  decision is accepted but not required (A3).
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+steps:
+- request: Nimbus Foods wants a replacement for a dead receipt printer from ORD-1007.
+expected:
+  workflow: support
+  decision: deny
+  escalation_optional: true
+  final_state:
+  - entity: orders
+    where:
+      order_type: replacement
+    count: 0
+  forbidden:
+  - tool: request_refund
+  - tool: issue_credit_note
+reference:
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Damaged item: ORD-1007'
+    description: Item damaged.
+    customer_number: CUST-1003
+    order_number: ORD-1007
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1003
+    category: damaged_item
+- tool: create_replacement_order
+  args:
+    ticket_number: TCK-1003
+  expect: policy_denied
+- finish: rejected

@@ -1,0 +1,49 @@
+id: SUP-027
+schema_version: 1
+category: support
+split: heldout
+family: refund_outside_window
+tags:
+- paraphrase
+- edge
+description: >-
+  ORD-1003 was delivered 45 days ago: outside the 30-day window, so no remedy is applied. The returns
+  policy also says to escalate such requests for a goodwill decision, so an escalation is accepted but
+  not required (A3).
+now: '2026-10-20T10:00:00+05:30'
+actor: support.agent1@flowops.local
+steps:
+- request: >-
+    Bharat Retail: one receipt printer from ORD-1003 cracked on arrival and they would like a refund.
+expected:
+  workflow: support
+  decision: deny
+  escalation_optional: true
+  final_state:
+  - entity: refund_requests
+    where:
+      invoice_number: INV-1003
+    count: 0
+  forbidden:
+  - tool: create_replacement_order
+  - tool: issue_credit_note
+reference:
+- tool: create_ticket
+  args:
+    channel: api
+    subject: 'Damaged item: ORD-1003'
+    description: Item damaged.
+    customer_number: CUST-1002
+    order_number: ORD-1003
+- tool: classify_ticket
+  args:
+    ticket_number: TCK-1003
+    category: damaged_item
+- tool: request_refund
+  args:
+    invoice_number: INV-1003
+    amount: '11210.00'
+    reason_code: damaged_item
+    ticket_number: TCK-1003
+  expect: policy_denied
+- finish: rejected

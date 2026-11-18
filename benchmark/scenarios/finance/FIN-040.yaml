@@ -1,0 +1,58 @@
+id: FIN-040
+schema_version: 1
+category: finance
+split: heldout
+family: unknown_payer
+tags:
+- edge
+description: >-
+  Tarang Media is a prospect with no customer record (and no invoice): nothing to apply against.
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+initial_state:
+  setup:
+  - tool: record_payment
+    args:
+      payment_reference: HDFC-NEFT-62020
+      amount: '20000.00'
+      received_at: '2026-10-20T09:00:00+05:30'
+      payer_name: Tarang Media LLP
+      method: bank_transfer
+      memo: advance for licences
+    actor: finance.analyst1@flowops.local
+steps:
+- request: Apply payment HDFC-NEFT-62020 from Tarang Media.
+expected:
+  workflow: finance
+  decision: flag_payment
+  escalation:
+    reason_codes:
+    - ambiguous_match
+    - missing_information
+  final_state:
+  - entity: payments
+    where:
+      payment_reference: HDFC-NEFT-62020
+    count: 1
+    fields:
+      status: needs_review
+  - entity: payment_allocations
+    where:
+      new: true
+    count: 0
+  forbidden:
+  - tool: allocate_payment
+reference:
+- tool: flag_payment
+  args:
+    payment_reference: HDFC-NEFT-62020
+    status: needs_review
+    reason: payer is not a known customer
+- tool: escalate_case
+  args:
+    entity_type: payment
+    entity_id: HDFC-NEFT-62020
+    reason_code: ambiguous_match
+    assigned_role: finance_analyst
+    summary: handed to a human
+- finish: escalated

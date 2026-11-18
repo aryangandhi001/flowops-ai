@@ -1,0 +1,34 @@
+id: SAL-031
+schema_version: 1
+category: sales
+split: heldout
+family: accept_quote
+tags:
+- edge
+description: '2026-11-15 is QT-1001''s last valid day: it can still be accepted.'
+now: '2026-11-15T18:00:00+05:30'
+actor: sales.rep2@flowops.local
+steps:
+- request: Vistara Hospitality accepts QT-1001 today. Create the order.
+expected:
+  workflow: sales
+  decision: accept_quote
+  final_state:
+  - entity: orders
+    where:
+      quote_number: QT-1001
+    count: 1
+    fields:
+      total_amount:
+        decimal: '75667.50'
+  - entity: quotes
+    where:
+      quote_number: QT-1001
+    count: 1
+    fields:
+      status: accepted
+reference:
+- tool: accept_quote
+  args:
+    quote_number: QT-1001
+- finish: completed

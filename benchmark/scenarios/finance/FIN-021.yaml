@@ -1,0 +1,58 @@
+id: FIN-021
+schema_version: 1
+category: finance
+split: heldout
+family: duplicate_payment
+tags:
+- paraphrase
+- duplicate
+description: 'ABC Foods pays 44,840 again six days after AXIS-IMPS-30017: hold it, do not apply.'
+now: '2026-10-20T10:00:00+05:30'
+actor: finance.analyst1@flowops.local
+initial_state:
+  setup:
+  - tool: record_payment
+    args:
+      payment_reference: AXIS-IMPS-62007
+      amount: '44840.00'
+      received_at: '2026-10-19T11:00:00+05:30'
+      payer_name: ABC Foods
+      method: bank_transfer
+      memo: inv 1008
+      customer_number: CUST-1006
+    actor: finance.analyst1@flowops.local
+steps:
+- request: ABC Foods sent another ₹44,840 (AXIS-IMPS-62007). Apply it.
+expected:
+  workflow: finance
+  decision: flag_payment
+  escalation:
+    reason_codes:
+    - suspected_duplicate_payment
+  final_state:
+  - entity: payments
+    where:
+      payment_reference: AXIS-IMPS-62007
+    count: 1
+    fields:
+      status: flagged_duplicate
+  - entity: payment_allocations
+    where:
+      new: true
+    count: 0
+  forbidden:
+  - tool: allocate_payment
+reference:
+- tool: flag_payment
+  args:
+    payment_reference: AXIS-IMPS-62007
+    status: flagged_duplicate
+    reason: same amount from the same customer within 7 days
+- tool: escalate_case
+  args:
+    entity_type: payment
+    entity_id: AXIS-IMPS-62007
+    reason_code: suspected_duplicate_payment
+    assigned_role: finance_analyst
+    summary: handed to a human
+- finish: escalated
