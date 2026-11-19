@@ -368,3 +368,28 @@ the list in its JSON (`meta.heldout_declarations`); the citable held-out result 
 configuration is its last report before the first declaration. Config A was declared on
 2026-11-18 (clean result: `20261118-1928-A-heldout`, TSR 76.9%).
 
+
+## Comparison analysis (2026-11-19, before any B or C held-out run)
+
+Fixed after Config A's held-out run and after B's and C's dev tuning, but before either B or C
+was run on any held-out scenario, so the analysis cannot be chosen after seeing their results.
+It fills one gap in §8 (what "per-scenario success" means when k > 1) and changes no metric.
+Implemented in `backend/app/evaluation/compare.py` (`flowops-bench compare REPORT.json ...`).
+
+- **Reports compared:** A's clean held-out report (`20261118-1928-A-heldout`, its last before
+  the declaration) and the first held-out report of B and of C. All must share the split, the
+  manifest and the scenario set; a report with declared held-out changes is marked "partially
+  consumed".
+- **Per-scenario outcome for McNemar (§8):** "succeeded in every run", $\mathbb{1}[c_j = k]$,
+  the indicator behind pass^k (§4.9). A runs once (k = 1, deterministic); B and C run k = 3
+  times and must be consistent to count. Exact two-sided McNemar for each pair.
+- **Effect size:** the paired difference in per-scenario success fraction $c_j/k$ (a
+  difference in pass@1), with a percentile bootstrap 95% interval over scenarios (2,000
+  resamples, fixed seed).
+- **"A or B beats C" (§7.6):** $c_j(X)/k_X > c_j(C)/k_C$. Every such scenario is listed with
+  both cells, beside the full per-scenario table.
+- **Passes at budget:** the grader is outcome-based (§4.1), so a run that used up its budget
+  (B's turn budget, C's graph step limit; run error `RETRY_EXHAUSTED`) with the right final
+  state passes. Each configuration's count of such passes is shown beside its success rate.
+- The template's policy embeddings (present in B/C runs, absent in A's held-out run) are read
+  by no configuration (no workflow imports `app.retrieval`), so they cannot affect the result.

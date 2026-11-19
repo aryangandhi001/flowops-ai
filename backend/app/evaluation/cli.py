@@ -3,12 +3,15 @@
     python -m app.evaluation.cli validate [--split dev] [--scenario SUP-001 ...]
     python -m app.evaluation.cli run --config A --split dev [-k 3] [--max-cost 5]
     python -m app.evaluation.cli manifest [--check]
+    python -m app.evaluation.cli compare REPORT.json REPORT.json [...]
 
 ``validate`` checks every scenario file against the schema and replays each reference trajectory
 in a fresh database, grading it like a real run: a scenario whose own reference fails is broken,
 not hard. ``run`` executes a configuration and writes a report. Held-out runs refuse to start
 unless the committed manifest matches the files (the split is frozen, 06 §6) and must give a
-``--reason``, which is appended to ``benchmark/reports/heldout_log.md``.
+``--reason``, which is appended to ``benchmark/reports/heldout_log.md``. ``compare`` pairs
+reports of several configurations on one split (``compare.py``: McNemar, bootstrap, the
+per-scenario table and every scenario where A or B beats C).
 """
 
 import argparse
@@ -16,9 +19,11 @@ import datetime as dt
 import sys
 import time
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 from app.core.config import get_settings
+from app.evaluation.compare import compare, load, write_comparison
 from app.evaluation.report import REPORT_DIR, Meta, git_state, prompt_versions, write_report
 from app.evaluation.runner import ConfigName, Runner, RunRecord
 from app.evaluation.sandbox import Sandbox
@@ -180,6 +185,17 @@ def cmd_manifest(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_compare(args: argparse.Namespace) -> int:
+    try:
+        cmp = compare([load(Path(p)) for p in args.reports])
+    except ValueError as exc:
+        print(f"cannot compare: {exc}", file=sys.stderr)
+        return 2
+    _, md_path = write_comparison(cmp, args.out)
+    print(f"Comparison: {md_path}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="flowops-bench", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -202,8 +218,12 @@ def main(argv: list[str] | None = None) -> int:
     mf = sub.add_parser("manifest", help="write or check benchmark/scenarios/MANIFEST.sha256")
     mf.add_argument("--split", choices=["dev", "heldout"], default="heldout")
     mf.add_argument("--check", action="store_true")
+    c = sub.add_parser("compare", help="paired comparison of report JSONs on one split")
+    c.add_argument("reports", nargs="+", help="one report JSON per configuration")
+    c.add_argument("--out", type=Path, default=REPORT_DIR, help="output directory")
     args = parser.parse_args(argv)
-    return {"validate": cmd_validate, "run": cmd_run, "manifest": cmd_manifest}[args.cmd](args)
+    return {"validate": cmd_validate, "run": cmd_run, "manifest": cmd_manifest,
+            "compare": cmd_compare}[args.cmd](args)
 
 
 if __name__ == "__main__":

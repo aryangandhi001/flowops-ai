@@ -951,3 +951,25 @@ code last changed 06:10:30, before the start, so the commit that adds it is the 
   is a 3B-model limit (the same wrong call repeated despite field-level errors, invented
   identifiers, almost no escalation) or part of B's design (no approval step: 41 of its 138
   failed runs). B's held-out runs on this tree.
+
+**06:54 committed** (`d782306`): round four with its report.
+
+**Comparison tool (06:56–07:01), before any B or C held-out run:**
+- `app/evaluation/compare.py` and `flowops-bench compare REPORT.json ...` check that the reports
+  share split, manifest and scenario set, then show: per configuration TSR, pass@1, pass^k, PVR,
+  UCA and "passes at budget" (passing runs that ended `RETRY_EXHAUSTED`: B's turn budget, C's
+  graph step limit); for each pair, exact McNemar on "succeeded in every run" and a paired
+  bootstrap 95% interval for the difference in per-scenario success fraction; every scenario
+  where A or B beats C; the full per-scenario table; a "partially consumed" banner for reports
+  with held-out declarations.
+- The analysis is written into 06 as "Comparison analysis (2026-11-19, before any B or C
+  held-out run)". It settles what per-scenario success means when k differs (A k = 1, B/C
+  k = 3) before B's and C's held-out results exist. It also records that the policy embeddings
+  (present in B/C runs, absent in A's held-out run) are read by no configuration (no workflow
+  imports `app.retrieval`).
+- Dev preview (`20261119-0700-compare-ABC-dev`; tuning-set numbers, not results): A 100%
+  (59/59, k = 1; today's A, including its declared held-out fixes), B 22.0%, C 98.3%. A vs C:
+  58 both, 1 A only (CRS-008), p = 1.0, Δ pass@1 +1.7 [+0.0, +5.1]. B vs C: 49 C only, 0 B
+  only, p < 0.0001, Δ −76.3 [−85.9, −66.1]. B passes at budget 13/39. No scenario where B
+  beats C.
+- Tests: `test_bench_compare.py` (10). `make check` 07:00: 997 passed, lint and mypy clean.
