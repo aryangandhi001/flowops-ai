@@ -154,6 +154,18 @@ def test_rules_never_override_what_the_model_did_give() -> None:
     assert merged.contact_email == "a@b.example" and filled == []
 
 
+def test_rules_add_back_an_omitted_discount_but_keep_the_models() -> None:
+    """Third dev run: the model returned discount_pct null for "with an 8% discount", and the
+    quote went out at list price."""
+    text = "Prepare and issue a quote for Acme Corp: 10 FS-STD seats with an 8% discount."
+    lazy = {"intent": "sales.quote", "company_name": "Acme Corp", "product_skus": ["FS-STD"],
+            "discount_pct": None, "confidence": "high"}
+    p = understand(ScriptedClient([lazy]), text, **FAST).parsed
+    assert p.discount_pct == Decimal("8") and p.quantity == 10
+    given, filled = complete_from_rules(parse(text.replace("8%", "5%")), parse(text))
+    assert given.discount_pct == Decimal("5") and "discount_pct" not in filled
+
+
 # --- disambiguate -----------------------------------------------------------------------------
 
 CANDIDATES = [Candidate("ORD-1005", {"product": "Barcode scanner", "delivered": "2026-10-18"}),

@@ -124,10 +124,11 @@ def complete_from_rules(llm: Parsed, rules: Parsed) -> tuple[Parsed, list[str]]:
     """Fill what the model left out with what the rule parser reads verbatim from the text.
 
     The model decides the intent and the soft fields (category, preference). Exact tokens it
-    omitted are added back: business numbers (union), and the products, quantity, amounts and
-    email when the model gave none. Found by the first benchmark run: a 3B model dropped
-    "CUST-1006" (so a refund crossed customers), "5 scanners" (so the quantity check never ran)
-    and literal SKUs such as "FS-STD" (so every lead stopped at "which product?")."""
+    omitted are added back: business numbers (union), and the products, quantity, discount,
+    amounts and email when the model gave none. Found by the first benchmark run: a 3B model
+    dropped "CUST-1006" (so a refund crossed customers), "5 scanners" (so the quantity check
+    never ran) and literal SKUs such as "FS-STD" (so every lead stopped at "which product?");
+    the third dev run added "an 8% discount" (the quote went out at list price)."""
     changes: dict[str, Any] = {}
     for name in _ID_FIELDS:
         merged = tuple(dict.fromkeys((*getattr(llm, name), *getattr(rules, name))))
@@ -137,6 +138,8 @@ def complete_from_rules(llm: Parsed, rules: Parsed) -> tuple[Parsed, list[str]]:
         changes["product_skus"] = rules.product_skus
     if llm.quantity is None and rules.quantity is not None:
         changes["quantity"] = rules.quantity
+    if llm.discount_pct is None and rules.discount_pct is not None:
+        changes["discount_pct"] = rules.discount_pct
     if not llm.amounts and rules.amounts:
         changes["amounts"] = rules.amounts
     if llm.contact_email is None and rules.contact_email is not None:

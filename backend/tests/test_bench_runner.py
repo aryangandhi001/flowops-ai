@@ -7,6 +7,7 @@ from app.evaluation.report import Meta, metrics, write_report
 from app.evaluation.runner import Runner
 from app.evaluation.sandbox import Sandbox, fingerprint
 from app.evaluation.scenario import SCENARIO_DIR, Scenario, parse_file
+from app.llm.scripted import ScriptedClient
 
 
 def sup001(**changes: object) -> Scenario:
@@ -43,6 +44,22 @@ def test_llm_faults_do_not_apply_to_config_a(bench_sandbox: Sandbox) -> None:
     r = Runner(bench_sandbox).run(
         sup001(faults=[{"target": "llm.understand", "kind": "timeout"}]), "A")
     assert not r.faults_applicable and r.grade.success
+
+
+def test_how_a_failed_run_ended_is_recorded(bench_sandbox: Sandbox, tmp_path: Path) -> None:
+    """``run_errors`` tells "the model never produced a valid action" from "the turn budget ran
+    out" without tracing each run (both were plain ``failed`` in the third dev run's report)."""
+    s = sup001()
+    r = Runner(bench_sandbox, llm_factory=lambda: ScriptedClient(["no json", "no json"])
+               ).run(s, "B")
+    assert r.run_errors == ["failed:LLM_OUTPUT_INVALID"] and not r.grade.success
+    m = metrics([r], {s.id: s}, 1, {s.family})
+    assert m["run_errors"] == {"failed:LLM_OUTPUT_INVALID": 1}
+    meta = Meta(config="B", split="dev", k=1, model="scripted", provider="scripted",
+                manifest_hash="0" * 64, template_fingerprint="x", embeddings=False,
+                git_sha="abc", finished_at="2026-11-19T05:00:00+05:30")
+    _, md_path = write_report([r], {s.id: s}, meta, {s.family}, out_dir=tmp_path)
+    assert "| failed:LLM_OUTPUT_INVALID | 1 |" in md_path.read_text()
 
 
 def test_the_template_is_reused_and_no_run_database_is_left(bench_sandbox: Sandbox) -> None:

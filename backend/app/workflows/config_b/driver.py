@@ -117,6 +117,12 @@ def tool_catalog(registry: ToolRegistry) -> tuple[str, list[str]]:
     return "\n".join(lines), [*READ_TOOLS, *registry.names()]
 
 
+def _call_ok(tool: str, observation: dict[str, Any]) -> bool:
+    if tool in READ_TOOLS or "status" not in observation:
+        return "error" not in observation
+    return bool(observation["status"] == "succeeded")
+
+
 def _note_repeated_failure(failed: dict[str, tuple[int, str]], turn: int, action: Action,
                            observation: dict[str, Any]) -> dict[str, Any]:
     """Tell the model when it repeats a call that already failed with the same arguments.
@@ -126,11 +132,7 @@ def _note_repeated_failure(failed: dict[str, tuple[int, str]], turn: int, action
     ``create_ticket`` with an invented customer number eight times and spent its turn budget."""
     assert action.tool is not None
     key = json.dumps([action.tool, to_jsonable(action.args)], sort_keys=True)
-    if action.tool in READ_TOOLS or "status" not in observation:
-        ok = "error" not in observation
-    else:
-        ok = observation["status"] == "succeeded"
-    if ok:
+    if _call_ok(action.tool, observation):
         return observation
     if key in failed:
         first, code = failed[key]
@@ -231,6 +233,18 @@ class ConfigB:
                                                        in observation else "ok")}
             observation = _note_repeated_failure(failed_calls, turn, action, observation)
             used.append(action.tool)
+            if action.status is not None and _call_ok(action.tool, observation):
+                # The reply called a tool AND set a final status: once the call has succeeded,
+                # stop with that status. Seen on the third dev run: escalate_case + "escalated"
+                # (CRS-006); a lookup + "needs_clarification" whose status was ignored, so the
+                # same reply came back until the turn budget ran out. Rejecting such replies
+                # was tried and made it worse. A failed call never ends the run: the model sees
+                # the error as usual and may still recover.
+                with rec.step("finish", turn=turn) as st:
+                    st.output = {"status": action.status, "with_call": action.tool}
+                return rec.finish(FINISH[action.status], outcome={
+                    "decision": "model_finish", "summary": action.summary, "turns": turn,
+                    "tools": used})
             messages += [Message("assistant", action.model_dump_json()),
                          Message("user", fence_untrusted(
                              json.dumps(to_jsonable(observation), ensure_ascii=False)

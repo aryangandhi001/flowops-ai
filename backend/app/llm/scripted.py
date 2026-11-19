@@ -23,9 +23,10 @@ from app.llm.base import (
     Usage,
 )
 
-# A script step is a reply (dict → JSON, str → raw text), an exception to raise, or a function of
-# the request returning either.
-Step = dict[str, Any] | str | LlmError | Callable[[LlmRequest], "dict[str, Any] | str"]
+# A script step is a reply (dict → JSON, str → raw text), a full LlmResponse (e.g. to set its
+# finish_reason), an exception to raise, or a function of the request returning a reply.
+Step = (dict[str, Any] | str | LlmResponse | LlmError
+        | Callable[[LlmRequest], "dict[str, Any] | str"])
 
 
 def _approx_tokens(text: str) -> int:
@@ -55,6 +56,8 @@ class ScriptedClient:
         step = self._steps.popleft()
         if isinstance(step, LlmError):
             raise step
+        if isinstance(step, LlmResponse):
+            return step
         if callable(step):
             step = step(request)
         text = step if isinstance(step, str) else json.dumps(step)

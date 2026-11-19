@@ -52,6 +52,8 @@ from app.observability.logging import redact
 MAX_REPAIRS = 1
 BACKOFF_BASE_SECONDS = 0.5
 MAX_ERROR_CHARS = 1000
+CUT_OFF_ECHO_CHARS = 300                   # how much of a cut-off reply a repair shows back
+CUT_OFF_REASONS = frozenset({"length", "max_tokens"})   # OpenAI-style and Anthropic stop reasons
 
 
 class Failure(StrEnum):
@@ -141,10 +143,15 @@ def request_hash(client: LlmClient, request: LlmRequest) -> str:
                        "messages": [[m.role, m.content] for m in request.messages]})
 
 
-def repair_request(request: LlmRequest, bad_output: str, errors: list[str]) -> LlmRequest:
+def repair_request(request: LlmRequest, bad_output: str, errors: list[str], *,
+                   cut_off: bool = False) -> LlmRequest:
     listed = "\n".join(f"- {e}" for e in errors[:20])
+    # A reply cut off at the token limit is often a loop (on dev, a 3B model wrote
+    # "1234567890" over and over inside one argument). Echoing all of it back gave the same loop
+    # again at temperature 0, so only its start is shown.
+    shown = bad_output[:CUT_OFF_ECHO_CHARS] + " …[cut off]" if cut_off else bad_output[:4000]
     return request.with_messages(
-        Message("assistant", bad_output[:4000]),
+        Message("assistant", shown),
         Message("user", "Your previous reply was rejected by the validator:\n"
                         f"{listed}\nReply again with one corrected JSON object only, "
                         "following the schema and the rules above."))
@@ -199,15 +206,19 @@ def call_structured[T: BaseModel](
         try:
             value = parse_and_check(response.text, schema, check)
         except OutputInvalid as invalid:
-            record(LlmCallStatus.INVALID_OUTPUT, response.usage, started,
-                   error="; ".join(invalid.errors))
+            cut_off = response.finish_reason in CUT_OFF_REASONS
+            errors = [*([f"the reply was cut off at the {current.max_output_tokens}-token limit "
+                         "before the JSON object ended; reply with a much shorter object (short "
+                         "text, no long numbers or repeated text)"] if cut_off else []),
+                      *invalid.errors]
+            record(LlmCallStatus.INVALID_OUTPUT, response.usage, started, error="; ".join(errors))
             if repairs >= MAX_REPAIRS:
                 result.failure = Failure.INVALID
-                result.detail = "; ".join(invalid.errors)[:MAX_ERROR_CHARS]
+                result.detail = "; ".join(errors)[:MAX_ERROR_CHARS]
                 return result
             repairs += 1
             result.repaired = True
-            current = repair_request(request, response.text, invalid.errors)
+            current = repair_request(request, response.text, errors, cut_off=cut_off)
             continue
 
         record(LlmCallStatus.OK, response.usage, started,

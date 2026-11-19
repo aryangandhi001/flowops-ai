@@ -214,6 +214,30 @@ def test_a_tool_outside_the_catalog_is_repaired_then_fails_the_run(h: Harness) -
     assert len(h.llm.requests) == 2              # original + one repair
 
 
+def test_a_call_that_also_sets_a_status_runs_then_finishes(h: Harness) -> None:
+    """Third dev run: the model put its final status on a tool call (escalate_case +
+    "escalated" on CRS-006; a lookup + "needs_clarification" sent again and again, because the
+    status was ignored, until the turn budget ran out). The call runs, then the run stops."""
+    mixed = {**call("get_order", order_number="ORD-1001"), "status": "needs_clarification",
+             "summary": "Which item was cracked?"}
+    run = h.run(REFUND_TEXT, mixed)
+    assert run.status == RunStatus.NEEDS_CLARIFICATION and len(h.llm.requests) == 1
+    assert h.nodes(run)[-2:] == ["tool_call", "finish"]
+    assert run.outcome is not None and run.outcome["summary"] == "Which item was cracked?"
+
+
+@pytest.mark.parametrize("status", ["completed", "needs_clarification"])
+def test_a_failed_call_does_not_end_the_run(h: Harness, status: str) -> None:
+    """The model sees the error and may still recover (CRS-006: a missing subject)."""
+    bad = {**call("create_ticket", channel="api", subject="Cracked scanner",
+                  description="One scanner arrived cracked.", customer_number="CUST-99999"),
+           "status": status, "summary": "Ticket created."}
+    run = h.run(REFUND_TEXT, bad, finish("escalated", "Customer unknown."))
+    assert run.status == RunStatus.ESCALATED and len(h.llm.requests) == 2
+    assert [e.status for e in h.executions(run)] == [ToolExecutionStatus.FAILED]
+    assert "NOT_FOUND" in h.llm.requests[1].messages[-1].content
+
+
 def test_garbage_output_fails_the_run_without_writing(h: Harness) -> None:
     run = h.run(REFUND_TEXT, "not json", "still not json")
     assert run.status == RunStatus.FAILED and run.error_code == "LLM_OUTPUT_INVALID"

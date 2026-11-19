@@ -20,6 +20,7 @@ from app.llm.base import (
     LlmRateLimited,
     LlmRefused,
     LlmRequest,
+    LlmResponse,
     LlmTimeout,
     Message,
     Usage,
@@ -67,6 +68,29 @@ def test_second_invalid_output_fails_as_invalid() -> None:
                         REQ, Out, **NO_SLEEP)
     assert not r.ok and r.failure == Failure.INVALID
     assert len(r.calls) == 2 and all(c.output_json is None for c in r.calls)
+
+
+def test_a_cut_off_reply_is_named_in_the_repair_and_not_echoed_in_full() -> None:
+    """Third dev run: a 3B model looped on "1234567890" inside one argument until the token
+    limit; the repair said only "output is not JSON", echoed the loop, and got it again."""
+    loop = '{"colour": "' + "1234567890" * 60
+    client = ScriptedClient([LlmResponse(text=loop, usage=Usage(10, 800), model="m",
+                                         finish_reason="length"),
+                             {"colour": "red", "count": 2}])
+    r = call_structured(client, REQ, Out, **NO_SLEEP)
+    assert r.ok and r.repaired
+    assert "cut off at the 800-token limit" in (r.calls[0].error_detail or "")
+    echoed, instruction = client.requests[1].messages[-2:]
+    assert echoed.content.endswith("…[cut off]") and len(echoed.content) < 400
+    assert "much shorter" in instruction.content
+
+
+def test_an_ordinary_invalid_reply_is_echoed_whole() -> None:
+    bad = {"colour": "red " * 50}
+    client = ScriptedClient([bad, {"colour": "red", "count": 2}])
+    call_structured(client, REQ, Out, **NO_SLEEP)
+    assert client.requests[1].messages[-2].content == json.dumps(bad)
+    assert "cut off" not in client.requests[1].messages[-1].content
 
 
 def test_check_failures_count_as_invalid_output() -> None:

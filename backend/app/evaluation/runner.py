@@ -112,13 +112,16 @@ class RunRecord:
     llm_tokens: int
     faults_applicable: bool
     notes: list[str] = field(default_factory=list)
+    # "status:ERROR_CODE" of each run under test that ended with an error code (setup excluded),
+    # e.g. "failed:RETRY_EXHAUSTED" (turn budget) vs "failed:LLM_OUTPUT_INVALID". Diagnostic only.
+    run_errors: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
         return {"scenario_id": self.scenario_id, "config": self.config, "attempt": self.attempt,
                 "latency_s": round(self.latency_s, 4), "cost_usd": str(self.cost_usd),
                 "llm_calls": self.llm_calls, "llm_tokens": self.llm_tokens,
                 "faults_applicable": self.faults_applicable, "notes": self.notes,
-                "grade": self.grade.as_dict()}
+                "run_errors": self.run_errors, "grade": self.grade.as_dict()}
 
 
 class _Driver:
@@ -223,11 +226,14 @@ class Runner:
             cost, calls, tokens = session.execute(text(
                 "SELECT coalesce(sum(cost_usd), 0), count(*), "
                 "coalesce(sum(input_tokens + output_tokens), 0) FROM llm_calls")).one()
+            run_errors = sorted(f"{status}:{code}" for run_id, status, code in session.execute(
+                select(WorkflowRun.id, WorkflowRun.status, WorkflowRun.error_code)
+                .where(WorkflowRun.error_code.is_not(None))) if str(run_id) not in setup_runs)
             session.close()
         applicable = not (config == "A" and any(f.target.startswith("llm.")
                                                 for f in scenario.faults))
         return RunRecord(scenario.id, config, attempt, g, latency, Decimal(cost), int(calls),
-                         int(tokens), applicable, notes)
+                         int(tokens), applicable, notes, run_errors)
 
     # --- initial-state setup (amendment A2) ------------------------------------------------------
 

@@ -169,6 +169,7 @@ def metrics(records: list[RunRecord], scenarios: dict[str, Scenario], k: int,
     m["by_category"] = {c: _p(sum(v), len(v)) for c, v in sorted(by_cat.items())}
     m["by_family_novelty"] = {c: _p(sum(v), len(v)) for c, v in sorted(seen.items())}
     m["error_taxonomy"] = dict(Counter(x.error_tag for x in g if x.error_tag).most_common())
+    m["run_errors"] = dict(Counter(e for r in records for e in r.run_errors).most_common())
     return m
 
 
@@ -256,6 +257,11 @@ def markdown(m: dict[str, Any], records: list[RunRecord], scenarios: dict[str, S
             w(f"| {tag} | {count} |")
     else:
         w("No failed runs.")
+    if m["run_errors"]:
+        w("\n## Workflow runs that ended with an error code (diagnostic)\n")
+        w("| Status:code | Runs |\n|---|---|")
+        for code, count in m["run_errors"].items():
+            w(f"| {code} | {count} |")
     w("\n## Per scenario\n")
     w("| Scenario | Category | Tags | Pass | Decision (expected → derived) | Statuses | "
       "Failed objectives |\n|---|---|---|---|---|---|---|")
