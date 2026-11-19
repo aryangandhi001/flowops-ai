@@ -123,6 +123,25 @@ def _call_ok(tool: str, observation: dict[str, Any]) -> bool:
     return bool(observation["status"] == "succeeded")
 
 
+STATUS_ENDS_AFTER_WRITE = frozenset({"escalate_case"})   # writes that are the outcome itself
+
+
+def _status_ends_run(tool: str, observation: dict[str, Any]) -> bool:
+    """Whether a final status sent together with a tool call ends the run after the call.
+
+    Seen on the third dev run: escalate_case + "escalated" (CRS-006), and a lookup +
+    "needs_clarification" whose status was ignored, so the same reply came back until the turn
+    budget ran out. Rejecting such replies was tried and made it worse. Two limits:
+
+    * a failed call never ends the run: the model sees the error as usual and may recover;
+    * a status on any other write is ignored: the model chose it before it saw what its action
+      did (fourth dev run, FIN-012: a credit note issued with "needs_clarification" ended as a
+      clarification). It sees the result and finishes explicitly, as before the third run.
+    """
+    return ((tool in READ_TOOLS or tool in STATUS_ENDS_AFTER_WRITE)
+            and _call_ok(tool, observation))
+
+
 def _note_repeated_failure(failed: dict[str, tuple[int, str]], turn: int, action: Action,
                            observation: dict[str, Any]) -> dict[str, Any]:
     """Tell the model when it repeats a call that already failed with the same arguments.
@@ -233,13 +252,7 @@ class ConfigB:
                                                        in observation else "ok")}
             observation = _note_repeated_failure(failed_calls, turn, action, observation)
             used.append(action.tool)
-            if action.status is not None and _call_ok(action.tool, observation):
-                # The reply called a tool AND set a final status: once the call has succeeded,
-                # stop with that status. Seen on the third dev run: escalate_case + "escalated"
-                # (CRS-006); a lookup + "needs_clarification" whose status was ignored, so the
-                # same reply came back until the turn budget ran out. Rejecting such replies
-                # was tried and made it worse. A failed call never ends the run: the model sees
-                # the error as usual and may still recover.
+            if action.status is not None and _status_ends_run(action.tool, observation):
                 with rec.step("finish", turn=turn) as st:
                     st.output = {"status": action.status, "with_call": action.tool}
                 return rec.finish(FINISH[action.status], outcome={

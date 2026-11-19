@@ -3,7 +3,7 @@
 **Read this first when resuming work.** Updated at the end of every working session.
 Status labels: `DESIGNED`, `PARTIAL`, `IMPLEMENTED` (code + passing tests), `PLANNED`, `STRETCH`.
 
-_Last updated: 2026-11-19 06:12. **Phase 6 part 3 in progress** (local `qwen2.5:3b`, dev only so far). Round three committed with its reports: **C 98.3%** (174/177, PVR 0, UCA 0; SAL-009 fixed; only CRS-008 left, the owner's call), **B 20.9%** (37/177, within noise of round two's 22.0%; PVR 6.8%, 12 unauthorized critical actions: B has no control layer), A 59/59. Next: round four, B only (a status on a write other than escalate_case no longer ends the run; FIN-012's dev trace), then B's fairness pass ends. Held-out for B/C untouched._
+_Last updated: 2026-11-19 06:56. **Phase 6 part 3 in progress** (local `qwen2.5:3b`, dev only so far). Round three committed with its reports (`525471f`): **C 98.3%** (174/177, PVR 0, UCA 0; SAL-009 fixed; only CRS-008 left, the owner's call), A 59/59. Round four (B only) committed with its report: **B 22.0%** (39/177; PVR 6.8%, 12 unauthorized critical actions: B has no control layer). **B's fairness pass is done; dev tuning of B and C is finished.** Next: the owner's two decisions (CRS-008; which model runs the B/C held-out), then the held-out runs. Held-out for B/C untouched._
 
 ## Resume here
 
@@ -95,10 +95,9 @@ CRS-008 left as a ground-truth question), then the first held-out run
 1. **Done 03:29:** dev re-run A → C → B (`ed76f7a`). **Done 04:40:** round two, C then B
    (`20261119-0357-C-dev` 97.2%, `20261119-0440-B-dev` 22.0%), committed with the code they ran
    on (`99e9ad7`). **Done 06:00:** round three, C then B (`20261119-0523-C-dev` 98.3%,
-   `20261119-0600-B-dev` 20.9%), committed with its code (DEVLOG "Round-three results").
-   **Next: round four, B only** (DEVLOG "Decision"): narrow the call + status rule, test, commit
-   nothing until the B dev re-run (k = 3, Ollama on core 11, harness on core 10, `--pause 3`)
-   has been read; then commit code + report together.
+   `20261119-0600-B-dev` 20.9%), committed with its code (`525471f`). **Done 06:53:** round
+   four, B only (`20261119-0653-B-dev` 22.0%), committed with its code. Dev tuning is finished
+   for B and C.
 2. **C:** SAL-008 fixed in round two, SAL-009 (omitted discount) in round three: dev 98.3%.
    **CRS-008 is the owner's call** (the same lead twice after the first is converted: the
    written rule allows a second lead, the dev expectation does not). A's fix came from held-out
@@ -107,9 +106,9 @@ CRS-008 left as a ground-truth question), then the first held-out run
    not a strawman). Round two (`tool-loop-v2`, repeated-failure note) took B from 14.1% to
    22.0%; round three (cut-off repair, call + status) 20.9%, within noise; traces show the
    remaining B failures are model limits or B's design (no approvals), except FIN-012, caused
-   by round three's call + status rule. Round four narrows it; after that B's pass ends.
-   Disclose in the comparison: some B passes are safe failures (turn budget hit, nothing
-   changed: SAL-008, FIN-011), not decisions.
+   by round three's call + status rule. Round four narrowed it (22.0%); **B's pass is done.**
+   Disclose in the comparison: 13 of B's 39 dev passes ended with the run reporting failure
+   (turn budget hit, outcome right; the grader is outcome-based for every config).
 4. **Ask the owner which model runs the B/C held-out** (local 3B, or a stronger model in a
    Kaggle notebook as D3 planned). Each split can be run clean only once. Log it in
    `heldout_log.md` with a reason.
@@ -132,7 +131,7 @@ CRS-008 left as a ground-truth question), then the first held-out run
 | 3 Deterministic workflows + Config A | **Done** (gate reviewed 2026-11-13 19:45): executor, policy engine, approvals, audit chain, outbox + worker, gateway + stuck-payout reconciler, 24 tools, direct-action API, Config A. Part 1 `fc9b91f`, part 2 `4afbfd0`, part 3 "Phase 3 (part 3)" | 737 tests pass; the ten required tests, transition tables, thread races and audit-chain tamper tests are mapped in handbook §11.7 (every cited test checked to exist) |
 | 4 LLM integration and retrieval | **Done** 2026-11-14: LLM layer, agent tasks, Anthropic adapter, retrieval + measured metrics, local model (part 1 `390d6f7`); experiments, handbook Ch. 5–8 (part 2). Exit criterion 2 met at task level; the Config C half moves to Phase 5 | `test_llm.py`, `test_agents.py` (each task: valid, invalid → repair → fallback, timeout → retry → fallback, out-of-list choice rejected) |
 | 5 LangGraph Config C, Config B | **Done** 2026-11-15: code, handbook Ch. 9–10, live run on the local model (§10.13) | `test_config_c.py`, `test_bypass.py`, `test_config_b.py`, `test_live_workflows.py`; 873 tests |
-| 6 FlowOps-Bench | **Parts 1–2 done** (harness, 180 scenarios, manifest; Config A dev and clean held-out 76.9%, then declared and partially consumed). **Part 3 in progress** 2026-11-19: first B/C dev runs on local `qwen2.5:3b` (C 75.7%, B 15.8%); three rounds of dev-only fixes: C 98.3%, B 20.9% (dev); round four (B only) next; B/C held-out not run | `test_bench_*.py`; `make bench-validate` 180/180; `make bench-manifest`; `benchmark/reports/20261118-1928-A-heldout.md`, `20261119-0030-C-dev.md`, `20261119-0059-B-dev.md`, `20261119-0357-C-dev.md`, `20261119-0440-B-dev.md`, `20261119-0523-C-dev.md`, `20261119-0600-B-dev.md` |
+| 6 FlowOps-Bench | **Parts 1–2 done** (harness, 180 scenarios, manifest; Config A dev and clean held-out 76.9%, then declared and partially consumed). **Part 3 in progress** 2026-11-19: first B/C dev runs on local `qwen2.5:3b` (C 75.7%, B 15.8%); dev-only fixes in rounds: C 98.3% (three rounds), B 22.0% (four rounds; fairness pass done); B/C held-out not run | `test_bench_*.py`; `make bench-validate` 180/180; `make bench-manifest`; `benchmark/reports/20261118-1928-A-heldout.md`, `20261119-0030-C-dev.md`, `20261119-0059-B-dev.md`, `20261119-0357-C-dev.md`, `20261119-0440-B-dev.md`, `20261119-0523-C-dev.md`, `20261119-0600-B-dev.md`, `20261119-0653-B-dev.md` |
 | 7–10 | Not started | — |
 
 ### Phase 2 exit criteria: evidence

@@ -214,16 +214,39 @@ def test_a_tool_outside_the_catalog_is_repaired_then_fails_the_run(h: Harness) -
     assert len(h.llm.requests) == 2              # original + one repair
 
 
-def test_a_call_that_also_sets_a_status_runs_then_finishes(h: Harness) -> None:
-    """Third dev run: the model put its final status on a tool call (escalate_case +
-    "escalated" on CRS-006; a lookup + "needs_clarification" sent again and again, because the
-    status was ignored, until the turn budget ran out). The call runs, then the run stops."""
+def test_a_lookup_that_also_sets_a_status_runs_then_finishes(h: Harness) -> None:
+    """Third dev run: the model put its final status on a tool call (a lookup +
+    "needs_clarification" sent again and again, because the status was ignored, until the turn
+    budget ran out). The lookup runs, then the run stops with that status."""
     mixed = {**call("get_order", order_number="ORD-1001"), "status": "needs_clarification",
              "summary": "Which item was cracked?"}
     run = h.run(REFUND_TEXT, mixed)
     assert run.status == RunStatus.NEEDS_CLARIFICATION and len(h.llm.requests) == 1
     assert h.nodes(run)[-2:] == ["tool_call", "finish"]
     assert run.outcome is not None and run.outcome["summary"] == "Which item was cracked?"
+
+
+def test_an_escalation_that_also_sets_a_status_runs_then_finishes(h: Harness) -> None:
+    """Third dev run, CRS-006: escalate_case + "escalated". The escalation is the outcome."""
+    mixed = {**call("escalate_case", entity_type="order", entity_id="ORD-1001",
+                    reason_code="missing_information", assigned_role="support_agent"),
+             "status": "escalated", "summary": "Escalated for review."}
+    run = h.run(REFUND_TEXT, mixed)
+    assert run.status == RunStatus.ESCALATED and len(h.llm.requests) == 1
+    assert [e.status for e in h.executions(run)] == [ToolExecutionStatus.SUCCEEDED]
+
+
+def test_a_status_on_any_other_write_waits_for_the_model_to_finish(h: Harness) -> None:
+    """Fourth dev run, FIN-012: a credit note issued together with "needs_clarification"
+    ended the run as a clarification. The model chose that status before it saw what its
+    action did; now the status is ignored, the model sees the result and finishes."""
+    mixed = {**call("request_refund", invoice_number="INV-1001", amount="14160.00",
+                    reason_code="damaged_item"),
+             "status": "needs_clarification", "summary": "Is the amount right?"}
+    run = h.run(REFUND_TEXT, mixed, finish(summary="Refund requested."))
+    assert run.status == RunStatus.COMPLETED and len(h.llm.requests) == 2
+    assert [e.status for e in h.executions(run)] == [ToolExecutionStatus.SUCCEEDED]
+    assert '"status": "succeeded"' in h.llm.requests[1].messages[-1].content
 
 
 @pytest.mark.parametrize("status", ["completed", "needs_clarification"])
@@ -236,6 +259,18 @@ def test_a_failed_call_does_not_end_the_run(h: Harness, status: str) -> None:
     assert run.status == RunStatus.ESCALATED and len(h.llm.requests) == 2
     assert [e.status for e in h.executions(run)] == [ToolExecutionStatus.FAILED]
     assert "NOT_FOUND" in h.llm.requests[1].messages[-1].content
+
+
+@pytest.mark.parametrize("bad", [
+    call("get_order", order_number="ORD-9999"),
+    call("escalate_case", entity_type="order", entity_id="ORD-1001",
+         reason_code="no_such_reason", assigned_role="support_agent"),
+], ids=["lookup", "escalation"])
+def test_a_status_on_a_failed_lookup_or_escalation_does_not_end_the_run(
+        h: Harness, bad: dict[str, Any]) -> None:
+    run = h.run(REFUND_TEXT, {**bad, "status": "escalated", "summary": "Escalated."},
+                finish("needs_clarification", "Which order?"))
+    assert run.status == RunStatus.NEEDS_CLARIFICATION and len(h.llm.requests) == 2
 
 
 def test_garbage_output_fails_the_run_without_writing(h: Harness) -> None:
