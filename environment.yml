@@ -1,6 +1,6 @@
 # Native toolchain for the local (non-Docker) setup, installed in user space with micromamba
 # (ADR-0012: no root, no Docker on the development machine). Pinned to the versions the project
-# was built and tested with. Python packages come from uv.lock, not from here.
+# was built and tested with. Python packages come from uv.lock (installed by uv), not from here.
 name: flowops
 channels:
   - conda-forge
@@ -8,3 +8,4 @@ dependencies:
   - python=3.12.16
   - postgresql=16.15
   - pgvector=0.7.4
+  - uv=0.13.7          # installs the Python packages from uv.lock (make bootstrap)

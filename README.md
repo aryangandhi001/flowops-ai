@@ -46,7 +46,7 @@ on `PATH` (or in `$FLOWOPS_STORE/bin`), and Node.js 22 for the dashboard.
 cp .env.example .env            # set the two DB passwords and FLOWOPS_JWT_SECRET (32+ chars)
 export FLOWOPS_STORE=$HOME/flowops-store   # where large rebuildable files go (default /mnt/d/flowops-ai-store)
 source scripts/env.sh           # Python, PostgreSQL, caches and paths for this shell
-make bootstrap                  # micromamba env (environment.yml), Python deps (uv.lock), npm deps
+make bootstrap                  # micromamba env (Python, PostgreSQL, pgvector, uv), Python deps (uv.lock), npm deps
 make db-init                    # PostgreSQL cluster in .pgdata (port 5433), roles, dev + test DBs
 make migrate seed               # schema + the seed world
 make check                      # ruff, import contracts, mypy, pytest, dashboard typecheck/tests/build
