@@ -176,6 +176,7 @@ window (documented limitation).
 | 409 | `VERSION_CONFLICT` / `RUN_IN_PROGRESS` / `ALREADY_DECIDED` / `INVALID_STATE_TRANSITION` | Concurrency or state |
 | 410 | `APPROVAL_EXPIRED` | Decision after expiry |
 | 422 | `IDEMPOTENCY_KEY_REUSED` / `POLICY_DENIED` | Semantic rejection |
+| 429 | `RATE_LIMITED` | Too many requests in the current one-minute window (`Retry-After` header and `retry_after` field give the seconds to wait). Limits per client IP on `POST /auth/login` (10), per user on `POST /workflow-runs` (20), other writes (60) and reads (600); configurable with `FLOWOPS_RATE_LIMIT_*`. Counters are shared in PostgreSQL across workers and restarts. |
 | 503 | `DEPENDENCY_UNAVAILABLE` | DB unavailable (LLM unavailability is *not* a 503: the run falls back or escalates and the run status reports it) |
 
 A workflow that ends `escalated`, `rejected` or `needs_clarification` returns **201 with that

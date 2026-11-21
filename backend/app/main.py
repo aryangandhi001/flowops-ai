@@ -8,6 +8,7 @@ development-only endpoints disappear.
 from fastapi import FastAPI
 
 from app.api.errors import register_error_handlers
+from app.api.ratelimit import PostgresStore, RateLimiter, install_rate_limiting
 from app.api.routes import (
     actions,
     approvals,
@@ -43,6 +44,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.dependency_overrides[get_settings] = lambda: settings
     register_error_handlers(app)
+    if settings.rate_limit_enabled:
+        # Added before the request context, so it runs inside it (429s are logged with an id).
+        app.state.rate_limiter = RateLimiter(
+            PostgresStore(get_engine("app", test=settings.env == "test")), settings)
+        install_rate_limiting(app, app.state.rate_limiter)
     install_request_context(app)
     app.include_router(health.router)
     app.include_router(auth.router, prefix=API_PREFIX)

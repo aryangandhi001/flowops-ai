@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import Role
 from app.database.base import Base
+from app.models import RateLimitBucket
 from app.models.enums import (
     ApprovalStatus,
     EscalationStatus,
@@ -56,6 +57,9 @@ CHECK_CASES: list[Case] = [
     ("ck_users_email_lowercase", lambda s: f.make_user(s, email="Mixed@Test.local")),
     ("ck_users_failed_logins_nonnegative", lambda s: f.make_user(s, failed_logins=-1)),
     ("ck_users_token_version_nonnegative", lambda s: f.make_user(s, token_version=-1)),
+    ("ck_rate_limit_buckets_count_positive",
+     lambda s: s.add(RateLimitBucket(key=f"k{f.unique()}", window_start=dt.datetime.now(dt.UTC),
+                                     count=0))),
     ("ck_users_system_has_no_password",
      lambda s: f.make_user(s, role=Role.SYSTEM, password_hash="scrypt$x")),
     ("ck_companies_domain_lowercase", lambda s: f.make_company(s, domain="UPPER.example")),

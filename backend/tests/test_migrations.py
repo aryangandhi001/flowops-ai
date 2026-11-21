@@ -65,7 +65,7 @@ def _user_objects(engine: Engine) -> dict[str, set[str]]:
 def test_upgrade_downgrade_upgrade(scratch_engine: Engine) -> None:
     _run(scratch_engine, "upgrade", "head")
     after_first = _user_objects(scratch_engine)
-    assert len(after_first["r"]) == 29
+    assert len(after_first["r"]) == 30   # 29 business tables + rate_limit_buckets (0004)
 
     _run(scratch_engine, "downgrade", "base")
     leftovers = {k: v for k, v in _user_objects(scratch_engine).items() if v}

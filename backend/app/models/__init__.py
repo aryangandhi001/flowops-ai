@@ -23,7 +23,7 @@ from app.models.governance import (
     PolicyChunk,
     PolicyDocument,
 )
-from app.models.identity import User
+from app.models.identity import RateLimitBucket, User
 from app.models.sales import (
     Company,
     Contact,
@@ -39,9 +39,34 @@ from app.models.sales import (
 from app.models.support import SupportTicket
 
 __all__ = [
-    "ApprovalRequest", "AuditLog", "BusinessPolicy", "Company", "Contact", "CreditNote",
-    "Customer", "DomainEvent", "Escalation", "Invoice", "Lead", "LlmCall", "Opportunity",
-    "Order", "OrderLine", "Payment", "PaymentAllocation", "PolicyChunk", "PolicyDocument",
-    "Product", "Quote", "QuoteLine", "RefundRequest", "SimGatewayPayout", "SupportTicket",
-    "ToolExecution", "User", "WorkflowRun", "WorkflowStep",
+    "ApprovalRequest",
+    "AuditLog",
+    "BusinessPolicy",
+    "Company",
+    "Contact",
+    "CreditNote",
+    "Customer",
+    "DomainEvent",
+    "Escalation",
+    "Invoice",
+    "Lead",
+    "LlmCall",
+    "Opportunity",
+    "Order",
+    "OrderLine",
+    "Payment",
+    "PaymentAllocation",
+    "PolicyChunk",
+    "PolicyDocument",
+    "Product",
+    "Quote",
+    "QuoteLine",
+    "RateLimitBucket",
+    "RefundRequest",
+    "SimGatewayPayout",
+    "SupportTicket",
+    "ToolExecution",
+    "User",
+    "WorkflowRun",
+    "WorkflowStep",
 ]

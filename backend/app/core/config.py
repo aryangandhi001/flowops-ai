@@ -49,6 +49,13 @@ class Settings(BaseSettings):
     login_max_failures: int = Field(default=5, ge=1, le=100)   # wrong passwords before lockout
     login_lockout_minutes: int = Field(default=15, ge=1, le=24 * 60)
 
+    # Rate limiting (app/api/ratelimit.py): fixed one-minute windows, counters in PostgreSQL
+    rate_limit_enabled: bool = True
+    rate_limit_login_per_minute: int = Field(default=10, ge=1)    # per client IP
+    rate_limit_runs_per_minute: int = Field(default=20, ge=1)     # per user: workflow runs
+    rate_limit_writes_per_minute: int = Field(default=60, ge=1)   # per user: other writes
+    rate_limit_reads_per_minute: int = Field(default=600, ge=1)   # per user: reads
+
     # LLM (Phase 4)
     llm_provider: Literal["none", "scripted", "openai_compatible", "anthropic"] = "none"
     # Dev/test only: pin the API clock, e.g. to the seed world's date (2026-10-20T10:00:00+00:00),

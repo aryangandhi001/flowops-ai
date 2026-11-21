@@ -16,6 +16,9 @@ import os
 
 # Must be set before any application module reads settings (they are cached on first use).
 os.environ["FLOWOPS_ENV"] = "test"
+# The suite makes hundreds of requests as the same seeded users within seconds; limits are
+# switched on explicitly by test_rate_limit.py.
+os.environ.setdefault("FLOWOPS_RATE_LIMIT_ENABLED", "false")
 
 from collections.abc import Iterator
 from contextlib import contextmanager

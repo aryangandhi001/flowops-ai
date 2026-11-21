@@ -36,3 +36,15 @@ class User(IdPk, Timestamps, Base):
         CheckConstraint("role <> 'system' OR password_hash IS NULL",
                         name="system_has_no_password"),
     )
+
+
+class RateLimitBucket(Base):
+    """Fixed-window request counter for one client key (``app/api/ratelimit.py``, 0004)."""
+
+    __tablename__ = "rate_limit_buckets"
+
+    key: Mapped[str] = mapped_column(String(160), primary_key=True)
+    window_start: Mapped[dt.datetime]
+    count: Mapped[int]
+
+    __table_args__ = (CheckConstraint("count >= 1", name="count_positive"),)
