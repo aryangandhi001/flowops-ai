@@ -10,7 +10,7 @@ supplies the evidence, and what (if anything) already exists.
 deterministic workflows with Config A, the LLM layer with retrieval, Config C on LangGraph and
 the Config B baseline, FlowOps-Bench, and the Phase 7 hardening. 1,130 backend tests pass against real PostgreSQL, plus 17 dashboard tests. On
 the 121 held-out scenarios (B and C on the local `qwen2.5:3b`): **C 87.6 %, A 76.9 %, B 23.4 %**
-(Chapter 12 §12.15). Phase 8 added the React dashboard (Chapter 15). Not yet: Docker and CI (Phase 9). Every statement
+(Chapter 12 §12.15). Phase 8 added the React dashboard (Chapter 15); Phase 9 added Docker images, docker compose and GitHub Actions CI, all green on a private repository (Chapter 17). Every statement
 below is meant to be true of the repository at the commit this edition was built from.
 
 ## Three volumes, and what to read first

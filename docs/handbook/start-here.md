@@ -4,7 +4,7 @@ The FlowOps handbook is long on purpose: it records every detail so nothing has 
 reconstructed later. **Nobody should read it cover to cover.** This guide tells you what matters,
 in what order, and where the full explanation is. It is rewritten at the end of every phase.
 
-**Edition:** after Phase 8 (2026-11-21). 1,130 backend tests pass against real PostgreSQL, plus 17 dashboard tests; Phase 8 added the React dashboard (Chapter 15); Phase 7 added a test for every listed failure (final run status *and* database state), fault injection at every payout crash point, a prompt-injection corpus against a compromised model, and log correlation. The benchmark has measured all three configurations on the held-out set: **C 87.6 %, A 76.9 %, B 23.4 %**.
+**Edition:** after Phase 9 (2026-11-21). CI is green on GitHub (backend, frontend, docker compose end to end). 1,130 backend tests pass against real PostgreSQL, plus 17 dashboard tests; Phase 8 added the React dashboard (Chapter 15); Phase 7 added a test for every listed failure (final run status *and* database state), fault injection at every payout crash point, a prompt-injection corpus against a compromised model, and log correlation. The benchmark has measured all three configurations on the held-out set: **C 87.6 %, A 76.9 %, B 23.4 %**.
 
 ## The three volumes
 
@@ -85,7 +85,8 @@ required (Chapter 12 §12.15–12.16). These are numbers for a small synthetic s
 | ToolExecutor (the single write path), policy engine, approvals, 24 tools | |
 | Hash-chained audit log, transactional outbox, worker, stuck-payout reconciler | |
 | Phase 7: failure matrix, payout crash points, guard sweep, injection corpus (23 attacks), `run_id` logs, `/metrics/summary`, import-linter contracts, latency profile | |
-| Config A: rule parser and playbooks, with workflow runs and approval resume | Docker, CI (Phase 9) |
+| Config A: rule parser and playbooks, with workflow runs and approval resume | Production deployment (out of scope; §17.7) |
+| Docker images, docker compose, GitHub Actions CI (green on a private repository; Docker path verified in CI) | |
 | React dashboard: 10 views, API types generated from OpenAPI, verified end to end on a fresh seed (§15) | |
 | LLM client: local and hosted adapters, structured calls with retry, repair and fallback, cost records | |
 | Four LLM tasks with grounding checks | |

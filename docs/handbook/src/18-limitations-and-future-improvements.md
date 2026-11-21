@@ -17,7 +17,7 @@ scored 87.6 %, A 76.9 % and B 23.4 %. B and C ran on the same local `qwen2.5:3b`
   would probably lift B more than C, so the 64-point gap is not a constant;
 - A's citable result is from an older commit than B's and C's (§12.16).
 
-Phase 7 (hardening) is done (Chapter 13 §13.11). The dashboard (Phase 8) exists but has not been run in a real browser by a test. Still missing: Docker and CI (Phase 9). One more caveat on the numbers: held-out SAL-040 became unpassable after the D7 lead rule; it failed under all three configurations, so the paired comparison is unchanged (Chapter 12 §12.16).
+Phase 7 (hardening) is done (Chapter 13 §13.11). The dashboard (Phase 8) exists but has not been run in a real browser by a test. Docker images and CI exist since Phase 9 (the Docker path runs in CI only). One more caveat on the numbers: held-out SAL-040 became unpassable after the D7 lead rule; it failed under all three configurations, so the paired comparison is unchanged (Chapter 12 §12.16).
 Chapter 1 §1.7 is the authoritative status list.
 
 ## 18.2 Current limitations
@@ -33,7 +33,8 @@ Chapter 1 §1.7 is the authoritative status list.
 | Idempotency keys never expire | Kept for the life of the run row | Unbounded growth | Yes at this scale | Retention window | Small |
 | Audit log tamper-evident, not tamper-proof | Superuser can rewrite the chain | Insider with superuser access is undetectable | Yes | Anchor chain heads externally | Small to moderate |
 | Single global audit hash chain (planned) | Simplicity | Serializes audit inserts; contention at scale | Yes | Per-entity or per-partition chains | Verification becomes more complex |
-| Local environment differs from CI/Docker | No Docker locally | "Works on my machine" risk | Yes, with same tests in both | Docker locally when available | — |
+| Local environment differs from CI/Docker | No Docker locally | "Works on my machine" risk, reduced: a clean-clone run and CI found three hidden dependencies (Chapter 17 §17.2) | Yes: same checks in both, shared DB init script, pinned toolchain | Docker locally when available | — |
+| No production deployment | Out of MVP scope | Nothing is proven about TLS, real auth, backups or scaling | Yes | Chapter 17 §17.7 | Significant |
 | Synchronous runs, sync DB driver | Simplicity | Long LLM runs hold HTTP workers | Yes at low concurrency | Job queue or async | Complexity; harder tracing |
 | Development model is a 3B quantized model | 4 GB GPU (D3) | Misses negated preferences; same input can give different answers at temperature 0 (§6.10) | Yes: every task has a deterministic fallback and decides nothing | Stronger open model for benchmarks (Phase 6) | Cloud GPU time |
 | Retrieval evaluated on 60 queries written by the documents' author | Small synthetic corpus | Method differences are a few queries each; possible author bias | Yes, stated in the report | Independent labellers, more queries | Time |
@@ -90,7 +91,7 @@ serialization on a single chain, and outbox polling frequency. Each has a stated
 ## 18.7 Future improvements and production evolution
 
 In rough order of value for a real deployment: real authentication and rate limiting → Docker and
-CI (Phase 9) → JSON access logs and metrics → backups with point-in-time recovery → external audit
+CI (done in Phase 9) → JSON access logs and metrics (done in Phase 7) → backups with point-in-time recovery → external audit
 anchoring → async run execution or a job queue → integrations with a real payment sandbox, email
 and a CRM → multi-currency and real tax → MCP server exposing the tools (`STRETCH`) → LoRA/QLoRA
 fine-tuning of the `understand` step on dev-family scenarios only (`STRETCH`, leakage-controlled).

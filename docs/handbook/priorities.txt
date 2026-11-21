@@ -226,7 +226,7 @@
 16.1 R  versions
 16.2 G
 16.2b G
-16.3 R
+16.3 G  added in Phases 8-9
 16.4 M  capability traded for simplicity
 16.5 G
 
@@ -235,9 +235,10 @@
 17.3 R
 17.4 G
 17.5 G
-17.6 R
-17.7 R
-17.8 G
+17.6 M  containers and CI, verified in CI
+17.7 G  what production would still need
+17.8 R
+17.9 G
 
 18.1 M  biggest limitation now
 18.2 G

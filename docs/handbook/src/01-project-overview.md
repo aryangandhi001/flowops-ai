@@ -173,7 +173,7 @@ horizontal scaling; real customer data.
 - Development authentication issues tokens without a password. It returns 404 in production
   mode, but it is not real authentication.
 - One currency (INR), one tax rate, one company.
-- Built and tested on one machine with a user-space PostgreSQL (no Docker available there).
+- Built on one machine with a user-space PostgreSQL (no Docker there); the Docker path is verified in CI.
 
 ## 1.7 Complete system capabilities and their status
 
@@ -201,7 +201,7 @@ horizontal scaling; real customer data.
 | LangGraph orchestration (Config C) and basic tool loop (Config B) | **Implemented · Tested** with a scripted model; live smoke run on the local model done (C as designed; B wanders, §10.13) | `backend/app/workflows/config_c/`, `config_b/`; `test_config_c.py`, `test_config_b.py`, `test_bypass.py`; Chapters 9–10 |
 | FlowOps-Bench: scenarios, graders, oracles, reports | **Implemented · Tested**; 180 scenarios (121 held-out, hash-frozen); all three configurations measured on held-out (first runs): C 87.6 %, A 76.9 %, B 23.4 %; paired comparison (McNemar, bootstrap) fixed before the B/C held-out runs | `backend/app/evaluation/`; `benchmark/`; Chapter 12 §12.11 |
 | React dashboard (10 views, generated API types) | **Implemented · Tested** (Phase 8): 17 Vitest tests, UI-contract test, end-to-end check on a fresh seed (29/29); not yet run in a real browser | `frontend/`; `backend/tests/test_ui_contract.py`, `test_api_reads.py`; `scripts/ui_smoke.py`; Chapter 15 |
-| Docker Compose, CI | **Planned** (Phase 9) | — |
+| Docker images, docker compose, GitHub Actions CI | **Implemented · verified in CI** (Phase 9): backend, frontend and docker jobs green; the Docker path does not run on the development machine | `backend/Dockerfile`, `frontend/Dockerfile`, `docker-compose.yml`, `.github/workflows/ci.yml`; Chapter 17 |
 
 ## 1.8 One end-to-end example
 

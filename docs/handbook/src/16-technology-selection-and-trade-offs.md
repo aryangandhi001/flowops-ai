@@ -1,8 +1,9 @@
 # 16. Technology Selection and Engineering Trade-offs
 
-> **Chapter status.** Written for every technology chosen and in use after Phase 2
-> (**Implemented**, versions taken from `uv.lock` and the running tools). Technologies chosen but
-> not yet used (React, Docker) are listed with their decision records and marked **Planned**.
+> **Chapter status.** Written for every technology chosen and in use (**Implemented**, versions
+> taken from `uv.lock`, `package-lock.json` and the running tools). React, TypeScript and Vite are
+> in use since Phase 8 (Chapter 15); Docker, docker compose and GitHub Actions since Phase 9
+> (Chapter 17; Docker runs in CI only, not on the development machine).
 > LangGraph is in use since Phase 5. No performance claims below come from benchmarks of this
 > project. None have been run; performance notes describe well-known characteristics.
 
@@ -110,8 +111,8 @@ that first uses them.
   naive datetimes. Strict mypy catches type errors across the codebase.
 - **Alternative:** SQLite or mocked sessions, which are faster to set up but test none of the
   constraints, triggers or grants.
-- **Costs:** tests need a running PostgreSQL (`make db-up`). CI will need a database service
-  container (Phase 9).
+- **Costs:** tests need a running PostgreSQL (`make db-up`). CI runs a `pgvector/pgvector:pg16`
+  service container (Phase 9).
 
 ### micromamba + uv (ADR-0012)
 - **Why:** the machine has no Docker, no root and an old system Python. micromamba installs
@@ -120,8 +121,9 @@ that first uses them.
 - **Alternatives:** Docker (unavailable here); system packages (no root); pyenv + building
   PostgreSQL from source; the `pgserver` wheel (bundles PostgreSQL, but its last release was in
   2024).
-- **Costs:** local packaging differs from the planned Docker/CI packaging. Mitigated by pinning the
-  PostgreSQL major version and running the full suite in both environments.
+- **Costs:** local packaging differs from the Docker/CI packaging. Mitigated by pinning the
+  toolchain (`environment.yml`: Python 3.12.16, PostgreSQL 16.15, pgvector 0.7.4, uv 0.13.7),
+  sharing the database init script, and running the full suite in both environments.
 
 ### pandoc + headless Chromium for this handbook
 - **Why:** one Markdown source → GitHub-readable Markdown, DOCX (pandoc) and PDF (pandoc HTML
@@ -145,12 +147,14 @@ that first uses them.
 | Experiments as a separate uv project (`experiments/pyproject.toml`) | dev dependencies in the app | The app can never import LangChain by accident; versions pinned with `exclude-newer` | `make exp-sync` |
 | LangGraph 1.2.22 + `langgraph-checkpoint-postgres` 3.2.1 (Phase 5, ADR-0003) | hand-written state machine (as Config A), Temporal-style workflow engine | Explicit conditional edges, reducers, durable `interrupt()` with a PostgreSQL checkpointer in the same database; no business logic inside it | `test_config_c.py` (every edge, restart, failure matrix); Chapter 9 |
 
-## 16.3 Chosen but not yet in use (Planned)
+## 16.3 Added in Phases 8 and 9 (Implemented)
 
-| Technology | Decision | Why (short) | Phase |
+| Technology | Version | Why (short) | Phase |
 |---|---|---|---|
-| React + TypeScript + Vite + TanStack Query | `08` Phase 8 | Typed UI, generated API types, server-state caching | 8 |
-| Docker Compose + GitHub Actions | `08` Phase 9 | Reproducible deployment and CI on machines that have Docker | 9 |
+| React + TypeScript + Vite + TanStack Query + React Router | 19 / 5.9 / 8 / 5 / 7 | Typed UI, types generated from OpenAPI, server-state caching (Chapter 15) | 8 |
+| openapi-typescript, Vitest, Testing Library | 7.13 / 5 / 16 | Generated API types; component tests in jsdom | 8 |
+| Docker (multi-stage images), docker compose, nginx | python:3.12-slim, nginx 1.27 | Reproducible stack on machines that have Docker; verified in CI (Chapter 17) | 9 |
+| GitHub Actions | ubuntu-latest | Every check on every pull request, plus the Docker path end to end | 9 |
 
 ## 16.4 Decisions that trade capability for simplicity
 
