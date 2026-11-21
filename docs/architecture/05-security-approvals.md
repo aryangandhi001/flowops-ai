@@ -67,7 +67,8 @@ into acting for a user who lacks them.
 | `credit_note.approve` | | | | | ✔ | | |
 | `logistics.simulate` (mark delivered; simulation only) | | | | | | ✔ | ✔ |
 | `escalation.create` | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ |
-| `escalation.resolve` | | ✔ | | | ✔ | ✔ | |
+| `escalation.acknowledge` (work the escalation queue assigned to one's own role: acknowledge, resolve with a note) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | |
+| `escalation.resolve` (act on any queue's escalations) | | ✔ | | | ✔ | ✔ | |
 | `audit.read` | | ✔ | | | ✔ | ✔ | |
 | `policy.manage` | | | | | | ✔ | |
 | `user.manage` (accounts: create, role, deactivate, reset password, unlock) | | | | | | ✔ | |

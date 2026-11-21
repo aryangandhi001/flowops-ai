@@ -134,7 +134,8 @@ includes the run's new status.
 | Method | Path | Purpose | Permission |
 |---|---|---|---|
 | GET | `/escalations` | Open/resolved escalations | domain read |
-| POST | `/escalations/{id}/resolve` | Record human resolution note | `escalation.resolve` |
+| POST | `/escalations/{id}/acknowledge` | `{note?}`: take the case (open → acknowledged). Direct action (`acknowledge_escalation`, human-only tool) | `escalation.acknowledge` and (own role's queue or `escalation.resolve`) |
+| POST | `/escalations/{id}/resolve` | `{outcome: handled\|no_action_needed\|duplicate\|cannot_fix, resolution_note}` (note 3-2000 chars): close it; records resolver and time. Resolved is final (409) | same as acknowledge |
 | GET | `/audit-logs` | Filter by `entity_type`, `entity_id`, `run_id`, `actor`, time | `audit.read` |
 | GET | `/audit-logs/verify` | Recompute hash chain; returns `{valid, rows_checked, first_bad_id?}` | `audit.read` |
 | GET | `/policies` · `/policies/{key}/history` | Active policies and version history | any authenticated |

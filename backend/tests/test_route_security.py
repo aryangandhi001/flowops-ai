@@ -78,6 +78,14 @@ ROUTES: dict[tuple[str, str], Rule] = {
         "/api/v1/benchmark/reports/20261121-1151-C-heldout", None),
     ("GET", "/api/v1/escalations"): Rule("/api/v1/escalations", None,
                                          why="any domain read permission; every staff role"),
+    ("POST", "/api/v1/escalations/{escalation_id}/acknowledge"): Rule(
+        "/api/v1/escalations/1/acknowledge", None,
+        why="every staff role has escalation.acknowledge; the queue check is in the tool "
+            "(tested in test_escalation_resolution.py)"),
+    ("POST", "/api/v1/escalations/{escalation_id}/resolve"): Rule(
+        "/api/v1/escalations/1/resolve", None,
+        {"outcome": "handled", "resolution_note": "checked and fixed"},
+        why="queue member or escalation.resolve (tested in test_escalation_resolution.py)"),
     ("GET", "/api/v1/sales/leads"): Rule("/api/v1/sales/leads", None, why="all staff: sales.read"),
     ("GET", "/api/v1/sales/opportunities"): Rule("/api/v1/sales/opportunities", None),
     ("GET", "/api/v1/sales/quotes"): Rule("/api/v1/sales/quotes", None),

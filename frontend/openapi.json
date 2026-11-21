@@ -3931,6 +3931,124 @@
     ]
    }
   },
+  "/api/v1/escalations/{escalation_id}/acknowledge": {
+   "post": {
+    "operationId": "acknowledge_escalation_api_v1_escalations__escalation_id__acknowledge_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "escalation_id",
+      "required": true,
+      "schema": {
+       "title": "Escalation Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DirectActionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Acknowledge Escalation",
+    "tags": [
+     "direct actions"
+    ]
+   }
+  },
+  "/api/v1/escalations/{escalation_id}/resolve": {
+   "post": {
+    "operationId": "resolve_escalation_api_v1_escalations__escalation_id__resolve_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "escalation_id",
+      "required": true,
+      "schema": {
+       "title": "Escalation Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DirectActionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Resolve Escalation",
+    "tags": [
+     "direct actions"
+    ]
+   }
+  },
   "/api/v1/finance/credit-notes": {
    "get": {
     "operationId": "list_credit_notes_api_v1_finance_credit_notes_get",

@@ -71,3 +71,4 @@ tr.consumed td { color: var(--muted); }
 .dev-login { margin-top: 1.5rem; }
 .dev-login summary { cursor: pointer; color: var(--muted); font-size: 0.85rem; }
 .who a.link { color: #93c5fd; text-decoration: none; }
+.inline-form { padding: 0.5rem; margin: 0; min-width: 260px; }

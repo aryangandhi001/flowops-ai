@@ -25,7 +25,7 @@ from app.database.session import get_engine
 from app.gateway.simulated import SimulatedGateway
 from app.observability.http import install_request_context
 from app.observability.logging import configure_logging
-from app.tools.catalog import default_registry
+from app.tools.catalog import default_registry, direct_action_registry
 
 API_PREFIX = "/api/v1"
 
@@ -55,6 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     for router in (actions.router, approvals.router, audit.router, metrics.router,
                    reads.router, users.router, workflow_runs.router):
         app.include_router(router, prefix=API_PREFIX)
-    app.state.registry = default_registry()
+    app.state.registry = default_registry()               # workflows (Configs A, B, C)
+    app.state.direct_registry = direct_action_registry()  # + human-only tools, direct actions
     app.state.gateway = SimulatedGateway(get_engine("app", test=settings.env == "test"))
     return app

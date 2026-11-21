@@ -40,6 +40,7 @@ RUN_STATUS_FOR: dict[ToolExecutionStatus, RunStatus] = {
     S.FAILED: RunStatus.FAILED, S.VERIFICATION_FAILED: RunStatus.FAILED,
 }
 FAILED_CODE_HTTP = {"NOT_FOUND": 404, "VALIDATION_ERROR": 400, "DEPENDENCY_UNAVAILABLE": 503,
+                    "FORBIDDEN": 403,
                     "INTERNAL_ERROR": 500}
 
 

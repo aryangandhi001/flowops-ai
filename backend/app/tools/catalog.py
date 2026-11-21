@@ -1,7 +1,14 @@
-"""The default tool registry. Tools are added here as their domains are implemented."""
+"""Tool registries.
+
+* ``default_registry``: the workflow tools. Configs A, B and C, the worker and the benchmark use
+  it; Config B's prompt lists every tool in it, so it changes only with a benchmark-aware decision.
+* ``direct_action_registry``: the workflow tools plus human-only tools (the escalation queue), for
+  the API's direct actions. Same ToolExecutor guarantees, never visible to a model.
+"""
 
 from app.tools.common_tools import ESCALATE_CASE
 from app.tools.credit_note_tools import ISSUE_CREDIT_NOTE
+from app.tools.escalation_tools import ACKNOWLEDGE_ESCALATION, RESOLVE_ESCALATION
 from app.tools.lead_tools import CREATE_LEAD
 from app.tools.logistics_tools import CANCEL_ORDER, MARK_ORDER_DELIVERED, MARK_ORDER_SHIPPED
 from app.tools.order_tools import ACCEPT_QUOTE, GENERATE_INVOICE
@@ -32,3 +39,13 @@ def default_registry() -> ToolRegistry:
         MARK_ORDER_DELIVERED, CANCEL_ORDER, ISSUE_CREDIT_NOTE, REJECT_REFUND,
         RECONCILE_INVOICE,
     ])
+
+
+HUMAN_ONLY_TOOLS = (ACKNOWLEDGE_ESCALATION, RESOLVE_ESCALATION)
+
+
+def direct_action_registry() -> ToolRegistry:
+    registry = default_registry()
+    for spec in HUMAN_ONLY_TOOLS:
+        registry.register(spec)
+    return registry
