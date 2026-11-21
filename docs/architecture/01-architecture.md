@@ -399,7 +399,12 @@ transaction. The sequence:
 If the process dies or times out between steps 2 and 3, the refund stays in `processing`. A
 retry, or the worker's stuck-payout reconciler, calls the gateway again with the **same key**.
 The gateway returns the original result instead of paying twice, and step 3 completes. Fault
-injection tests cover each crash point (`PLANNED`, Phase 7).
+injection tests cover each crash point (**Implemented**, Phase 7: `test_payout_crash_points.py`
+for a crash after step 1, after the gateway paid but before step 3, and after step 3, each
+recovered both by the run itself and by the reconciler; the lost-response case is in
+`test_executor_refunds.py` and `test_reconciliation.py`). If the reconciler settles first and the
+run is recovered afterwards, `settle_refund` finds the refund already `processed` and reports the
+existing settlement without paying again.
 
 ### 8.4 Partial-success matrix (selected)
 

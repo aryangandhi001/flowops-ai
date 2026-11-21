@@ -275,6 +275,19 @@ def test_lost_gateway_response_is_recovered_without_paying_twice(h: Harness) -> 
     assert payouts == 1 and h.refund(number).status == RefundStatus.PROCESSED
 
 
+def test_settling_an_already_settled_refund_reports_it_and_pays_nothing(h: Harness) -> None:
+    # e.g. the reconciler settled it while the run's process was down (test_payout_crash_points)
+    number = _processing_refund(h, "700.00")
+    first = h.call("settle_refund", {"refund_number": number}, step="s1")
+    again = h.call("settle_refund", {"refund_number": number}, step="s2")
+    assert first.succeeded and again.succeeded and again.result["already_settled"] is True
+    assert again.result["gateway_reference"] == first.result["gateway_reference"]
+    assert again.result["credit_note_number"] == first.result["credit_note_number"]
+    assert _count(h.db, SimGatewayPayout, SimGatewayPayout.refund_number == number) == 1
+    assert _count(h.db, CreditNote, CreditNote.refund_request_id == h.refund(number).id) == 1
+    assert h.invoice("INV-1001").amount_refunded == D("700.00")
+
+
 def test_rejected_payout_marks_the_refund_failed(h: Harness) -> None:
     number = _processing_refund(h, "800.00")
     h.gateway.reject_next = True

@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from app.core.errors import DependencyUnavailableError
 from app.core.security import Permission
-from app.models import Invoice, RefundRequest, SimGatewayPayout
+from app.models import CreditNote, Invoice, RefundRequest, SimGatewayPayout
 from app.models.enums import ApprovalActionType, RefundStatus
 from app.policies import engine as pe
 from app.services.finance import refunds
@@ -127,6 +127,16 @@ def _settle_handler(ctx: ToolContext, a: RefundRefArgs) -> HandlerResult:
     from app.gateway.simulated import GatewayRejectedError, GatewayTimeoutError
 
     refund = refunds.refund_by_number(ctx.session, a.refund_number, lock=True)
+    if refund.status == RefundStatus.PROCESSED:
+        # Already settled, e.g. by the stuck-payout reconciler while this run's process was down
+        # (01 §8.3). "Settle" means "make sure it is settled": report it and pay nothing.
+        note = ctx.session.scalar(select(CreditNote).where(
+            CreditNote.refund_request_id == refund.id))
+        return HandlerResult("refund_request", refund.id, {
+            "refund_number": refund.refund_number, "status": refund.status,
+            "amount": refund.amount, "gateway_reference": refund.gateway_reference,
+            "payout_replayed": True, "already_settled": True,
+            "credit_note_number": note.credit_note_number if note else None})
     if refund.status != RefundStatus.PROCESSING:
         REFUND.check(refund.status, RefundStatus.PROCESSED)   # raises a typed error
     try:
