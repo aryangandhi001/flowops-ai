@@ -178,6 +178,29 @@ jobs:
           curl --fail --silent --show-error --cacert caddy-root.crt -H 'Content-Type: application/json' \
             -d "{\"email\": \"$FLOWOPS_ADMIN_EMAIL\", \"password\": \"$FLOWOPS_ADMIN_PASSWORD\"}" \
             https://localhost/api/v1/auth/login > /dev/null
+      - name: Real-browser tests (Playwright, Chromium) against the HTTPS stack
+        run: |
+          set -euo pipefail
+          DC="docker compose -f deploy/compose.yaml --env-file deploy/.env"
+          # An escalation for the support queue, for the browser test to resolve.
+          $DC exec -T db psql -U flowops -d flowops -v ON_ERROR_STOP=1 -c "INSERT INTO escalations (entity_type, entity_id, reason_code, assigned_role, status, details) VALUES ('support_ticket', 'E2E-ESCALATION', 'ambiguous_match', 'support_agent', 'open', '{\"summary\": \"two orders match the customer note\"}')"
+          cd frontend
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps --only-shell chromium
+          E2E_BASE_URL=https://localhost E2E_ADMIN_EMAIL="$FLOWOPS_ADMIN_EMAIL" \
+            E2E_ADMIN_PASSWORD="$FLOWOPS_ADMIN_PASSWORD" E2E_SCREENSHOTS=e2e-screenshots \
+            npx playwright test
+      - name: Upload screenshots and the browser-test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots-and-report
+          path: |
+            frontend/e2e-screenshots/
+            frontend/e2e-report/
+            frontend/test-results/
+          if-no-files-found: ignore
+          retention-days: 30
       - name: Re-running the installer keeps settings and data
         run: |
           before=$(sha256sum deploy/.env)
@@ -189,3 +212,78 @@ jobs:
       - name: Stop
         if: always()
         run: docker compose -f deploy/compose.yaml --env-file deploy/.env down --volumes
+
+  handbook:
+    name: handbook (build 3 volumes, QA, DOCX opened in LibreOffice)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FLOWOPS_ENV: test
+      FLOWOPS_DB_HOST: localhost
+      FLOWOPS_DB_PORT: "5432"
+      FLOWOPS_DB_NAME: flowops
+      FLOWOPS_DB_TEST_NAME: flowops_test
+      FLOWOPS_DB_OWNER_USER: flowops
+      FLOWOPS_DB_OWNER_PASSWORD: ci-owner-password
+      FLOWOPS_DB_APP_USER: flowops_app
+      FLOWOPS_DB_APP_PASSWORD: ci-app-password
+      FLOWOPS_JWT_SECRET: ci-only-jwt-secret-at-least-32-characters-long
+      FLOWOPS_STORE: ${{ github.workspace }}/.store
+      PANDOC_VERSION: "3.14"
+      MERMAID_VERSION: "11.4.1"
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: flowops
+          POSTGRES_PASSWORD: ci-owner-password
+          POSTGRES_DB: flowops
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U flowops -d flowops"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.7"
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --frozen --all-extras
+      - name: Database for the generated catalog appendix
+        env: { PGHOST: localhost, PGPORT: "5432", PGPASSWORD: ci-owner-password, POSTGRES_USER: flowops }
+        run: |
+          sh docker/initdb/01-app-role.sh
+          uv run alembic -x test=1 upgrade head
+          cd backend && uv run python -m app.workflows.config_c.checkpoint --setup --test
+      - name: Tools (pinned pandoc, pinned Mermaid; Chrome is on the runner), LibreOffice
+        run: |
+          curl -fsSL -o /tmp/pandoc.deb "https://github.com/jgm/pandoc/releases/download/${PANDOC_VERSION}/pandoc-${PANDOC_VERSION}-1-amd64.deb"
+          sudo apt-get update -q
+          sudo apt-get install -y -q /tmp/pandoc.deb libreoffice-writer-nogui poppler-utils fonts-dejavu
+          mkdir -p "$FLOWOPS_STORE/cache/mermaid"
+          curl -fsSL -o "$FLOWOPS_STORE/cache/mermaid/mermaid.min.js" "https://cdn.jsdelivr.net/npm/mermaid@${MERMAID_VERSION}/dist/mermaid.min.js"
+          pandoc --version | head -1
+      - name: Build the handbook (generated appendices, diagrams, PDF/DOCX/MD) and require QA 0
+        run: |
+          uv run python scripts/handbook/generate_reference.py
+          uv run python scripts/handbook/build.py | tee handbook-build.log
+          grep -q "QA: 0 problem(s)" handbook-build.log
+      - name: Open the DOCX in LibreOffice and check it renders every chapter
+        run: |
+          soffice --headless --convert-to pdf --outdir docx-check docs/handbook/FlowOps_AI_Technical_Handbook.docx
+          pages=$(pdfinfo docx-check/FlowOps_AI_Technical_Handbook.pdf | awk '/^Pages:/ {print $2}')
+          echo "DOCX renders to $pages pages in LibreOffice"
+          test "$pages" -ge 150
+          pdftotext docx-check/FlowOps_AI_Technical_Handbook.pdf docx-check/text.txt
+          for n in $(seq 1 22); do grep -qP "^\f?$n\. " docx-check/text.txt || { echo "chapter $n heading missing"; exit 1; }; done
+          for f in docs/handbook/FlowOps_AI_*.pdf; do echo "$f: $(pdfinfo "$f" | awk '/^Pages:/ {print $2}') pages"; done
+      - name: Upload the built handbook
+        uses: actions/upload-artifact@v4
+        with:
+          name: handbook
+          path: |
+            docs/handbook/FlowOps_AI_*.pdf
+            docs/handbook/FlowOps_AI_Technical_Handbook.docx
+            docx-check/FlowOps_AI_Technical_Handbook.pdf
+          retention-days: 30

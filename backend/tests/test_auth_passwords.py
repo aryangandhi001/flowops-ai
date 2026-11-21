@@ -467,3 +467,20 @@ def test_policies_only_seed_has_no_demo_world(owner_db: Session) -> None:
     assert seed_policies(owner_db) == {}                      # already present: idempotent
     assert owner_db.scalar(select(User.role).where(User.email == "system@flowops.local")) == \
         "system"
+
+
+def test_audit_listing_shows_sign_in_and_user_events(client: TestClient, db: Session,
+                                                    admin: dict[str, str]) -> None:
+    """Regression (found by the browser test): the audit list returned 500 once it held
+    sign-in or user-management rows, whose approval_required is NULL."""
+    user = _with_password(db)
+    _login(client, user.email, OTHER)
+    client.post("/api/v1/admin/users", headers=admin, json={
+        "email": "listed@acme.example", "display_name": "Listed", "role": "sales_rep",
+        "temporary_password": "temporary passphrase 4"})
+    r = client.get("/api/v1/audit-logs?limit=5", headers=admin)
+    assert r.status_code == 200, r.text
+    actions = [row["action"] for row in r.json()["items"]]
+    assert "user.create" in actions and "auth.login" in actions
+    assert all(row["approval_required"] is None for row in r.json()["items"]
+               if row["action"] in ("user.create", "auth.login"))

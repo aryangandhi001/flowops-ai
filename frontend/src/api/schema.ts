@@ -738,7 +738,7 @@ export interface components {
             /** Actor User Id */
             actor_user_id: number | null;
             /** Approval Required */
-            approval_required: boolean;
+            approval_required: boolean | null;
             /** Changes */
             changes: {
                 [key: string]: unknown;

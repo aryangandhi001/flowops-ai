@@ -10,5 +10,6 @@ export default defineConfig({
   plugins: [react()],
   server: { port: 5173, proxy: api },
   preview: { port: 4173, proxy: api },
-  test: { environment: "jsdom", setupFiles: ["./src/test/setup.ts"], css: false },
+  // Unit tests only; e2e/ holds the Playwright browser tests (npm run e2e).
+  test: { environment: "jsdom", setupFiles: ["./src/test/setup.ts"], css: false, include: ["src/**/*.test.{ts,tsx}"] },
 });

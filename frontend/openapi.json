@@ -291,8 +291,15 @@
       "title": "Actor User Id"
      },
      "approval_required": {
-      "title": "Approval Required",
-      "type": "boolean"
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Approval Required"
      },
      "changes": {
       "anyOf": [

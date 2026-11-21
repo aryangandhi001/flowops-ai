@@ -245,7 +245,7 @@ class AuditRow(_Row):
     entity_id: str | None
     outcome: str
     policy_passed: bool | None
-    approval_required: bool
+    approval_required: bool | None      # NULL for non-tool events (sign-in, user management)
     changes: Json | None
 
 

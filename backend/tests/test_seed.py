@@ -41,20 +41,48 @@ def test_second_run_changes_nothing(owner_db: Session) -> None:
 
 
 def test_next_generated_numbers_follow_the_seeded_ones(owner_db: Session) -> None:
-    seed_database(owner_db)   # re-run re-aligns sequences that earlier tests may have consumed
+    """The next generated number follows both the seeded rows and every number issued before.
+    (On a fresh database that is exactly seeded max + 1: ORD-1007, INV-1009; the benchmark
+    sandbox tests pin that. The shared test database has issued more already.)"""
+    seed_database(owner_db)
+    issued = {seq: owner_db.execute(text(f"SELECT last_value FROM {seq}")).scalar_one()
+              for seq in ("order_number_seq", "invoice_number_seq")}
     order = f.make_order(owner_db)
-    assert order.order_number == f"ORD-{1000 + len(WORLD['orders']) + 1}"
+    number = int(order.order_number.split("-")[1])
+    assert number > 1000 + len(WORLD["orders"]) and number == issued["order_number_seq"] + 1
     invoice = f.make_invoice(owner_db, order_id=order.id)
-    assert invoice.invoice_number == "INV-1009"
+    assert int(invoice.invoice_number.split("-")[1]) == max(1008,
+                                                            issued["invoice_number_seq"]) + 1
 
 
 def test_unseeded_sequences_start_at_1001(owner_db: Session) -> None:
     seed_database(owner_db)
     for sequence, (table, _column) in NUMBER_SEQUENCES.items():
         if owner_db.execute(text(f"SELECT count(*) FROM {table}")).scalar_one() == 0:
-            # setval(seq, 1000) → last_value 1000, is_called → the next nextval() returns 1001
+            # setval(seq, 1000) → last_value 1000, is_called → the next nextval() returns 1001.
+            # In the shared test database other tests have already drawn numbers (sequences do
+            # not roll back), so the value may be higher; it must never be lower.
             row = owner_db.execute(text(f"SELECT last_value, is_called FROM {sequence}")).one()
-            assert (row.last_value, row.is_called) == (1000, True), sequence
+            assert row.last_value >= 1000 and row.is_called, sequence
+
+
+def test_reseeding_never_moves_a_number_sequence_backwards(owner_db: Session) -> None:
+    """Regression (2026-11-22, found by the entry-point tests): re-running the seed reset each
+    sequence to the table's maximum, so numbers drawn by rolled-back transactions were issued
+    again. A refund number is the gateway payout's idempotency key, and a payout can commit at
+    the gateway while our transaction rolls back; reissuing the number made the gateway replay
+    that old payout for a different refund."""
+    seed_database(owner_db)
+    before = {}
+    for sequence in NUMBER_SEQUENCES:
+        for _ in range(3):        # numbers drawn by transactions that then rolled back
+            owner_db.execute(text(f"SELECT nextval('{sequence}')"))
+        before[sequence] = owner_db.execute(text(f"SELECT last_value FROM {sequence}")
+                                            ).scalar_one()
+    seed_database(owner_db)       # a re-run (make seed, a container restart)
+    for sequence, value in before.items():
+        after = owner_db.execute(text(f"SELECT last_value FROM {sequence}")).scalar_one()
+        assert after >= value, f"{sequence} moved back from {value} to {after}"
 
 
 def test_derived_values_are_computed_not_copied(db: Session) -> None:

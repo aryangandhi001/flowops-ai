@@ -284,11 +284,23 @@ def advance_sequences(session: Session) -> None:
 
     Seed rows carry explicit numbers (``INV-1008``); without this, the next generated number would
     collide with them. ``setval(seq, n)`` makes the next ``nextval`` return ``n + 1``.
+
+    **Never backwards.** A number taken by a transaction that later rolled back is not in the
+    table, but it may exist outside it: a refund number is the payout's idempotency key at the
+    gateway, and a payout can commit there while our transaction rolls back (lost response).
+    Resetting the sequence to the table's maximum would hand that number out again, and the
+    gateway would replay the old payout for a different refund. So the new value is the largest
+    of 1000, the table's maximum and the last number the sequence has issued. (A fresh sequence
+    has issued nothing: ``is_called`` is false and ``last_value`` is its start, so it counts as
+    ``last_value - 1``. Fresh databases, such as each benchmark sandbox, therefore number exactly
+    as before: the first generated number follows the seeded ones.)
     """
     for sequence, (table, column) in NUMBER_SEQUENCES.items():
         session.execute(text(
             f"SELECT setval('{sequence}', GREATEST(1000, COALESCE("
-            f"(SELECT max(split_part({column}, '-', 2)::bigint) FROM {table}), 1000)))"))
+            f"(SELECT max(split_part({column}, '-', 2)::bigint) FROM {table}), 1000), "
+            f"(SELECT CASE WHEN is_called THEN last_value ELSE last_value - 1 END "
+            f"FROM {sequence})))"))
 
 
 def seed_database(session: Session, *, policies_path: Path = DEFAULT_POLICIES_PATH,
