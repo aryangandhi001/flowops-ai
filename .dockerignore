@@ -1,0 +1,15 @@
+# Backend image context is the repository root; keep it small and free of local state.
+.git
+.env
+.env.*
+!.env.example
+.pgdata
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+frontend
+docs
+experiments
+backend/tests
+benchmark/reports/*.md

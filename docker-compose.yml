@@ -1,0 +1,89 @@
+# FlowOps on Docker: PostgreSQL + pgvector, a one-shot migrate/seed job, the API, the outbox worker
+# and the dashboard. Copy .env.example to .env and set the passwords and JWT secret first.
+#
+#   docker compose up --build        # dashboard on http://localhost:8080, API on :8000
+#
+# Not runnable on the development laptop (no Docker there); CI builds and exercises this file
+# end to end (.github/workflows/ci.yml, job "docker").
+name: flowops
+
+x-app-env: &app-env
+  FLOWOPS_ENV: ${FLOWOPS_ENV:-dev}
+  FLOWOPS_DB_HOST: db
+  FLOWOPS_DB_PORT: "5432"
+  FLOWOPS_DB_NAME: flowops
+  FLOWOPS_DB_TEST_NAME: ${FLOWOPS_DB_TEST_NAME:-flowops_test}
+  FLOWOPS_DB_OWNER_USER: ${FLOWOPS_DB_OWNER_USER:-flowops}
+  FLOWOPS_DB_OWNER_PASSWORD: ${FLOWOPS_DB_OWNER_PASSWORD:?set FLOWOPS_DB_OWNER_PASSWORD in .env}
+  FLOWOPS_DB_APP_USER: ${FLOWOPS_DB_APP_USER:-flowops_app}
+  FLOWOPS_DB_APP_PASSWORD: ${FLOWOPS_DB_APP_PASSWORD:?set FLOWOPS_DB_APP_PASSWORD in .env}
+  FLOWOPS_JWT_SECRET: ${FLOWOPS_JWT_SECRET:?set FLOWOPS_JWT_SECRET (32+ characters) in .env}
+  FLOWOPS_LLM_PROVIDER: ${FLOWOPS_LLM_PROVIDER:-none}
+  FLOWOPS_LLM_MODEL: ${FLOWOPS_LLM_MODEL:-}
+  FLOWOPS_LLM_BASE_URL: ${FLOWOPS_LLM_BASE_URL:-}
+  FLOWOPS_LLM_API_KEY: ${FLOWOPS_LLM_API_KEY:-}
+  # Dev only: pin the business clock to the seed world's date (2026-10-20T10:00:00+00:00).
+  FLOWOPS_FROZEN_NOW: ${FLOWOPS_FROZEN_NOW:-}
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${FLOWOPS_DB_OWNER_USER:-flowops}
+      POSTGRES_PASSWORD: ${FLOWOPS_DB_OWNER_PASSWORD:?set FLOWOPS_DB_OWNER_PASSWORD in .env}
+      POSTGRES_DB: flowops
+      FLOWOPS_DB_APP_USER: ${FLOWOPS_DB_APP_USER:-flowops_app}
+      FLOWOPS_DB_APP_PASSWORD: ${FLOWOPS_DB_APP_PASSWORD:?set FLOWOPS_DB_APP_PASSWORD in .env}
+      FLOWOPS_DB_TEST_NAME: ${FLOWOPS_DB_TEST_NAME:-flowops_test}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d flowops"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:          # one-shot: schema, Config C checkpoint tables, policies and the base world
+    build: { context: ., dockerfile: backend/Dockerfile }
+    image: flowops-backend
+    environment: *app-env
+    working_dir: /app
+    command: >-
+      sh -c "alembic upgrade head
+      && cd backend && python -m app.workflows.config_c.checkpoint --setup
+      && python -m app.seed"
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    image: flowops-backend
+    environment: *app-env
+    ports: ["8000:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/readyz')"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  worker:           # outbox dispatcher + stuck-payout reconciler
+    build: { context: ., dockerfile: backend/Dockerfile }
+    image: flowops-backend
+    environment: *app-env
+    command: ["python", "-m", "app.worker"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  frontend:
+    build: { context: ./frontend }
+    image: flowops-frontend
+    ports: ["8080:80"]
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  pgdata:

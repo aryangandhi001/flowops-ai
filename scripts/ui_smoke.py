@@ -11,11 +11,12 @@ the seed world's date so the return windows behave as the fixtures describe:
     python3 scripts/ui_smoke.py
 """
 import json
+import os
 import re
 import sys
 import urllib.request
 
-BASE = "http://localhost:4173"
+BASE = os.environ.get("FLOWOPS_UI_BASE", "http://localhost:4173")   # :8080 for docker compose
 results: list[tuple[str, str, int, str]] = []
 
 

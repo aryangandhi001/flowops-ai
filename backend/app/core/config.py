@@ -69,6 +69,12 @@ class Settings(BaseSettings):
             raise ValueError("FLOWOPS_JWT_SECRET must be at least 32 characters")
         return value
 
+    @field_validator("frozen_now", mode="before")
+    @classmethod
+    def _empty_means_unset(cls, value: object) -> object:
+        # docker compose passes an unset ${FLOWOPS_FROZEN_NOW:-} as an empty string
+        return None if value == "" else value
+
     @model_validator(mode="after")
     def _no_frozen_clock_in_prod(self) -> "Settings":
         if self.frozen_now is not None:
