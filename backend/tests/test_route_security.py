@@ -1,0 +1,168 @@
+"""Phase 10 audit: every API route's authentication and authorization, checked against a table.
+
+``ROUTES`` classifies every operation in the OpenAPI document. ``test_every_route_is_classified``
+fails when a route is added without a decision here, so nothing ships unreviewed. Each classified
+route must refuse a request without a token (401) and with a garbage token (401), and where a role
+lacks the permission, that role must be refused (403) with a request that is otherwise valid.
+"""
+
+import uuid
+from dataclasses import dataclass, field
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.clock import SystemClock
+from app.core.config import get_settings
+from app.core.security import create_access_token
+from app.models import User
+
+PUBLIC = {("GET", "/healthz"), ("GET", "/readyz"), ("POST", "/api/v1/auth/dev-token")}
+ANY_UUID = str(uuid.uuid4())
+
+
+@dataclass(frozen=True)
+class Rule:
+    """How a route is protected. ``refused`` is a role that must get 403 (None: every staff role
+    may call it, e.g. lists filtered per user, or reads every role is granted)."""
+
+    url: str
+    refused: str | None
+    body: dict[str, Any] = field(default_factory=dict)
+    why: str = ""
+
+
+ROUTES: dict[tuple[str, str], Rule] = {
+    ("GET", "/api/v1/me"): Rule("/api/v1/me", None, why="own identity"),
+    ("GET", "/api/v1/workflow-runs"): Rule("/api/v1/workflow-runs", None,
+                                           why="filtered to own runs unless audit.read"),
+    ("POST", "/api/v1/workflow-runs"): Rule("/api/v1/workflow-runs", None,
+                                            {"request_text": "hello"},
+                                            why="tools enforce permissions inside the run"),
+    ("GET", "/api/v1/workflow-runs/{run_id}"): Rule(f"/api/v1/workflow-runs/{ANY_UUID}", None,
+                                                    why="requester or auditor (tested below)"),
+    ("GET", "/api/v1/approvals"): Rule("/api/v1/approvals", None,
+                                       why="filtered to approvals the role may decide"),
+    ("GET", "/api/v1/approvals/{approval_id}"): Rule(f"/api/v1/approvals/{ANY_UUID}", None,
+                                                     why="requester, decider role or auditor "
+                                                         "(tested below)"),
+    ("POST", "/api/v1/approvals/{approval_id}/decision"): Rule(
+        f"/api/v1/approvals/{ANY_UUID}/decision", None, {"decision": "approve"},
+        why="decider role checked by the approval service (tested in test_bypass.py)"),
+    ("GET", "/api/v1/audit-logs"): Rule("/api/v1/audit-logs", "support.agent1"),
+    ("GET", "/api/v1/audit-logs/verify"): Rule("/api/v1/audit-logs/verify", "support.agent1"),
+    ("GET", "/api/v1/metrics/summary"): Rule("/api/v1/metrics/summary", "support.agent1"),
+    ("GET", "/api/v1/benchmark/reports"): Rule("/api/v1/benchmark/reports", None,
+                                               why="stored reports, no business data"),
+    ("GET", "/api/v1/benchmark/reports/{report_id}"): Rule(
+        "/api/v1/benchmark/reports/20261121-1151-C-heldout", None),
+    ("GET", "/api/v1/escalations"): Rule("/api/v1/escalations", None,
+                                         why="any domain read permission; every staff role"),
+    ("GET", "/api/v1/sales/leads"): Rule("/api/v1/sales/leads", None, why="all staff: sales.read"),
+    ("GET", "/api/v1/sales/opportunities"): Rule("/api/v1/sales/opportunities", None),
+    ("GET", "/api/v1/sales/quotes"): Rule("/api/v1/sales/quotes", None),
+    ("GET", "/api/v1/orders"): Rule("/api/v1/orders", None, why="all staff: orders.read"),
+    ("GET", "/api/v1/support/tickets"): Rule("/api/v1/support/tickets", None),
+    ("GET", "/api/v1/finance/invoices"): Rule("/api/v1/finance/invoices", "sales.rep1"),
+    ("GET", "/api/v1/finance/refunds"): Rule("/api/v1/finance/refunds", "sales.rep1"),
+    ("GET", "/api/v1/finance/credit-notes"): Rule("/api/v1/finance/credit-notes", "sales.rep1"),
+    ("POST", "/api/v1/sales/leads"): Rule("/api/v1/sales/leads", "support.agent1",
+                                          {"company_name": "Acme Widgets",
+                                           "product_sku": "FS-STD"}),
+    ("POST", "/api/v1/sales/quotes/{quote_number}/accept"): Rule(
+        "/api/v1/sales/quotes/QT-1001/accept", "support.agent1"),
+    ("POST", "/api/v1/support/tickets"): Rule(
+        "/api/v1/support/tickets", "finance.analyst1",
+        {"channel": "portal", "subject": "Printer jams", "description": "jams daily"}),
+    ("POST", "/api/v1/finance/payments"): Rule(
+        "/api/v1/finance/payments", "support.agent1",
+        {"payment_reference": "SEC-PAY-12345", "amount": "10.00",
+         "received_at": "2026-10-20T10:00:00+00:00", "payer_name": "x", "method": "upi"}),
+    ("POST", "/api/v1/finance/refunds"): Rule(
+        "/api/v1/finance/refunds", "sales.rep1",
+        {"invoice_number": "INV-1001", "amount": "10.00", "reason_code": "damaged_item"}),
+    ("POST", "/api/v1/finance/refunds/{refund_number}/process"): Rule(
+        "/api/v1/finance/refunds/RF-1001/process", "sales.rep1"),
+    ("POST", "/api/v1/finance/refunds/{refund_number}/settle"): Rule(
+        "/api/v1/finance/refunds/RF-1001/settle", "sales.rep1"),
+}
+
+
+def auth(db: Session, who: str) -> dict[str, str]:
+    user = db.scalar(select(User).where(User.email == f"{who}@flowops.local"))
+    assert user is not None
+    token = create_access_token(user_id=user.id, email=user.email, role=user.role,
+                                settings=get_settings(), clock=SystemClock())
+    return {"Authorization": f"Bearer {token}"}
+
+
+def call(client: TestClient, method: str, rule: Rule, headers: dict[str, str]) -> Any:
+    return client.request(method, rule.url, headers=headers,
+                          json=rule.body if method == "POST" else None)
+
+
+def test_every_route_is_classified(client: TestClient) -> None:
+    operations = {(m.upper(), p) for p, ops in client.get("/openapi.json").json()["paths"].items()
+                  for m in ops}
+    unclassified = operations - PUBLIC - set(ROUTES)
+    assert not unclassified, f"classify these routes in test_route_security.ROUTES: {unclassified}"
+    assert not set(ROUTES) - operations, "ROUTES lists routes that no longer exist"
+
+
+@pytest.mark.parametrize(("method", "path"), sorted(ROUTES), ids=lambda x: str(x))
+def test_no_token_or_a_bad_token_is_refused(client: TestClient, method: str, path: str) -> None:
+    rule = ROUTES[(method, path)]
+    assert call(client, method, rule, {}).status_code == 401
+    assert call(client, method, rule, {"Authorization": "Bearer not.a.jwt"}).status_code == 401
+
+
+@pytest.mark.parametrize(("method", "path"), sorted(k for k, r in ROUTES.items() if r.refused),
+                         ids=lambda x: str(x))
+def test_a_role_without_the_permission_is_refused(client: TestClient, db: Session, method: str,
+                                                  path: str) -> None:
+    rule = ROUTES[(method, path)]
+    assert rule.refused is not None
+    response = call(client, method, rule, auth(db, rule.refused))
+    assert response.status_code == 403, response.text
+
+
+def _refund_approval(client: TestClient, db: Session) -> dict[str, Any]:
+    """A pending ₹14,160 refund approval requested by support.agent1 (frozen-clock app)."""
+    import datetime as dt
+
+    from app.api.deps import get_clock
+    from app.core.clock import FrozenClock
+    client.app.dependency_overrides[get_clock] = (  # type: ignore[attr-defined]
+        lambda: FrozenClock(dt.datetime(2026, 10, 20, 10, 0, tzinfo=dt.UTC)))
+    run = client.post("/api/v1/workflow-runs", headers=auth(db, "support.agent1"),
+                      json={"request_text": "ORD-1001: one scanner kit cracked, refund please"})
+    assert run.json()["status"] == "awaiting_approval", run.text
+    pending = client.get("/api/v1/approvals", headers=auth(db, "finance.manager1")).json()
+    return next(a for a in pending if a["requested_by_run_id"] == run.json()["id"])
+
+
+@pytest.mark.parametrize(("who", "status"), [
+    ("support.agent1", 200),        # the requester
+    ("finance.manager1", 200),      # may decide it (and is an auditor)
+    ("sales.manager1", 200),        # auditor (audit.read)
+    ("sales.rep1", 403),            # unrelated: may neither decide nor audit
+    ("finance.analyst1", 403),      # finance, but cannot approve refunds
+])
+def test_an_approval_is_visible_only_to_requester_decider_or_auditor(
+        client: TestClient, db: Session, who: str, status: int) -> None:
+    approval = _refund_approval(client, db)
+    response = client.get(f"/api/v1/approvals/{approval['id']}", headers=auth(db, who))
+    assert response.status_code == status, response.text
+
+
+def test_a_run_is_visible_only_to_its_requester_or_an_auditor(client: TestClient,
+                                                              db: Session) -> None:
+    run = client.post("/api/v1/workflow-runs", headers=auth(db, "support.agent1"),
+                      json={"request_text": "Can you help me?"}).json()
+    url = f"/api/v1/workflow-runs/{run['id']}"
+    assert client.get(url, headers=auth(db, "support.agent1")).status_code == 200
+    assert client.get(url, headers=auth(db, "finance.manager1")).status_code == 200
+    assert client.get(url, headers=auth(db, "sales.rep1")).status_code == 403

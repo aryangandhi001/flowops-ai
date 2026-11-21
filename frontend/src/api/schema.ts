@@ -31,7 +31,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Approval */
+        /**
+         * Get Approval
+         * @description The requester, a role that may decide it, or an auditor (the same people who can find it in
+         *     the queue or the run trace); the frozen payload is business data.
+         */
         get: operations["get_approval_api_v1_approvals__approval_id__get"];
         put?: never;
         post?: never;

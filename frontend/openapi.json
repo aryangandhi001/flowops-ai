@@ -2866,6 +2866,7 @@
   },
   "/api/v1/approvals/{approval_id}": {
    "get": {
+    "description": "The requester, a role that may decide it, or an auditor (the same people who can find it in\nthe queue or the run trace); the frozen payload is business data.",
     "operationId": "get_approval_api_v1_approvals__approval_id__get",
     "parameters": [
      {

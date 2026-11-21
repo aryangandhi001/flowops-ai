@@ -17,8 +17,8 @@ from app.api.routes.actions import ExecutorDep
 from app.api.routes.workflow_runs import ConfigADep, get_config_c
 from app.approvals.service import APPROVER_PERMISSION, decide
 from app.core.canonical import to_jsonable
-from app.core.errors import NotFoundError
-from app.core.security import has_permission
+from app.core.errors import ForbiddenError, NotFoundError
+from app.core.security import Permission, Role, has_permission
 from app.models import ApprovalRequest, WorkflowRun
 from app.models.enums import ApprovalStatus, SystemConfig
 from app.schemas.views import ApprovalView, DecisionResult
@@ -56,9 +56,15 @@ def list_approvals(session: UnitSessionDep, user: CurrentUser,
 @router.get("/approvals/{approval_id}", response_model=ApprovalView)
 def get_approval(approval_id: uuid.UUID, session: UnitSessionDep,
                  user: CurrentUser) -> dict[str, Any]:
+    """The requester, a role that may decide it, or an auditor (the same people who can find it in
+    the queue or the run trace); the frozen payload is business data."""
     approval = session.get(ApprovalRequest, approval_id)
     if approval is None:
         raise NotFoundError("approval request not found")
+    if not (approval.requested_by_user_id == user.id
+            or has_permission(user.role, APPROVER_PERMISSION[approval.action_type])
+            or has_permission(user.role, Permission.AUDIT_READ) or user.role == Role.ADMIN):
+        raise ForbiddenError("only the requester, an approver or an auditor can view this")
     return _view(approval)
 
 
