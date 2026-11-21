@@ -1,8 +1,9 @@
 # 05 — Security, Authorization and Approval Boundaries
 
-**Status:** `DESIGNED` (Phase 1). The full threat model (attack path, impact, mitigation,
-residual risk per threat) is written for handbook Chapter 14 once mitigations are implemented
-and tested. This document fixes the *boundaries* the implementation must respect.
+**Status:** `IMPLEMENTED` (Phases 2–7): roles and privileges (`test_privileges.py`), RBAC with doc
+parity (`test_rbac_parity.py`), payload-bound single-use approvals (`test_bypass.py`), the
+injection corpus (`test_injection_corpus.py`), route authorization (`test_route_security.py`). The
+threat model with mitigations and residual risk is in handbook Chapter 14. This document fixes the *boundaries* the implementation must respect.
 
 ## 1. Trust boundaries
 

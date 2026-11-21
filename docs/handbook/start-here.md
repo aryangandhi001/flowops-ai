@@ -4,7 +4,7 @@ The FlowOps handbook is long on purpose: it records every detail so nothing has 
 reconstructed later. **Nobody should read it cover to cover.** This guide tells you what matters,
 in what order, and where the full explanation is. It is rewritten at the end of every phase.
 
-**Edition:** after Phase 9 (2026-11-21). CI is green on GitHub (backend, frontend, docker compose end to end). 1,130 backend tests pass against real PostgreSQL, plus 17 dashboard tests; Phase 8 added the React dashboard (Chapter 15); Phase 7 added a test for every listed failure (final run status *and* database state), fault injection at every payout crash point, a prompt-injection corpus against a compromised model, and log correlation. The benchmark has measured all three configurations on the held-out set: **C 87.6 %, A 76.9 %, B 23.4 %**.
+**Edition:** final, after Phase 10 (2026-11-21): **MVP complete**. 1,205 backend tests on real PostgreSQL plus 17 dashboard tests, all in CI; a final review (`docs/reports/final-review.md`) found no critical issue and fixed four important ones.
 
 ## The three volumes
 
@@ -251,7 +251,7 @@ All measured on this project; dates and sources in the cited sections.
 
 | Fact | Value | Source |
 |---|---|---|
-| Automated tests (real PostgreSQL, no mocks of the database) | 1,130 backend + 17 dashboard passing, 7 live-LLM tests skipped by default; 7 module-boundary contracts | `make check`, 2026-11-21 |
+| Automated tests (real PostgreSQL, no mocks of the database) | 1,205 backend + 17 dashboard passing, 7 live-LLM tests skipped by default; 7 module-boundary contracts | `make check`, 2026-11-21 |
 | Where Config C's time goes (local 3B) | p50 3.2 s per task, ~95 % of it the model; control layer alone (Config A) 0.13 s | §13.11 |
 | Schema | 29 tables, 107 CHECK constraints, 8 partial unique indexes | §1.7, Appendix C |
 | Tools behind the executor | 24 | §11.1 |

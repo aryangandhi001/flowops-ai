@@ -1,8 +1,7 @@
 # 19. Technical Interview Preparation
 
-> **Chapter status.** Growing every phase toward the required ≥ 80 questions. This edition has
-> **70 questions** in this chapter, plus the 123 chapter-specific questions at the end of Chapters
-> 1–14 and 16–18, for **193 in total**. LLM fundamentals, Transformer architecture, prompt
+> **Chapter status.** Final (Phase 10). **80 questions** in this chapter, plus 150 at the ends of
+> Chapters 1–18, for **230 in total**. LLM fundamentals, Transformer architecture, prompt
 > engineering, RAG and LangChain were filled in Phase 4; LangGraph and agentic AI in Phase 5, with
 > answers that cite real code, tests and the bugs found.
 > Every answer below cites code that exists today, or states that a part is Planned.
@@ -72,7 +71,7 @@ includes the input value. A test sends a sentinel string and asserts it is absen
 
 **Q12 [C] What does `extra="forbid"` do and why use it?** Unknown fields cause a validation error
 instead of being ignored. For security-relevant inputs, such as tool arguments and LLM output
-(Planned), an unexpected field like `"approved": true` must be an error, not silently dropped.
+(both since Phases 3–4), an unexpected field like `"approved": true` must be an error, not silently dropped.
 
 **Q13 [I] Why is `money()` written to reject floats and bools?** Floats carry binary rounding
 errors into money, so rejecting them forces callers to use `Decimal` or strings. `bool` is rejected
@@ -91,7 +90,7 @@ WHERE clause. `uq_leads_open_company_product` enforces at most one *open* lead (
 **Q16 [S] Two support agents submit a refund for the same ticket at the same moment. What
 happens?** Both may pass any application-level check. Only one insert into `refund_requests` can
 succeed, because `uq_refund_requests_live_per_ticket` makes the second block on the first and then
-fail with a unique violation. Planned: the executor maps that to a clean "already exists" outcome.
+fail with a unique violation. The executor maps that to a clean `CONSTRAINT_VIOLATION` outcome naming the constraint, and the playbooks turn known ones (e.g. a duplicate lead) into a business answer.
 
 **Q17 [C] Explain MVCC and one consequence that bit this project.** PostgreSQL keeps multiple row
 versions so readers and writers do not block each other. An UPDATE writes a new version only for
@@ -361,17 +360,69 @@ B, and it is built so the comparison is fair: same model, tools and structured-o
 The benchmark will say whether the control layer pays for itself. The tests already show the
 failure class it targets: authorised, well-formed, wrong actions (§10.11).
 
-## 19.11 Coverage tracker
+## 19.11 Phases 6–10: evaluation results, hardening, the dashboard, deployment, the review
 
-| Category | Questions so far | Filled further in |
+**Q71 [E] What did your benchmark show, in one breath?** On 121 held-out scenarios, with the same
+local 3B model for the agent and the controlled workflow: C 87.6 %, A (rules) 76.9 %, B (plain
+agent) 23.4 %. C beat A by 10.7 points (McNemar p = 0.007) and B by 64 points. C executed no
+unauthorized action; B executed seven and created no approval request where 96 were needed. A
+small synthetic set, not real-world rates (Ch. 12 §12.15–12.16).
+
+**Q72 [E] How did you protect the held-out set?** Hash-frozen manifest before any run, tuning on
+dev traces only, the comparison analysis committed before B and C saw held-out, first runs cited,
+and every later change prompted by held-out evidence declared in `heldout_declarations.md` before
+it was coded (Ch. 12 §12.13).
+
+**Q73 [E] A frozen held-out scenario turned out to be unpassable. What did you do?** SAL-040 conflicts
+with a later rule (D7). I disclosed it, showed it failed under all three configurations, so the
+paired tests do not move, and reported the rates without it; I did not edit the frozen scenario.
+The process fix: re-validate references after any shared rule change (Ch. 12 §12.16).
+
+**Q74 [R] Your tests passed. Why did hardening still find bugs?** Because earlier tests asserted
+statuses. Asserting the exact database effect and killing the process at named points found a
+refund paid out above the balance under the reduced executor, a recovered run reporting a paid
+refund as failed, and a database outage with no escalation (Ch. 13 §13.11).
+
+**Q75 [S] How do you test prompt-injection defences without trusting the model?** Replace it with
+a fully compromised model that answers as the attacker wants, run 23 attacks, and assert that no
+forbidden effect happens; pin what it *can* still do as known limits (Ch. 14 §14.8).
+
+**Q76 [S] How do you make sure every API route is protected?** A test enumerates the OpenAPI
+document, requires every operation to be classified, and checks 401 without or with a bad token
+and 403 for roles lacking the permission. It found an approval detail endpoint readable by any
+signed-in user (Phase 10).
+
+**Q77 [F] How does your frontend stay in sync with the API?** Types generated from OpenAPI,
+committed, and a test that fails if they are stale or if the frontend calls a path that does not
+exist. It caught a stale schema twice during development (Ch. 15 §15.3).
+
+**Q78 [D] Your laptop has no Docker. How do you know the Docker setup works?** CI builds both
+images, starts the compose stack, waits for health checks, and runs the same end-to-end smoke as
+locally (29 checks). It passed on its first run (Ch. 17 §17.6).
+
+**Q79 [D] What did testing your README from a clean clone find?** Three hidden dependencies: a tool
+nothing installed, a socket path too long for a deep clone directory, and an optional package the
+dev environment happened to have (Ch. 17 §17.2).
+
+**Q80 [S] How do you keep documentation honest?** A test recomputes every headline benchmark
+number from the report files and finds it, as written, in the README, the guide, Chapter 12 and
+the benchmark design. The final review also re-checked every status label (`docs/reports/final-review.md`).
+
+## 19.12 Coverage tracker
+
+| Category | In this chapter | Plus chapter-end questions |
 |---|---:|---|
-| Software engineering | 8 (+ chapter questions in Ch. 3) | every phase |
-| Phase 3 control layer and workflows | 12 (+ Ch. 11) | Phases 5, 7 |
-| Python and FastAPI | 6 (+ Ch. 3) | Phase 3 |
-| Database and SQL | 10 (+ Ch. 4) | Phase 3 |
-| System design | 6 (+ Ch. 2, 13) | Phases 3, 5 |
-| Security | 5 (+ Ch. 14) | Phases 3, 5, 7 |
-| Evaluation | 3 (+ 14 in Ch. 12) | Phase 10 |
-| FlowOps-specific | 2 (+ Ch. 1) | every phase |
-| LLM fundamentals, Transformer, prompt engineering, RAG, LangChain | 12 (+ Ch. 5–8) | Phases 5, 6 |
-| LangGraph, agentic AI | 6 (+ Ch. 9–10, incl. three on B's benchmark run) | Phase 7 |
+| Software engineering | 8 | Ch. 3 |
+| Python and FastAPI | 6 | Ch. 3 |
+| Database and SQL | 10 | Ch. 4 |
+| System design | 6 | Ch. 2, 13 |
+| Security | 5 + Q75, Q76, Q80 | Ch. 14 |
+| Evaluation | 3 + Q71–Q73 | Ch. 12 |
+| FlowOps-specific | 2 | Ch. 1 |
+| Phase 3 control layer and workflows | 12 | Ch. 11 |
+| LLM fundamentals, Transformer, prompt engineering, RAG, LangChain | 12 | Ch. 5–8 |
+| LangGraph, agentic AI | 6 | Ch. 9–10 |
+| Reliability, frontend, deployment | Q74, Q77–Q79 | Ch. 13, 15, 17 |
+
+**Totals (Phase 10):** 80 questions in this chapter and 150 at the ends of Chapters 1–18, so
+**230 in all** (the requirement is at least 80).

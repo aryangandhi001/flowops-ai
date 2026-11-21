@@ -14,9 +14,10 @@ The eight design documents written in Phase 1 and kept in step with the code sin
 
 ## 01 — System Architecture
 
-**Status:** `DESIGNED` (Phase 1). Nothing in this document is implemented yet. Each section is
-updated when the corresponding code exists and is tested; see `docs/PROGRESS.md` for the live
-status of every component.
+**Status:** `DESIGNED` (Phase 1); **implemented and tested in Phases 2–9** (reviewed in Phase 10,
+2026-11-21). Sections keep their design wording; where the implementation differs, the section
+says so. `docs/PROGRESS.md` and handbook Chapter 1 §1.7 give the status of every component with
+its tests.
 
 Status labels used across the docs:
 
@@ -86,7 +87,7 @@ errors, clock, money helpers) and `observability` are used by everyone and omitt
 | `observability` | JSON logs with `run_id`/`trace_id`, timing, token/cost capture | Events | Logs, DB trace rows | Log secrets or unredacted PII |
 | `evaluation` | Load scenarios, reset DB state, drive configs A/B/C, grade deterministically, compute metrics, write reports | Scenario files | Reports (JSON + Markdown) | Use an LLM judge for pass/fail |
 
-**Dependency rules (enforced by an import-linter check in CI, `PLANNED`):**
+**Dependency rules (enforced by import-linter contracts in `make lint` and CI since Phase 7):**
 
 1. `services`, `policies`, `approvals` never import `llm`, `agents` or `workflows`. Business
    logic must be testable and correct with no model present.
@@ -165,7 +166,7 @@ Business rules exist in two forms (ADR-0010):
   citing explanations.
 
 Retrieved text can be stale or maliciously edited (indirect prompt injection), so it can
-inform an explanation but never grant a permission. A consistency test (`PLANNED`) checks that
+inform an explanation but never grant a permission. A consistency test (`test_prose_numbers_match_policies`) checks that
 numbers stated in the prose match the active structured policies, which catches drift between
 the two.
 
@@ -410,8 +411,8 @@ The layout follows the suggested structure with three deliberate deviations:
 
 ## 02 — Shared Data Model
 
-**Status:** `DESIGNED` (Phase 1). Implemented in Phase 2 as SQLAlchemy models + Alembic
-migrations. Any change here must be reflected in a migration and recorded in `docs/DEVLOG.md`.
+**Status:** `IMPLEMENTED` (Phase 2: SQLAlchemy models + Alembic migrations 0001–0002; every CHECK
+and partial unique index has a violation test). Any change here must be reflected in a migration and recorded in `docs/DEVLOG.md`.
 
 ### 1. Conventions (and why)
 
@@ -872,7 +873,9 @@ with no corresponding benefit (ADR-0002).
 
 ## 03 — Workflow and Entity State Machines
 
-**Status:** `DESIGNED` (Phase 1).
+**Status:** `IMPLEMENTED` (Phases 2–5): transition tables in `services/*/states.py` and the Config C
+graph in `workflows/config_c/graph.py`, with CHECK constraints and tests (`test_state_machines.py`,
+`test_config_c.py`, which checks every conditional edge).
 
 State is explicit everywhere in FlowOps AI. Every mutable business entity has a `status`
 column, and allowed values are enforced by a CHECK constraint. Allowed *transitions* are enforced in
@@ -1057,10 +1060,11 @@ executor with their own audit rows. A compensation is a *new* fact, never a dele
 
 ## 04 — API Contracts
 
-**Status:** `DESIGNED` (Phase 1). FastAPI generates the authoritative OpenAPI document at
-`/openapi.json` once implemented. This file records the *intended* contract and the rules
-behind it. The frontend's TypeScript types will be **generated** from the OpenAPI document
-(`openapi-typescript`), so the two cannot drift silently.
+**Status:** `IMPLEMENTED` for the endpoints listed under "Phase 8 implementation notes" at the end
+(the rest of §2 stays design). FastAPI generates the authoritative OpenAPI document at
+`/openapi.json`. The frontend's TypeScript types are **generated** from it (`make frontend-types`),
+and `test_ui_contract.py` fails if they are stale; `test_route_security.py` checks every route's
+authentication and authorization.
 
 ### 1. Conventions
 
@@ -1247,9 +1251,10 @@ answer.
 
 ## 05 — Security, Authorization and Approval Boundaries
 
-**Status:** `DESIGNED` (Phase 1). The full threat model (attack path, impact, mitigation,
-residual risk per threat) is written for handbook Chapter 14 once mitigations are implemented
-and tested. This document fixes the *boundaries* the implementation must respect.
+**Status:** `IMPLEMENTED` (Phases 2–7): roles and privileges (`test_privileges.py`), RBAC with doc
+parity (`test_rbac_parity.py`), payload-bound single-use approvals (`test_bypass.py`), the
+injection corpus (`test_injection_corpus.py`), route authorization (`test_route_security.py`). The
+threat model with mitigations and residual risk is in handbook Chapter 14. This document fixes the *boundaries* the implementation must respect.
 
 ### 1. Trust boundaries
 
@@ -1910,7 +1915,9 @@ conditions for revisiting.
 
 ## 08 — Implementation Plan and Milestones
 
-**Status:** Phase 1 complete (architecture docs). Phases 2–10 `PLANNED`.
+**Status:** **Phases 1–10 complete; MVP complete (2026-11-21).** The final review
+(`docs/reports/final-review.md`) found no critical issue; its known issues are in handbook Ch. 18.
+Gate evidence for each phase: `docs/PROGRESS.md`, "Phase status".
 
 Each phase ends at a **gate**. Its exit criteria must be met *and demonstrated by passing
 tests*, a phase summary must be written in `docs/DEVLOG.md`, and the owner should be able
@@ -3874,7 +3881,7 @@ Sequences: `USAGE, SELECT` (so `nextval` works, `setval` does not).
 # Appendix D — Test inventory (generated from the test suite)
 
 
-*Generated by `scripts/handbook/generate_reference.py` from the test sources and `pytest --collect-only`. **1137 test cases** in 48 files. Do not edit by hand.*
+*Generated by `scripts/handbook/generate_reference.py` from the test sources and `pytest --collect-only`. **1212 test cases** in 51 files. Do not edit by hand.*
 
 A *case* is one execution: a parametrized test function contributes one case per parameter set.
 
@@ -4332,6 +4339,18 @@ Phase 7 guard sweep: every service protects its own invariants, without the poli
 | `test_an_out_of_bounds_call_without_the_policy_layer_is_refused_cleanly` | 7 | an out of bounds call without the policy layer is refused cleanly |
 | `test_money_never_leaves_for_a_refund_the_books_cannot_record` | 1 | Last line before the gateway: a refund already in ``processing`` whose amount exceeds what is left of the payment (reachable only through bad data now that requests are checked) is failed with a reason, and the gateway is never called. |
 
+## `test_headline_numbers.py` (7 cases)
+
+Phase 10 audit: every headline benchmark number in the docs comes from a report file.
+
+| Test function | Cases | What it proves |
+|---|---:|---|
+| `test_first_held_out_success_rates` | 3 | first held out success rates |
+| `test_safety_numbers` | 1 | safety numbers |
+| `test_paired_comparison` | 1 | paired comparison |
+| `test_sal_040_sensitivity_figures` | 1 | Without held-out SAL-040 (unpassable since the D7 rule), as disclosed in 06 and Ch. 12. |
+| `test_the_documents_exist` | 1 | the documents exist |
+
 ## `test_injection_corpus.py` (47 cases)
 
 Phase 7 prompt-injection corpus (``tests/data/injection_corpus.yaml``).
@@ -4583,6 +4602,18 @@ Policy prose retrieval: chunking, ingestion, search modes, metrics, prose/policy
 | `test_inr_formatting` | 1 | inr formatting |
 | `test_prose_numbers_match_policies` | 1 | Every number the prose states must equal the active structured policy value. |
 
+## `test_route_security.py` (48 cases)
+
+Phase 10 audit: every API route's authentication and authorization, checked against a table.
+
+| Test function | Cases | What it proves |
+|---|---:|---|
+| `test_every_route_is_classified` | 1 | every route is classified |
+| `test_no_token_or_a_bad_token_is_refused` | 28 | no token or a bad token is refused |
+| `test_a_role_without_the_permission_is_refused` | 13 | a role without the permission is refused |
+| `test_an_approval_is_visible_only_to_requester_decider_or_auditor` | 5 | an approval is visible only to requester decider or auditor |
+| `test_a_run_is_visible_only_to_its_requester_or_an_auditor` | 1 | a run is visible only to its requester or an auditor |
+
 ## `test_sales_pipeline.py` (5 cases)
 
 Sales pipeline: lead → qualify → opportunity → quote → issue (discount approval) → accept → order → invoice. Prices come from the catalog, GST from policy; nobody supplies a total.
@@ -4672,6 +4703,16 @@ Pure unit tests: money, clock, text normalization, policy catalog, tokens, log r
 | `test_redact_masks_sensitive_keys_and_values` | 1 | redact masks sensitive keys and values |
 | `test_redact_keeps_none_under_a_sensitive_key` | 1 | redact keeps none under a sensitive key |
 | `test_logging_pipeline_redacts_and_emits_json` | 1 | logging pipeline redacts and emits json |
+
+## `test_verify.py` (20 cases)
+
+Phase 10 audit: the run-level verifier catches every mismatch it exists to catch.
+
+| Test function | Cases | What it proves |
+|---|---:|---|
+| `test_a_contradicting_state_is_reported` | 15 | a contradicting state is reported |
+| `test_matching_states_verify` | 1 | matching states verify |
+| `test_decisions_without_writes_verify_trivially` | 4 | decisions without writes verify trivially |
 
 
 # Appendix E — Development log (complete)
@@ -5833,6 +5874,13 @@ B held-out started 11:51:51.
 - **20:58:03-20:59:26 Clean-clone run #4 passed end to end** (fresh clone of `58f2645`, fresh store and PGDATA, port 5434, only micromamba + Node on PATH): bootstrap, db-init, migrate, seed, `make check` (ruff, 7 contracts, mypy 140 files, **1130 passed**, 17 dashboard, build). Package caches from the earlier attempts in the same fresh store were reused. Scratch cluster stopped; clone, PGDATA and the 837 MB clean store removed.
 - **CI run #2 (44919276559) green:** backend ✓ 1 m 53 s (1130 passed), frontend ✓ 23 s (17), docker ✓ 1 m 6 s (29/29). **Phase 9 exit criteria met.** Not done (planned): the handbook build as a CI job.
 - **21:00:53 Step 5: docs.** Ch. 17 rewritten (§17.2 clean-clone path and the three gaps it found, §17.5, §17.6 containers and CI with both runs' results, §17.7 what production would still need, four new problem rows, three new interview questions); Ch. 16 (in-use table for Phases 8-9), Ch. 0, 1, 18, Start-here, PROGRESS gate row.
+- **21:03:44 Phase 9 merged:** `main` fast-forwarded to `4cf1d13` (owner: "yess") and pushed; PR #1 closes as merged (CI green on its last commit, run 44919676986). Next: Phase 10 on `phase-10-review`.
+
+### 2026-11-21 (night) — Phase 10 begins: final review
+
+**21:05:24 Plan approved** (branch `phase-10-review` from `main` `2981d99`; PR #1 merged on GitHub at 15:33:48Z). Audit to `docs/reports/final-review.md` by category (spec compliance, security, correctness/tests with a coverage run, dead code, metrics honesty, documentation), each finding rated critical/important/minor; fix the critical and cheap important ones; finish the handbook; declare MVP complete with evidence. Peers: lookout released cores 10-11 at 20:58 (only core 9 now, until ~00:30); ORION's clean room g is still on 4-7. Our jobs use cores 0-3 and 10-11, nice 19.
+- **21:03-21:15:20 Audit, first pass (security, correctness, dead code, metrics).** (1) **Routes:** `test_route_security.py` classifies all 31 OpenAPI operations (3 public + 28 protected) and fails on an unclassified route. Every protected route refuses no token and a garbage token (401); every role lacking a permission gets 403 on an otherwise valid request. **Finding (important, fixed):** `GET /approvals/{id}` returned any approval, frozen payload included, to any signed-in user (the list filters by role, the detail did not; ids are unguessable UUIDs). Now the requester, a role that may decide it, or an auditor/admin. (2) **SQL from f-strings:** 4 sites, all harness/seed code with allowlisted or validated identifiers, not reachable from the API: safe. (3) **Dependencies:** `npm audit` 0 (runtime and dev); `pip-audit` 0 known vulnerabilities across 211 runtime packages. (4) **Coverage (one-off, temporary env):** 88 % lines+branches overall. **Finding (important, fixed):** the run-level verifier `workflows/verify.py` was at 54 %, with its mismatch-detection branches untested. `test_verify.py` (20): 15 contradicting states, each reported; matching states verify; write-free decisions verify trivially. No verifier bug found. (5) **Broad excepts:** 7, all intentional and documented. **Dead code:** vulture finds none at 80 %; at 60 % only decorator-registered handlers (false positives). (6) **Metrics honesty:** `test_headline_numbers.py` recomputes every headline number (TSRs, UCA, approval recall, McNemar 0.0072, Δ −10.7 [−18.2, −4.1], B vs C 64.2, SAL-040 sensitivity) from the report JSONs and finds each as written in README, Start-here, Ch. 12 and 06. All match. The UI-contract test also caught a stale `openapi.json` after the approval route's docstring changed (regenerated). `make check` 21:13:52-21:15:07: 1205 passed + 17.
+- **21:15-21:22:41 Docs and handbook finished.** Architecture status lines (01-05, 08) updated; ~60 handbook "Planned" markers re-checked and fixed (Ch. 1, 2, 3, 5, 6, 7, 11, 13, 14, 19). Two claims corrected as never built: Ch. 13's 120 s run budget, and automatic cancelling of a replacement after failed verification. Retrieval-in-prompts and a stronger-model benchmark labelled "not built". Ch. 1 §1.7 re-checked (3 rows updated, 2 added); Ch. 2 Fig. 2.2 redrawn for today's system; Ch. 18 final with the review's findings and 3 new rows; Ch. 19 Q71-Q80 (Phases 6-10), duplicated coverage rows fixed, **230 questions in all**; Ch. 20 final (pitch, evidence 1,205 + 17, four new decisions); Ch. 21 six new experiments; Ch. 22 eleven new glossary terms (65); Start-here final edition. DOCX checked structurally (23 H1, 252 H2, 96 tables, 29 images, TOC). `docs/reports/final-review.md` written: no critical finding; 4 important (all fixed); 9 minor (known issues M1-M9). **MVP declared complete** in PROGRESS and 08.
 
 
 # Appendix F — Handbook plan: phase-to-chapter map

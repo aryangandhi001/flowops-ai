@@ -1,6 +1,8 @@
 # 03 — Workflow and Entity State Machines
 
-**Status:** `DESIGNED` (Phase 1).
+**Status:** `IMPLEMENTED` (Phases 2–5): transition tables in `services/*/states.py` and the Config C
+graph in `workflows/config_c/graph.py`, with CHECK constraints and tests (`test_state_machines.py`,
+`test_config_c.py`, which checks every conditional edge).
 
 State is explicit everywhere in FlowOps AI. Every mutable business entity has a `status`
 column, and allowed values are enforced by a CHECK constraint. Allowed *transitions* are enforced in

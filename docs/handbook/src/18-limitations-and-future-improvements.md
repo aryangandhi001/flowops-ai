@@ -1,6 +1,6 @@
 # 18. Project Limitations and Future Improvements
 
-> **Chapter status.** Written for the state after Phase 2 and extended at every phase. This
+> **Chapter status.** Final (Phase 10, 2026-11-21), aligned with `docs/reports/final-review.md`. This
 > chapter is deliberately critical. A limitation listed here is not an excuse. It is a
 > statement of fact with its impact, whether it is acceptable for an MVP, and what fixing it
 > would cost.
@@ -19,6 +19,14 @@ scored 87.6 %, A 76.9 % and B 23.4 %. B and C ran on the same local `qwen2.5:3b`
 
 Phase 7 (hardening) is done (Chapter 13 §13.11). The dashboard (Phase 8) exists but has not been run in a real browser by a test. Docker images and CI exist since Phase 9 (the Docker path runs in CI only). One more caveat on the numbers: held-out SAL-040 became unpassable after the D7 lead rule; it failed under all three configurations, so the paired comparison is unchanged (Chapter 12 §12.16).
 Chapter 1 §1.7 is the authoritative status list.
+
+**What the final review found** (`docs/reports/final-review.md`): no critical issue; four important
+ones, all fixed (an approval detail readable by any signed-in user; route authorization not checked
+for new routes; the run-level verifier's mismatch detection untested; headline numbers quoted by
+hand). Nine minor issues remain and are the rows below: SAL-040, no production deployment, no
+real-browser dashboard test, no escalation resolution in the UI, no rate limiting and
+development auth, entry points not unit-tested, retrieval not used in prompts, handbook build not
+in CI, DOCX checked only structurally.
 
 ## 18.2 Current limitations
 
@@ -41,6 +49,9 @@ Chapter 1 §1.7 is the authoritative status list.
 | No reranker; hybrid RRF weak at rank 1 on paraphrases (0.214) | Not built yet | First retrieved chunk is often not the best | Yes; top-5 recall is 0.900 | Cross-encoder reranker, weighted fusion, measured on the same set | Extra model call per query |
 | Grounding checks are string checks | Cheap and deterministic | A sentence can be wrong without a wrong id or amount | Yes, combined with closed schemas | LLM-judge or entailment check (measured) | Cost, a second model |
 | Prompt caching not enabled | Not needed for a local model | Repeated 619-token system prompts are re-processed | Yes locally | Cache breakpoints on paid providers | Small |
+| Retrieved policy text is not used in prompts | Phase 5 kept explanations template- and fact-based; the benchmark comparison relies on retrieval being unused | Explanations cannot cite policy wording | Yes | Put top-k reviewed chunks with citations into `explain` (Ch. 7 §7.9), then re-measure | Moderate; needs a new benchmark run |
+| Entry points not unit-tested (`seed/__main__`, benchmark CLI, worker main loop) | Exercised by `make seed`, the benchmark runs and the worker tick test instead | A CLI flag regression could go unnoticed until used | Yes | Small CLI tests | Small |
+| Handbook build not in CI | Needs pandoc and headless Chromium | A broken diagram is caught only by the local `make handbook` QA | Yes | A manual CI workflow | Small |
 | Dashboard not tested in a real browser; no screenshots | No browser automation tool was connected while it was built | A rendering bug that jsdom does not show could ship | Yes, for a local MVP | Playwright tests for the run timeline and approval flow; screenshots for Chapter 15 | Small; adds a browser download (~150 MB, on D:) |
 | Escalations cannot be resolved from the dashboard | No `resolve_escalation` tool yet; a resolution is a write and must go through the executor | People see the queue but resolve elsewhere | Yes | A tool + `POST /escalations/{id}/resolve` (`04` §2.5) | Small |
 | Benchmark run with one local 3B model; A's citable run from an older commit | 4 GB GPU; each held-out split can be used clean only once (D6) | The C vs B gap may shrink with a stronger model; A vs C (10.7 points) carries a commit caveat | Yes, stated beside every result | A fresh held-out set, then B and C on a stronger model and A re-run on the same commit | Writing ~120 new scenarios; GPU time |

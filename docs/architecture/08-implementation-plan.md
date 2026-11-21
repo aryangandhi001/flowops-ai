@@ -1,6 +1,8 @@
 # 08 — Implementation Plan and Milestones
 
-**Status:** Phase 1 complete (architecture docs). Phases 2–10 `PLANNED`.
+**Status:** **Phases 1–10 complete; MVP complete (2026-11-21).** The final review
+(`docs/reports/final-review.md`) found no critical issue; its known issues are in handbook Ch. 18.
+Gate evidence for each phase: `docs/PROGRESS.md`, "Phase status".
 
 Each phase ends at a **gate**. Its exit criteria must be met *and demonstrated by passing
 tests*, a phase summary must be written in `docs/DEVLOG.md`, and the owner should be able

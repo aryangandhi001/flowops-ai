@@ -1,9 +1,9 @@
 # 1. Project Overview
 
-> **Chapter status.** Written for Phases 1–3. The design is complete (Phase 1), the data
-> foundation (Phase 2) and the deterministic workflows with Config A (Phase 3) are
-> **Implemented · Tested**. The LLM components, the benchmark runs and the dashboard are
-> **Planned**. §1.7 lists every capability with its current status.
+> **Chapter status.** Current through Phase 10 (2026-11-21). Phases 1–9 are complete: design, data
+> foundation, deterministic workflows (Config A), the LLM layer and retrieval, Configs B and C,
+> FlowOps-Bench with held-out results, hardening, the dashboard, Docker and CI. §1.7 lists every
+> capability with its status and evidence, re-checked in the Phase 10 review.
 
 ## 1.1 What FlowOps AI is
 
@@ -84,7 +84,7 @@ FlowOps models two kinds of state: the **workflow run** (received → running �
 awaiting_approval → completed / escalated / failed / …) and the **business entities** (lead,
 quote, order, ticket, invoice, payment, refund, approval). The state machines are designed in
 `03` (Appendix A). Their *values* are already enforced by the database (**Implemented ·
-Tested**). Their *transitions* are enforced in code from Phase 3 (**Planned**).
+Tested**). Their *transitions* are enforced in code since Phase 3 (**Implemented · Tested**).
 
 ## 1.4 Why AI, and why not *only* AI
 
@@ -185,30 +185,32 @@ horizontal scaling; real customer data.
 | Idempotent seed loader for policies and a synthetic base world | **Implemented · Tested** | `backend/app/seed/loader.py`; `test_seed.py` |
 | API skeleton: app factory, health and readiness, problem+json errors | **Implemented · Tested** | `backend/app/main.py`, `api/`; `test_api.py` |
 | Development JWT authentication; RBAC permission matrix read from the DB role | **Implemented · Tested** | `core/security.py`, `api/deps.py`; `test_api.py`, `test_rbac_parity.py` |
-| Structured JSON logging with redaction | **Implemented · Tested** | `observability/logging.py`; `test_unit.py` |
+| Structured JSON logging with redaction; `request_id`/`run_id` correlation; `/metrics/summary` | **Implemented · Tested** | `observability/`, `api/routes/metrics.py`; `test_unit.py`, `test_observability.py` |
 | Money arithmetic with `Decimal`, injectable clock, company-name normalization | **Implemented · Tested** | `core/money.py`, `core/clock.py`, `core/text.py`; `test_unit.py` |
 | Domain services with transition tables (sales, support, finance) | **Implemented · Tested** | `backend/app/services/`; `test_state_machines.py` (every transition pair, parity with `03`) |
 | ToolExecutor, policy engine, approvals, hash-chained audit writer | **Implemented · Tested** | `tools/executor.py`, `policies/engine.py`, `approvals/service.py`, `audit/chain.py`; `test_executor_refunds.py`, `test_policy_engine.py`, `test_audit_chain.py`, `test_concurrency.py` |
 | Transactional outbox, worker, `order.created` / `payment.recorded` handlers | **Implemented · Tested** | `outbox/dispatcher.py`, `worker.py`; `test_outbox.py`, `test_payments.py` |
 | Simulated payout gateway and stuck-payout reconciler | **Implemented · Tested** | `gateway/simulated.py`, `outbox/reconciler.py`; `test_reconciliation.py`. Fault injection at every payout crash point: **Tested** (Phase 7, `test_payout_crash_points.py`) |
 | Config A rule parser and playbooks; workflow runs with step trace; approval resume | **Implemented · Tested** | `workflows/`; `test_config_a.py`, `test_config_a_parser.py` |
-| Direct-action, approval, audit-verification and workflow-run API endpoints | **Implemented · Tested** | `api/routes/`; `test_api_actions.py` |
+| API endpoints: workflow runs, direct actions, approvals, reads for the dashboard, audit verification, metrics; every route's auth classified | **Implemented · Tested** | `api/routes/`; `test_api_actions.py`, `test_api_reads.py`, `test_route_security.py` |
 | LLM client (provider protocol; OpenAI-compatible, Anthropic, scripted and fault-injecting adapters; retry / one repair / typed failure; cost; `llm_calls`) | **Implemented · Tested** | `backend/app/llm/`; `test_llm.py`, `test_llm_anthropic.py`; Chapter 6 |
-| Agent tasks `understand`, `disambiguate`, `select_option`, `explain` with grounding checks and fallbacks | **Implemented · Tested**; not yet called by a workflow (Phase 5) | `backend/app/agents/`; `test_agents.py`; live: `make test-live` |
+| Agent tasks `understand`, `disambiguate`, `select_option`, `explain` with grounding checks and fallbacks | **Implemented · Tested**; called by Config C since Phase 5 | `backend/app/agents/`; `test_agents.py`; live: `make test-live` |
 | Policy-prose retrieval: ingestion, FTS / vector / hybrid RRF, 60-query evaluation | **Implemented · Tested**; measured | `backend/app/retrieval/`; `test_retrieval.py`; `benchmark/reports/retrieval-20261113-1432.md`; Chapter 7 |
-| Retrieved text in prompts with citations | **Planned** (Phase 5) | Chapter 7 §7.9 |
+| Retrieved text in prompts with citations | **Not built** (post-MVP): retrieval works and is measured, but no workflow uses it; an import contract enforces that | Chapter 7 §7.9 |
 | Learning experiments: tokenization, attention toy, LangChain comparison, LLM call trace | **Implemented** (isolated; not app code) | `experiments/`; Chapters 5, 6, 8 |
-| LangGraph orchestration (Config C) and basic tool loop (Config B) | **Implemented · Tested** with a scripted model; live smoke run on the local model done (C as designed; B wanders, §10.13) | `backend/app/workflows/config_c/`, `config_b/`; `test_config_c.py`, `test_config_b.py`, `test_bypass.py`; Chapters 9–10 |
+| LangGraph orchestration (Config C) and basic tool loop (Config B) | **Implemented · Tested** (scripted model) and **measured** on FlowOps-Bench with `qwen2.5:3b` (Chapter 12 §12.15; live smoke run §10.13) | `backend/app/workflows/config_c/`, `config_b/`; `test_config_c.py`, `test_config_b.py`, `test_bypass.py`; Chapters 9–10 |
 | FlowOps-Bench: scenarios, graders, oracles, reports | **Implemented · Tested**; 180 scenarios (121 held-out, hash-frozen); all three configurations measured on held-out (first runs): C 87.6 %, A 76.9 %, B 23.4 %; paired comparison (McNemar, bootstrap) fixed before the B/C held-out runs | `backend/app/evaluation/`; `benchmark/`; Chapter 12 §12.11 |
+| Reliability and security hardening: failure matrix, payout crash points, service-guard sweep, prompt-injection corpus, import-linter contracts | **Implemented · Tested** (Phase 7) | `test_failure_matrix.py`, `test_payout_crash_points.py`, `test_guard_sweep.py`, `test_injection_corpus.py`; Chapter 13 §13.11, Chapter 14 §14.8 |
 | React dashboard (10 views, generated API types) | **Implemented · Tested** (Phase 8): 17 Vitest tests, UI-contract test, end-to-end check on a fresh seed (29/29); not yet run in a real browser | `frontend/`; `backend/tests/test_ui_contract.py`, `test_api_reads.py`; `scripts/ui_smoke.py`; Chapter 15 |
 | Docker images, docker compose, GitHub Actions CI | **Implemented · verified in CI** (Phase 9): backend, frontend and docker jobs green; the Docker path does not run on the development machine | `backend/Dockerfile`, `frontend/Dockerfile`, `docker-compose.yml`, `.github/workflows/ci.yml`; Chapter 17 |
+| Final review checks: route authorization, verifier mismatch detection, headline numbers recomputed from reports | **Implemented · Tested** (Phase 10) | `test_route_security.py`, `test_verify.py`, `test_headline_numbers.py`; `docs/reports/final-review.md` |
 
 ## 1.8 One end-to-end example
 
 The example below uses the real seed data (Appendix A, `base_world_v1`). **Status:** Config A
 runs this scenario today with the rule parser in place of the LLM, steps 2 and 4–8 included
 (**Implemented · Tested**: `test_config_a.py::test_damaged_item_refund_waits_for_approval_then_completes`).
-The LLM in steps 1 and 3 is Phase 5 (**Planned**).
+Config C does the same with the LLM in steps 1 and 3 (**Implemented · Tested**, Phase 5: `test_config_c.py::test_scenario[refund_after_approval_across_restart]`).
 
 **Initial state.** ABC Technologies Pvt Ltd (`CUST-1001`, 30-day payment terms) bought ten
 barcode scanner kits at ₹12,000 each: order `ORD-1001`, subtotal ₹1,20,000 + 18 % GST

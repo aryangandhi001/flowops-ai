@@ -5,8 +5,7 @@
 > hardening (failure matrix, payout crash points, guard sweep, log correlation,
 > `/metrics/summary`, module-boundary contracts, latency profile) are **Implemented · Tested**.
 > §13.9 traces every failure in the specification's list with its test; §13.11 explains what
-> Phase 7 found and fixed. Some subsections keep their original "Planned" wording from Phase 2
-> as design notes; the status table in §13.8 and §13.11 are current.
+> Phase 7 found and fixed. Statuses were re-checked in the Phase 10 review.
 
 ## 13.1 The reliability model in one paragraph
 
@@ -31,15 +30,15 @@ retries harmless.
 
 | Level | Mechanism | Status |
 |---|---|---|
-| Request | `Idempotency-Key` header, unique per actor, plus a request hash to detect key reuse with a different body | Constraint **Implemented · Tested**; API logic Planned |
-| Operation | Deterministic key `sha256(run_id, step, tool, canonical_args)`; unique among *succeeded* executions | Constraint **Implemented · Tested**; executor Planned |
+| Request | `Idempotency-Key` header, unique per actor, plus a request hash to detect key reuse with a different body | **Implemented · Tested** (`test_api_actions.py`, `test_failure_matrix.py`) |
+| Operation | Deterministic key `sha256(run_id, step, tool, canonical_args)`; unique among *succeeded* executions | **Implemented · Tested** (replay by operation key) |
 | Business | Natural unique constraints: one invoice per order, one live refund per ticket, one replacement per ticket, unique bank reference, one open lead per company + product | **Implemented · Tested** |
 
 **Common mistake.** Relying only on request keys. Two *different* requests (two agents handling
 the same complaint) carry different keys and would both succeed. Only business-level uniqueness
 stops them.
 
-## 13.3 Retries, exponential backoff, jitter, timeouts (Planned)
+## 13.3 Retries, exponential backoff, jitter, timeouts (Implemented · Tested)
 
 **Definitions.** A *retry* repeats a failed operation. *Exponential backoff* waits
 $d_n = d_0 \cdot 2^n$ before attempt $n$, so a struggling dependency gets progressively more
@@ -48,10 +47,13 @@ clients that failed together do not retry together, which would recreate the ove
 (the *thundering herd*). A *timeout* bounds how long one attempt may take. Without one, a hung
 dependency holds resources forever.
 
-**Planned settings** (`05` §6, `01` §8): LLM calls time out at 30 s with at most 2 retries; the
-whole run has a 120 s wall-clock budget, excluding approval waits; database serialization
-failures (`40001`) and deadlocks (`40P01`) are retried at most 3 times; outbox events are retried
-with backoff and dead-lettered after 5 attempts. **Only transient errors are retried.** A policy
+**Settings as implemented** (`05` §6, `01` §8): LLM calls time out at 30 s with at most 2 retries
+(`FLOWOPS_LLM_TIMEOUT_SECONDS`, `FLOWOPS_LLM_MAX_RETRIES`; `test_llm.py`); database serialization
+failures (`40001`) and deadlocks (`40P01`) are retried at most 3 times inside the executor, with
+full jitter, and Config C's execute node retries a lost connection 3 times (`test_failure_matrix.py`);
+outbox events are retried with backoff and dead-lettered after 5 attempts (`test_outbox.py`). The
+design's 120 s wall-clock budget per run was **not built**: runs are bounded instead by Config C's
+graph step limit and Config B's 10-turn budget. **Only transient errors are retried.** A policy
 denial, a validation error or a unique violation is a *decision*, and retrying it would only
 repeat it.
 
@@ -71,7 +73,7 @@ measured failure behaviour. It is recorded as a gap, not hidden.
 
 ## 13.5 Transaction boundaries and partial failure
 
-- **One tool execution = one transaction** (Planned): business write + tool-execution record +
+- **One tool execution = one transaction** (Implemented · Tested, Phase 3): business write + tool-execution record +
   audit row + outbox events commit together. "The write happened but was not recorded" cannot
   occur for internal tools.
 - **A workflow run is not atomic.** It spans several transactions. Consistency across them comes
@@ -84,19 +86,19 @@ measured failure behaviour. It is recorded as a gap, not hidden.
 rollback-on-exception (`api/deps.get_session`, `database/session.session_scope`), and the
 invariants in Chapter 4 that make a partial or inconsistent write fail at commit.
 
-## 13.6 Compensating actions (Planned)
+## 13.6 Compensating actions (partly implemented)
 
 When a later step fails, the system must leave a state that is **consistent and explainable**,
 not necessarily "as if nothing happened" (`03` §4):
 
-| Situation | Strategy |
-|---|---|
-| Step N fails transiently | Retry step N with its operation key; earlier steps are already correct |
-| Order created, invoicing keeps failing | Order stays; event dead-lettered; escalation `event_dead_lettered` |
-| Order created for a customer later found on credit hold | Compensate: `cancel_order` (its own audited tool call) + escalation |
-| Replacement created, ticket resolution fails verification | Compensate: cancel the replacement; ticket escalated |
-| Gateway paid, paired credit note fails | **No automatic compensation** (money moved). Refund stays `processing`; reconciler completes it, or escalation `verification_failed` |
-| Approval rejected after earlier steps | Refund `rejected`; ticket back to `in_progress` |
+| Situation | Strategy | Status |
+|---|---|---|
+| Step N fails transiently | Retry step N with its operation key; earlier steps are already correct | **Tested** (§13.9) |
+| Order created, invoicing keeps failing | Order stays; event dead-lettered; escalation `event_dead_lettered` | **Tested** (`test_outbox.py`) |
+| Order for a customer on credit hold | Prevented rather than compensated: the policy refuses the order (`order_for_customer`); `cancel_order` exists as an audited compensating tool | **Tested** |
+| Replacement created, ticket resolution fails verification | Run `failed` + `verification_failed` escalation; cancelling the replacement is left to the person | Automatic cancel **not built** |
+| Gateway paid, our commit lost | **No automatic compensation** (money moved). Refund stays `processing`; retry or the reconciler completes it with the same key | **Tested** (`test_payout_crash_points.py`) |
+| Approval rejected after earlier steps | Refund `rejected`; ticket stays open for a person | **Tested** (§13.9) |
 
 A compensation is a new fact (a cancellation), never a deletion. Some effects cannot be undone by
 software, and the honest response to those is detection plus human review.
@@ -105,9 +107,10 @@ software, and the honest response to those is detection plus human review.
 
 Implemented: optimistic `version` columns on mutable entities (`StaleDataError` instead of lost
 updates); unique and partial unique indexes for every "only one of these" rule; CHECK constraints
-for every money invariant. Planned: `SELECT … FOR UPDATE` on money rows with consistent lock
-ordering; conditional `UPDATE … WHERE status='approved' RETURNING id` for single-use approvals;
-`FOR UPDATE SKIP LOCKED` for the outbox; concurrency tests with real threads against PostgreSQL
+for every money invariant. Also implemented (Phase 3): `SELECT … FOR UPDATE` on money rows with
+consistent lock ordering (payment, then invoice); conditional `UPDATE … WHERE status='approved'`
+for single-use approvals; `FOR UPDATE SKIP LOCKED` for the outbox; concurrency tests with real
+threads against PostgreSQL, with a negative control since Phase 7
 (Phase 3 exit criteria). Chapter 4 §4.7 explains each.
 
 ## 13.8 Observability

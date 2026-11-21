@@ -16,13 +16,15 @@ flowchart TB
     PG --- PGD
   end
   Now ~~~ Later
-  subgraph Later["Planned (Phase 9): container deployment"]
+  subgraph Later["Docker Compose (Phase 9; verified in CI)"]
     direction LR
-    FE["frontend: static build"]
+    FE["frontend: nginx + static build :8080"]
+    MG["migrate (one-shot): alembic, checkpoints, seed"]
     APIc["api container"]
     WKc["worker container (same image)"]
     PGc[("postgres + pgvector container, volume")]
     FE --> APIc
     APIc --> PGc
     WKc --> PGc
+    MG --> PGc
   end

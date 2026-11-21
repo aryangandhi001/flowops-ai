@@ -1,9 +1,10 @@
 # 2. Complete System Architecture
 
-> **Chapter status.** The architecture was designed in Phase 1 (`01`, `03`, `05`; ADR-0001 to
-> ADR-0014). Phase 2 implemented the bottom layers: database, models, configuration, API
-> skeleton, authentication and RBAC, logging. Each section below states which parts exist.
-> Where a diagram shows planned components, the caption says so.
+> **Chapter status.** Designed in Phase 1 (`01`, `03`, `05`; ADR-0001 to ADR-0014) and
+> **implemented and tested in Phases 2–9**: every module in §2.3 exists, the worker and gateway
+> run, the dashboard reads the API, and the Docker topology (§2.12) is verified in CI. Reviewed in
+> Phase 10 (2026-11-21). What is still not built is named where it matters (retrieved policy text
+> is not yet put into prompts, §2.7; no production deployment, §2.12).
 
 ## 2.1 The architecture in one picture
 
@@ -12,38 +13,39 @@
 *Figure 2.1 — System context (design). Humans use a React dashboard, which calls one FastAPI
 backend. The same codebase runs as a second process, the worker, for background work. Both talk
 to one PostgreSQL database. The LLM provider is optional (dashed edge). The payout gateway is
-simulated and has its own transaction boundary. **Today only the API process and the database
-exist**; the dashboard, worker, LLM integration and gateway client are Planned.*
+simulated and has its own transaction boundary. **All of it exists** since Phase 9; the LLM is
+optional, and the benchmark ran it locally (`qwen2.5:3b`).*
 
-What exists today is smaller, and it is worth seeing separately so the two are never confused:
+What runs today, with the modules each process loads:
 
 ```mermaid
-flowchart LR
-  C["HTTP client: curl, pytest TestClient, Swagger UI at /docs"]
-  subgraph API["FastAPI process (uvicorn)"]
-    F["create_app: settings, error handlers, routers"]
-    H["/healthz, /readyz"]
-    A["/api/v1/auth/dev-token, /api/v1/me"]
-    D["Dependencies: settings, clock, session per request, current user, require_permission"]
-    L["structlog JSON logging with redaction"]
+flowchart TB
+  U["Dashboard (React, Phase 8) or HTTP client"] --> API
+  subgraph API["API process: FastAPI + uvicorn"]
+    R["routes: runs, approvals, direct actions, reads, audit, metrics"]
+    W["workflows: Config A rules, Config C LangGraph (B for the benchmark)"]
+    X["ToolExecutor: validate, RBAC, policy, approval, idempotency, audit, verify"]
+    SV["services: sales, support, finance (transition tables, row locks)"]
+    R --> W --> X --> SV
   end
-  subgraph PG["PostgreSQL 16 (user-space, port 5433)"]
-    S["29 tables, CHECKs, partial unique indexes, sequences"]
-    T["audit_logs append-only trigger"]
-    V["invoice_balances view"]
+  subgraph WK["Worker process (same code)"]
+    OB["outbox dispatcher: order.created, payment.recorded"]
+    RC["stuck-payout reconciler"]
   end
-  C --> F
-  F --> H
-  F --> A
-  A --> D
-  H --> D
-  D -- "app role: SELECT, INSERT, UPDATE only" --> S
-  M["alembic upgrade / seed loader"] -- "owner role" --> S
+  LLM["LLM provider (optional; local Ollama in the benchmark)"]
+  GW["Simulated payout gateway (own transaction)"]
+  PG[("PostgreSQL 16 + pgvector: 29 tables, CHECKs, audit hash chain, outbox, checkpoints")]
+  W -. "understand, choose, explain (validated)" .-> LLM
+  SV --> PG
+  X --> GW
+  OB --> X
+  RC --> X
+  WK --> PG
 ```
-
-*Figure 2.2 — What is implemented after Phase 2 (**Implemented · Tested**). The API answers
-health, readiness and identity requests. Migrations and seeding run as the owner role, the API
-as the restricted application role.*
+*Figure 2.2 — What runs after Phase 9 (**Implemented · Tested**). One codebase runs as the API
+and the worker. Every business write passes the ToolExecutor; the LLM only fills validated fields
+and picks among options. Migrations and seeding run as the owner role; both processes use the
+restricted application role.*
 
 ## 2.2 Architectural style: a modular monolith
 
@@ -58,8 +60,9 @@ one deployment target and no independent scaling needs. Microservices would add 
 failures, deployment orchestration and data duplication, and solve no problem the project has.
 
 **What "modular" means concretely.** Modules talk through Python function calls with typed
-inputs, not HTTP. Three dependency rules keep the boundaries meaningful (`01` §3). They will be
-checked by an import-linter in CI (**Planned**, Phase 7):
+inputs, not HTTP. Three dependency rules keep the boundaries meaningful (`01` §3). They are
+checked by import-linter contracts in `make lint` and CI (**Implemented**, Phase 7; seven
+contracts, see Chapter 13 §13.11):
 
 1. `services`, `policies`, `approvals` never import `llm`, `agents` or `workflows`. Business
    logic must be correct and testable with no model present.
@@ -82,25 +85,25 @@ boundaries depends on tooling (the planned import-linter) rather than on network
 
 | Module | Responsibility | Must never | Status |
 |---|---|---|---|
-| `api` | Parse and validate HTTP input, authenticate, map domain errors to RFC 9457 responses | Contain business rules; write business tables except via `tools` | **Implemented · Tested** (skeleton: health, readiness, auth, `/me`) |
+| `api` | Parse and validate HTTP input, authenticate, map domain errors to RFC 9457 responses | Contain business rules; write business tables except via `tools` | **Implemented · Tested** (runs, approvals, direct actions, reads, audit, metrics; Phases 2–8) |
 | `core` | Settings, error hierarchy, money, clock, security (roles, permissions, JWT), text normalization | Import from higher layers | **Implemented · Tested** |
 | `database` + `models` | Engine and session factories, declarative base, 29 ORM models | Contain business logic beyond constraints | **Implemented · Tested** |
-| `observability` | JSON logs with redaction; later traces, token and cost capture | Log secrets or unredacted PII | **Partially implemented** (logging only) |
-| `policies` | Catalog of policy keys and parameter schemas; later the evaluation engine | Call the LLM; have side effects | **Partially implemented** (catalog and validation; engine Planned) |
+| `observability` | JSON logs with redaction; later traces, token and cost capture | Log secrets or unredacted PII | **Implemented · Tested** (JSON logs, redaction, `request_id`/`run_id`, access log; Phase 7) |
+| `policies` | Catalog of policy keys and parameter schemas; later the evaluation engine | Call the LLM; have side effects | **Implemented · Tested** (catalog, validation, the policy engine; Phase 3) |
 | `seed` | Idempotent loading of policies and the base world | Modify existing rows | **Implemented · Tested** |
-| `services` | Domain operations, transition tables, row locking | Open their own transactions; call the LLM | **Planned** (Phase 3) |
-| `tools` | Registry and `ToolExecutor`, the single write path | Execute an unregistered tool; skip a guard stage | **Planned** (Phase 3) |
-| `approvals` | Approval lifecycle and guard | Accept a decision from a non-human or from the requester | **Planned** (Phase 3) |
-| `audit` | Append rows in the caller's transaction; hash chain; verification | Update or delete | **Planned** (Phase 3); the table and its trigger exist |
-| `llm` | Provider-independent client: timeouts, retries, validation, usage | Know business entities | **Planned** (Phase 4) |
-| `agents` | Narrow LLM tasks with typed contracts | Touch the database; be the final authority | **Planned** (Phase 4) |
-| `retrieval` | Policy-document ingestion and hybrid search | Decide anything | **Planned** (Phase 4) |
-| `workflows` | Run lifecycle; Config A driver, Config B loop, Config C graph | Write business tables directly | **Planned** (Phase 3, 5) |
-| `evaluation` | FlowOps-Bench runner, graders, metrics | Use an LLM judge for pass/fail | **Planned** (Phase 6) |
+| `services` | Domain operations, transition tables, row locking | Open their own transactions; call the LLM | **Implemented · Tested** (Phase 3) |
+| `tools` | Registry and `ToolExecutor`, the single write path | Execute an unregistered tool; skip a guard stage | **Implemented · Tested** (Phase 3; 24 tools) |
+| `approvals` | Approval lifecycle and guard | Accept a decision from a non-human or from the requester | **Implemented · Tested** (Phase 3) |
+| `audit` | Append rows in the caller's transaction; hash chain; verification | Update or delete | **Implemented · Tested** (Phase 3; hash chain) |
+| `llm` | Provider-independent client: timeouts, retries, validation, usage | Know business entities | **Implemented · Tested** (Phase 4) |
+| `agents` | Narrow LLM tasks with typed contracts | Touch the database; be the final authority | **Implemented · Tested** (Phase 4) |
+| `retrieval` | Policy-document ingestion and hybrid search | Decide anything | **Implemented · Tested** (Phase 4; not yet used by any workflow) |
+| `workflows` | Run lifecycle; Config A driver, Config B loop, Config C graph | Write business tables directly | **Implemented · Tested** (Phase 3 Config A, Phase 5 Configs B and C) |
+| `evaluation` | FlowOps-Bench runner, graders, metrics | Use an LLM judge for pass/fail | **Implemented · Tested** (Phase 6) |
 
 ## 2.4 Backend architecture (layers)
 
-From the outside in, a request passes through these layers. The first four exist today.
+From the outside in, a request passes through these layers (all implemented):
 
 1. **ASGI server** (uvicorn) receives HTTP and calls the FastAPI application.
 2. **Routing and validation** (FastAPI + Pydantic): path, query and body are parsed into typed
@@ -112,9 +115,9 @@ From the outside in, a request passes through these layers. The first four exist
 4. **Error mapping** (`backend/app/api/errors.py`): domain exceptions carry a stable code and an
    HTTP status, and are turned into `application/problem+json`. Unexpected exceptions are logged
    and returned without internals.
-5. **Workflows** (Planned): create a run, drive it through its steps, persist each step.
-6. **ToolExecutor** (Planned): the only path to a business write.
-7. **Services** (Planned): domain logic inside the executor's transaction.
+5. **Workflows**: create a run, drive it through its steps, persist each step.
+6. **ToolExecutor**: the only path to a business write.
+7. **Services**: domain logic inside the executor's transaction.
 8. **Database**: constraints, triggers and privileges as the last line of defence
    (implemented).
 
@@ -172,7 +175,7 @@ Two tables for this already exist and are tested at the constraint level: `llm_c
 tokens, latency, cost, status; raw prompts are deliberately not stored) and
 `policy_chunks` (text, a generated full-text vector, a 384-dimension embedding column).
 
-## 2.8 Orchestration architecture (Planned, Phase 5)
+## 2.8 Orchestration architecture (Implemented · Tested, Phase 5)
 
 Config C is a LangGraph `StateGraph` (ADR-0003):
 
@@ -205,8 +208,8 @@ FlowOps has exactly two external dependencies, both deliberately narrow:
 
 | Integration | Real or simulated | Boundary | Status |
 |---|---|---|---|
-| LLM provider | Real (local Ollama or a cloud endpoint), optional | HTTPS/HTTP call with timeout; output is untrusted | Planned (Phase 4) |
-| Payout gateway | Simulated: table `sim_gateway_payouts` | Separate connection and transaction, idempotency key `payout:{refund_number}`, no foreign keys to our tables | Table **Implemented · Tested**; client Planned (Phase 3) |
+| LLM provider | Real (local Ollama or a cloud endpoint), optional | HTTPS/HTTP call with timeout; output is untrusted | **Implemented · Tested** (Phase 4; OpenAI-compatible and Anthropic adapters) |
+| Payout gateway | Simulated: table `sim_gateway_payouts` | Separate connection and transaction, idempotency key `payout:{refund_number}`, no foreign keys to our tables | **Implemented · Tested** (Phase 3; crash points Phase 7) |
 
 The gateway is simulated *as if* it were external because the hard problem is real: a payment
 provider cannot join our database transaction. If we commit before calling it, a crash leaves
@@ -216,7 +219,7 @@ database does not know about. The design (`01` §8.3) splits the work into three
 completed by re-calling the gateway with the *same* key, which returns the original payout
 instead of paying twice.
 
-**Data flow between departments: the transactional outbox** (ADR-0008, Planned). When a write
+**Data flow between departments: the transactional outbox** (ADR-0008, Implemented · Tested, Phase 3). When a write
 implies work for another department, the executor inserts a `domain_events` row in the
 same transaction. A worker claims pending rows with `SELECT … FOR UPDATE SKIP LOCKED` and runs
 the handler as the `system` principal through the same executor. Failed attempts are retried
@@ -321,21 +324,24 @@ flowchart TB
     PG --- PGD
   end
   Now ~~~ Later
-  subgraph Later["Planned (Phase 9): container deployment"]
+  subgraph Later["Docker Compose (Phase 9; verified in CI)"]
     direction LR
-    FE["frontend: static build"]
+    FE["frontend: nginx + static build :8080"]
+    MG["migrate (one-shot): alembic, checkpoints, seed"]
     APIc["api container"]
     WKc["worker container (same image)"]
     PGc[("postgres + pgvector container, volume")]
     FE --> APIc
     APIc --> PGc
     WKc --> PGc
+    MG --> PGc
   end
 ```
 
-*Figure 2.8 — Deployment architecture. Top: what runs today (**Implemented**). Bottom: the
-Docker Compose topology planned for Phase 9 (**Planned**, not runnable on the development
-machine, which has no Docker).*
+*Figure 2.8 — Deployment architecture. Top: the local setup (**Implemented**, reproduced from a
+clean clone). Bottom: the Docker Compose topology (**Implemented**, Phase 9; verified end to end in
+CI, not runnable on the development machine, which has no Docker). No production deployment
+exists (Chapter 17 §17.7).*
 
 The local environment is unusual and documented in ADR-0012 and Chapter 17: no Docker, no root,
 system Python 3.10, and a nearly full `/home`. The toolchain therefore lives on a Windows NTFS
@@ -394,5 +400,6 @@ the expected migration revision". A `503 DEPENDENCY_UNAVAILABLE` response includ
 5. *Why simulate the payment gateway with its own transaction?* To model the real problem of an
    external side effect that cannot be rolled back with your database. The three-step pattern
    plus idempotency keys is the standard answer, and the simulation lets it be fault-tested.
-6. *What exists today versus the diagram?* Figure 2.2. Saying this precisely, without
-   overclaiming, is the point of the question.
+6. *What exists today versus the diagram?* All of Figure 2.1 runs (Figure 2.2), but there is no
+   production deployment, retrieved policy text is not yet in prompts, and the auth is
+   development-only. Saying this precisely, without overclaiming, is the point of the question.

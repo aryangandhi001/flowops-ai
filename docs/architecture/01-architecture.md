@@ -1,8 +1,9 @@
 # 01 — System Architecture
 
-**Status:** `DESIGNED` (Phase 1). Nothing in this document is implemented yet. Each section is
-updated when the corresponding code exists and is tested; see `docs/PROGRESS.md` for the live
-status of every component.
+**Status:** `DESIGNED` (Phase 1); **implemented and tested in Phases 2–9** (reviewed in Phase 10,
+2026-11-21). Sections keep their design wording; where the implementation differs, the section
+says so. `docs/PROGRESS.md` and handbook Chapter 1 §1.7 give the status of every component with
+its tests.
 
 Status labels used across the docs:
 
@@ -126,7 +127,7 @@ errors, clock, money helpers) and `observability` are used by everyone and omitt
 | `observability` | JSON logs with `run_id`/`trace_id`, timing, token/cost capture | Events | Logs, DB trace rows | Log secrets or unredacted PII |
 | `evaluation` | Load scenarios, reset DB state, drive configs A/B/C, grade deterministically, compute metrics, write reports | Scenario files | Reports (JSON + Markdown) | Use an LLM judge for pass/fail |
 
-**Dependency rules (enforced by an import-linter check in CI, `PLANNED`):**
+**Dependency rules (enforced by import-linter contracts in `make lint` and CI since Phase 7):**
 
 1. `services`, `policies`, `approvals` never import `llm`, `agents` or `workflows`. Business
    logic must be testable and correct with no model present.
@@ -205,7 +206,7 @@ Business rules exist in two forms (ADR-0010):
   citing explanations.
 
 Retrieved text can be stale or maliciously edited (indirect prompt injection), so it can
-inform an explanation but never grant a permission. A consistency test (`PLANNED`) checks that
+inform an explanation but never grant a permission. A consistency test (`test_prose_numbers_match_policies`) checks that
 numbers stated in the prose match the active structured policies, which catches drift between
 the two.
 

@@ -236,7 +236,7 @@ tasks (measured, not from leaderboards), latency, cost, licence, context length.
 |---|---|---|
 | Development, local | `qwen2.5:3b` via Ollama (1.9 GB, quantized) | fits 4 GB VRAM; follows JSON; fast enough (0.9–3 s per call measured) |
 | Embeddings | `all-minilm` (384-d, 46 MB) | matches `vector(384)`; CPU-cheap |
-| Benchmark | a stronger open model on a cloud GPU notebook | Planned (Phase 6) |
+| Benchmark | the same local `qwen2.5:3b` (owner decision D6: every dev round had been tuned on it; each held-out split can be run clean only once) | Used in Phase 6; a stronger model was not run |
 | Optional comparison | Anthropic `claude-opus-5-5` | Implemented adapter, tested against a fake server; not used by default |
 
 Known accuracy gaps of the 3B model, recorded rather than hidden (`docs/DEVLOG.md`): it misses

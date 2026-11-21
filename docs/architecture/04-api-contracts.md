@@ -1,9 +1,10 @@
 # 04 — API Contracts
 
-**Status:** `DESIGNED` (Phase 1). FastAPI generates the authoritative OpenAPI document at
-`/openapi.json` once implemented. This file records the *intended* contract and the rules
-behind it. The frontend's TypeScript types will be **generated** from the OpenAPI document
-(`openapi-typescript`), so the two cannot drift silently.
+**Status:** `IMPLEMENTED` for the endpoints listed under "Phase 8 implementation notes" at the end
+(the rest of §2 stays design). FastAPI generates the authoritative OpenAPI document at
+`/openapi.json`. The frontend's TypeScript types are **generated** from it (`make frontend-types`),
+and `test_ui_contract.py` fails if they are stale; `test_route_security.py` checks every route's
+authentication and authorization.
 
 ## 1. Conventions
 

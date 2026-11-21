@@ -431,7 +431,7 @@ model's output is reproducible; test with scripted clients; benchmark with repea
 | Closed outputs: enums, offered ids | yes: `Intent`, `Remedy`, `with_choice_enum` |
 | Grounding checks: every extracted id must occur in the source | yes: `check_understanding`, `unsupported_in_outcome` |
 | Allow "unknown" / null | yes: `intent: unknown`, `choice_id: null` → human |
-| Retrieval with citations | retrieval yes; citations in prompts Planned (Chapter 7) |
+| Retrieval with citations | retrieval yes; citations in prompts not built (Chapter 7 §7.9) |
 | Deterministic fallback | yes: rule parser, standard rule, template |
 | Never let output act without checks | yes: policy engine, approvals, ToolExecutor |
 

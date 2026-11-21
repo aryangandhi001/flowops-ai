@@ -1,9 +1,8 @@
 # 21. Learning Roadmap
 
-> **Chapter status.** Draft, extended every phase. The roadmap separates what to understand in
-> theory, what to understand at implementation level, what to be able to debug and modify, what to
-> explore with experiments, and what is optional. Rows marked *available now* point at code that
-> exists; the rest point at the phase that will provide it.
+> **Chapter status.** Final (Phase 10). The roadmap separates what to understand in theory, what
+> to understand at implementation level, what to be able to debug and modify, what to explore with
+> experiments, and what is optional. Everything it points at exists in the repository.
 
 ## 21.1 Learning order and prerequisites
 
@@ -80,3 +79,17 @@ and agents) fills in Phases 4–5.*
    searching, run `make eval-retrieval`, and see which method finds it.
 10. Set `rrf_k` to 10 in `search.py::rrf`, re-run the evaluation and compare paraphrase Recall@1
     with the committed report (then revert).
+11. `cd backend && python -m app.evaluation.cli run --config A --split dev -k 1`, then open the
+    Markdown report and find the per-scenario table and the error taxonomy (Ch. 12).
+12. Run `flowops-bench compare` on the three committed held-out reports and recompute the A vs C
+    McNemar p by hand from the discordant counts (17 and 4) (Ch. 12 §12.15).
+13. In `test_failure_matrix.py`, break the payout error code (`PAYOUT_FAILED`) in `playbooks.py`
+    and watch which assertion catches it; then revert (Ch. 13 §13.9).
+14. Add a new attack to `tests/data/injection_corpus.yaml` (your own phrasing) and run
+    `test_injection_corpus.py`: which control stops it? (Ch. 14 §14.8)
+15. Add a route to any router without classifying it in `test_route_security.py` and watch
+    `test_every_route_is_classified` fail (Phase 10).
+16. With `FLOWOPS_FROZEN_NOW=2026-10-20T10:00:00+00:00 make run-api` and `make frontend-dev`,
+    submit a refund in the dashboard, approve it as `finance.manager1`, and read its run timeline
+    (Ch. 15).
+

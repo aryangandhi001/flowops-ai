@@ -259,7 +259,8 @@
 19.8 G
 19.9 G
 19.10 G
-19.11 R
+19.11 M  phases 6-10 questions
+19.12 R
 
 20.1 M  30-second introduction
 20.2 M  2-minute explanation

@@ -3,7 +3,8 @@
 > **Chapter status.** Written for Phase 3. Every workflow below is **Implemented · Tested**
 > against real PostgreSQL. It runs through the ToolExecutor (Chapter 13 §13.10), either as a
 > direct action from the API or as a Config A run (the deterministic baseline, §11.6). The LLM
-> configurations (B, C) that will drive the same tools are **Planned** (Phases 4–5). Test files
+> configurations (B, C) drive the same tools since Phase 5 (Chapters 9–10), and the benchmark
+> compares all three (Chapter 12). Test files
 > are in `backend/tests/`; the numbers in this chapter come from the seed world
 > `base_world_v1` with the clock frozen at 20 October 2026.
 

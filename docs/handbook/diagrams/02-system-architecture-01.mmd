@@ -1,21 +1,22 @@
-flowchart LR
-  C["HTTP client: curl, pytest TestClient, Swagger UI at /docs"]
-  subgraph API["FastAPI process (uvicorn)"]
-    F["create_app: settings, error handlers, routers"]
-    H["/healthz, /readyz"]
-    A["/api/v1/auth/dev-token, /api/v1/me"]
-    D["Dependencies: settings, clock, session per request, current user, require_permission"]
-    L["structlog JSON logging with redaction"]
+flowchart TB
+  U["Dashboard (React, Phase 8) or HTTP client"] --> API
+  subgraph API["API process: FastAPI + uvicorn"]
+    R["routes: runs, approvals, direct actions, reads, audit, metrics"]
+    W["workflows: Config A rules, Config C LangGraph (B for the benchmark)"]
+    X["ToolExecutor: validate, RBAC, policy, approval, idempotency, audit, verify"]
+    SV["services: sales, support, finance (transition tables, row locks)"]
+    R --> W --> X --> SV
   end
-  subgraph PG["PostgreSQL 16 (user-space, port 5433)"]
-    S["29 tables, CHECKs, partial unique indexes, sequences"]
-    T["audit_logs append-only trigger"]
-    V["invoice_balances view"]
+  subgraph WK["Worker process (same code)"]
+    OB["outbox dispatcher: order.created, payment.recorded"]
+    RC["stuck-payout reconciler"]
   end
-  C --> F
-  F --> H
-  F --> A
-  A --> D
-  H --> D
-  D -- "app role: SELECT, INSERT, UPDATE only" --> S
-  M["alembic upgrade / seed loader"] -- "owner role" --> S
+  LLM["LLM provider (optional; local Ollama in the benchmark)"]
+  GW["Simulated payout gateway (own transaction)"]
+  PG[("PostgreSQL 16 + pgvector: 29 tables, CHECKs, audit hash chain, outbox, checkpoints")]
+  W -. "understand, choose, explain (validated)" .-> LLM
+  SV --> PG
+  X --> GW
+  OB --> X
+  RC --> X
+  WK --> PG

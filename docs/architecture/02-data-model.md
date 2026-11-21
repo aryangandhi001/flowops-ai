@@ -1,7 +1,7 @@
 # 02 — Shared Data Model
 
-**Status:** `DESIGNED` (Phase 1). Implemented in Phase 2 as SQLAlchemy models + Alembic
-migrations. Any change here must be reflected in a migration and recorded in `docs/DEVLOG.md`.
+**Status:** `IMPLEMENTED` (Phase 2: SQLAlchemy models + Alembic migrations 0001–0002; every CHECK
+and partial unique index has a violation test). Any change here must be reflected in a migration and recorded in `docs/DEVLOG.md`.
 
 ## 1. Conventions (and why)
 

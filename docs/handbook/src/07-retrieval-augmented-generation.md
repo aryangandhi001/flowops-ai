@@ -4,8 +4,9 @@
 > ingestion, chunking, embeddings, full-text / vector / hybrid search with metadata filtering, and
 > a retrieval evaluation with measured numbers. All of that is **Implemented · Tested**
 > (`backend/app/retrieval/`, `tests/test_retrieval.py`). The **generation half**, putting
-> retrieved chunks into the `explain` and classification prompts with citations, is **Planned**
-> (Phase 5, the Config C graph). Reranking is **taught as a concept only**; it is not
+> retrieved chunks into the `explain` and classification prompts with citations, was planned for
+> Phase 5 and **not built**: no workflow imports `app.retrieval` (an import-linter contract keeps
+> it that way, because the benchmark comparison relies on it). It is the first post-MVP step. Reranking is **taught as a concept only**; it is not
 > implemented. Each section says which is which.
 
 ## 7.1 What RAG is and why it is needed
@@ -51,14 +52,14 @@ flowchart LR
     F --> R["rrf(), k = 60"]
     V --> R
     R --> H["top-k Hits<br/>slug#Section, text"]
-    H -.Planned, Phase 5.-> G["explain / classify prompt<br/>with citations"]
+    H -.designed, not built.-> G["explain / classify prompt<br/>with citations"]
   end
   DB1 --> F
   DB1 --> V
 ```
 
 *Figure 7.1: FlowOps retrieval. Solid arrows are implemented; the dashed arrow (generation with
-retrieved context) is Planned.*
+retrieved context) is designed but not built.*
 
 ## 7.2 Document ingestion
 
@@ -245,9 +246,9 @@ model passes per query. FlowOps has not implemented one: with 38 chunks, the mea
 Recall@1 on paraphrases (§7.10), which is exactly what a reranker targets, so it is the first
 improvement to try, measured on the same 60 queries.
 
-## 7.9 Context construction and grounded generation (Planned, Phase 5)
+## 7.9 Context construction and grounded generation (designed; not built)
 
-How the retrieved chunks will be used, as designed (`01` §5.2, `03` §2.2):
+How the retrieved chunks would be used, as designed (`01` §5.2, `03` §2.2); not implemented:
 
 1. Retrieve top 3–5 hybrid hits for the request's issue, reviewed documents only.
 2. Put them in the prompt **fenced as untrusted data**, each with its citation label

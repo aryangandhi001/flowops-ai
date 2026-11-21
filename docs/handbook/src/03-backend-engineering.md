@@ -1,8 +1,9 @@
 # 3. Backend Engineering
 
-> **Chapter status.** Written for Phase 2. Everything in §3.2–§3.13 and §3.15–§3.17 is
-> **Implemented · Tested** unless marked otherwise. The service layer (§3.14), the ToolExecutor
-> and all workflow endpoints are **Planned** (Phase 3). Test names refer to Appendix D.
+> **Chapter status.** Written for Phase 2 and current through Phase 10. Everything here is
+> **Implemented · Tested**: the foundation (Phase 2), the service layer (§3.14), the ToolExecutor and
+> the workflow, approval and direct-action endpoints (Phase 3), and the read endpoints the dashboard
+> uses (Phase 8, Chapter 15). Test names refer to Appendix D.
 
 ## 3.1 Code map
 
@@ -30,7 +31,8 @@ backend/
     policies/catalog.py     policy keys and their typed parameter schemas         Implemented · Tested
     seed/loader.py          idempotent seed loader (python -m app.seed)           Implemented · Tested
     observability/logging.py  structlog JSON pipeline with redaction            Implemented · Tested
-    services/ tools/ approvals/ audit/ workflows/ agents/ llm/ retrieval/ evaluation/   Planned
+    services/ tools/ approvals/ audit/ outbox/ workflows/ agents/ llm/ retrieval/ evaluation/
+                            (Phases 3-6; see Chapters 9-13)                       Implemented · Tested
   migrations/
     env.py                  Alembic environment (owner role; test DB via -x test=1)
     versions/0001_initial_schema.py   the whole schema                            Implemented · Tested
@@ -138,13 +140,14 @@ The full contract is `04` (Appendix A). Its conventions:
 | `GET /api/v1/me` | Bearer | user, role, sorted permission list | Role read from the database |
 | `GET /docs` | none | Swagger UI | Not served in prod |
 
-**Planned endpoints** (Phase 3 onwards, `04` §2): workflow runs (`POST /workflow-runs`, `GET
-/workflow-runs/{id}` with steps, tool executions and LLM calls), domain reads (leads, quotes,
-orders, tickets, invoices, payments, refunds), direct actions that go through the
-ToolExecutor, approvals (`GET /approvals`, `POST /approvals/{id}/decision`), escalations, audit
-logs with chain verification, policies and versions, benchmark reports and metrics.
+**Endpoints added after Phase 2** (`04` §2; every one classified and checked by
+`test_route_security.py`): workflow runs (submit, list, detail with steps, tool executions,
+approvals and escalations), direct actions through the ToolExecutor, approvals (queue, detail,
+decision), domain reads (leads, opportunities, quotes, orders, tickets, invoices, refunds, credit
+notes), escalations, the audit log with chain verification, benchmark reports, and
+`/metrics/summary`. Not built: policy management endpoints and per-item domain reads.
 
-**Request-level idempotency semantics** (Planned, `04` §3):
+**Request-level idempotency semantics** (Implemented · Tested, `04` §3):
 
 ```text
 POST with Idempotency-Key K, body B, actor U:
@@ -208,7 +211,7 @@ class UserRead(BaseModel):
 ```
 
 - **`extra="forbid"`** rejects unknown fields. A misspelled `{"mail": ...}` is an error, not
-  silently ignored. For tool arguments and LLM output (Planned) this matters more: an LLM that
+  silently ignored. For tool arguments and LLM output (Phases 3–4) this matters more: an LLM that
   adds an `"approved": true` field gets a validation error, not a quietly accepted field.
 - **`from_attributes=True`** lets a response model be built from an ORM object.
 - **Length bounds** protect against oversized input (254 is the maximum length of an email

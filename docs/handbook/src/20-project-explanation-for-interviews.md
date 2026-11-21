@@ -1,9 +1,8 @@
 # 20. Complete Project Explanation for Interviews
 
-> **Chapter status.** Updated for the state after Phase 6 part 2 (2026-11-18). Every explanation below
-> is truthful *today*: it describes the design as design and the implementation as
-> implementation. It is rewritten as phases complete, and finalized in Phase 10 with real
-> benchmark numbers.
+> **Chapter status.** Final (Phase 10, 2026-11-21), with the real benchmark numbers. Every
+> explanation below is true of the repository at this edition; the numbers are pinned to the report
+> files by `test_headline_numbers.py`.
 
 ## 20.1 30-second introduction
 
@@ -20,7 +19,8 @@ tool-calling agent as the baseline. I also built a pre-registered benchmark of 1
 hash-frozen held-out split. On the held-out scenarios, with the same local 3B model for both LLM
 configurations, the controlled workflow scored 87.6 %, the rule-based baseline 76.9 % and the plain
 agent 23.4 %. The plain agent missed every approval and executed seven unauthorized actions; the
-controlled workflow executed none.""
+controlled workflow executed none. It has a React dashboard on a typed API, runs in Docker, and CI
+runs everything, including the Docker stack end to end.""
 
 ## 20.2 2-minute explanation
 
@@ -33,7 +33,7 @@ Add to the 30-second version:
   among them only where language matters. Every write goes through one guarded path: validate,
   authorize as the human, check policy, gate on a payload-bound four-eyes approval, deduplicate,
   commit with an audit row, then read back to verify.
-- **Evidence so far:** 1,105 tests against real PostgreSQL. Every constraint has a test asserting the
+- **Evidence:** 1,205 tests against real PostgreSQL, plus 17 dashboard tests, all in CI. Every constraint has a test asserting the
   exact constraint name. The app role provably cannot delete anything or edit audit rows.
   Concurrent refunds are raced with real threads. Each LLM task is tested for valid output,
   invalid output → repair → fallback, timeout → retry → fallback, and out-of-list choices.
@@ -65,7 +65,7 @@ Add to the 30-second version:
    repair, typed failure); grounding checks; one measured finding (§8.5 or §7.10).
 6. **Evaluation** (0.5 min): the ablation A/B/C and why it was pre-registered.
 
-## 20.4 Most challenging engineering decisions so far
+## 20.4 Most challenging engineering decisions
 
 - **Making invariants database-enforced** rather than service-enforced, and accepting the
   denormalized `amount_paid` to make that possible.
@@ -90,6 +90,15 @@ Add to the 30-second version:
   stayed "C minus the control layer", not a strawman (§12.14).
 - **Not fixing a held-out bug mid-run** (Phase 6): a credit-note crash seen during B's held-out
   run was declared and fixed only after its report and the comparison were done (§12.16, §10.14).
+
+- **Asserting the database, not the status** (Phase 7): the failure tests count the rows of every
+  business table and kill the process at named points. That is what found a refund paid out above
+  the balance under the reduced executor (§13.11).
+- **Business time versus security time** (Phase 8): freezing the clock for a demo broke sign-in,
+  because token expiry is checked against real time; tokens now always use the real clock (§15.7).
+- **Testing the README from a clean clone** (Phase 9): it found three hidden dependencies (§17.2).
+- **Pinning the documentation to the data** (Phase 10): headline numbers are recomputed from the
+  reports by a test, and every route's authorization is classified by a test.
 
 ## 20.5 What not to claim
 

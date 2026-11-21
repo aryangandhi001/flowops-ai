@@ -1,4 +1,4 @@
-# Documentation QA — edition after Phase 9 (2026-11-21; Docker, CI)
+# Documentation QA — final edition, after Phase 10 (2026-11-21)
 
 | Check | Result |
 |---|---|
@@ -13,7 +13,7 @@
 | Section priorities | Pass: 235 numbered sections, each ★/☆/▫ (82 / 122 / 31; §13.11 and §14.8 added for Phase 7); build QA fails on a missing or unknown entry |
 | Code vs. docs: executor stage order | **Fixed.** Fig. 2.7 / doc `01` Fig. 1.4 drew the Phase 1 order (replay after the approval gate, verification after commit); redrawn to the order in `tools/executor.py` |
 | Architecture diagrams current | **Fixed.** The build did not re-extract Mermaid blocks from `docs/architecture/`; `03-state-machines-08` had drifted from its source. Now extracted every build |
-| Interview question count | Pass: Ch. 19 has 70; chapter-end sections have 136 (Phase 7 added Ch. 13 Q6–8 and Ch. 14 Q7–8); 206 total. Start-here top questions: 24 |
+| Interview question count | Pass: Ch. 19 has 80; chapter-end sections have 150 (Chapters 1–18); **230 total** (counted by script on 2026-11-21) |
 | References reachable | Pass: 39/40 HTTP 200 on 2026-11-14; the Pregel paper DOI (doi.org → ACM) answers 403 to automated checks, a bot block, not a dead link |
 | Chapters 9–10 claims vs code | Pass: every test name cited exists (`test_config_c.py`, `test_config_b.py`, `test_bypass.py`); code excerpts copied from `config_c/` at commit `a28239b` |
 | §10.13 live-run claims (2026-11-15) | Pass: every path, tool status, latency and outcome copied from the printed output of `test_live_workflows.py` (runs at 19:07–19:10); cited tests exist; page 107 inspected (table fits) |
@@ -22,15 +22,10 @@
 | Phase 7 claims (2026-11-21) | Pass: every finding in §13.9, §13.11, §14.8 matches a committed test (`test_failure_matrix.py`, `test_payout_crash_points.py`, `test_guard_sweep.py`, `test_injection_corpus.py`, `test_observability.py`, `test_concurrency.py`) and DEVLOG 2026-11-21 evening; latency numbers from `benchmark/reports/latency-20261121-1954.md`; SAL-040 figures recomputed from the three held-out report JSONs |
 | Phase 8 claims (2026-11-21) | Pass: Ch. 15 cites only committed files and tests (`frontend/src/...`, `test_api_reads.py`, `test_ui_contract.py`, Vitest files) and the end-to-end run recorded in DEVLOG (29/29, 20:33); client.ts line count checked (66). No screenshots: stated in Ch. 15 §15.9 and Ch. 18 |
 | Phase 9 claims (2026-11-21) | Pass: CI numbers copied from `gh run view` of runs 44919120079 and 44919276559; clean-clone numbers from the run transcript (20:58:03-20:59:26); versions from `environment.yml` and the Dockerfiles |
+| Phase 10 review (2026-11-21) | Pass: every handbook `Planned` marker re-checked (Ch. 1, 2, 3, 5, 6, 7, 11, 13, 14, 19); two claims corrected as not built (120 s run budget; automatic replacement cancel); retrieval-in-prompts and a stronger-model benchmark labelled not built; §1.7 rows re-checked; Fig. 2.2 redrawn; DOCX checked structurally (23 H1, 252 H2, 96 tables, 29 images, TOC); headline numbers pinned by `test_headline_numbers.py` |
 
 ## Known issues
-- DOCX not visually inspected.
-- Readability (owner, 2026-11-14): addressed with the Start-here guide, the volume split and
-  section priorities. The guide must be rewritten each phase (its numbers are hand-written; the
-  must-know list is generated).
-- Chapter 2 Figure 2.2 still shows the implemented state "after Phase 2" (labelled as such);
-  a current picture is in the Start-here guide.
-- Chapter 15 is a status page by design (Phase 8).
-- Chapters 11, 13, 14 do not yet mention Config C in their text (they cross-reference Chapters 9–10 via §1.7). The live-run evidence is in §10.13 and the Ch. 9 status box only.
-- Ch. 19's own 70 questions do not yet include the benchmark-result questions; those are in Ch. 10 Q9–12, Ch. 12 Q10–14 and Start-here Q23–24.
-- Chapter 1 §1.7 updates only the FlowOps-Bench row for Phase 6; the other rows were not re-checked this edition.
+- DOCX checked structurally only (not opened in an office suite).
+- No screenshots of the dashboard (no browser tool was connected); Ch. 15 says so.
+- Handbook build is not in CI; `make handbook` runs this QA locally.
+- The Start-here guide's numbers are hand-written (the must-know list is generated); `test_headline_numbers.py` pins the benchmark numbers it quotes.
