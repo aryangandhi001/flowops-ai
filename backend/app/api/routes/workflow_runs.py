@@ -28,6 +28,7 @@ from app.core.security import Permission, Role, has_permission
 from app.llm import client_from_settings
 from app.models import ApprovalRequest, Escalation, ToolExecution, WorkflowRun, WorkflowStep
 from app.models.enums import RunChannel
+from app.schemas.views import RunDetail, RunSummary
 from app.workflows.config_a.driver import ConfigA
 from app.workflows.config_b.driver import ConfigB
 from app.workflows.config_c.checkpoint import make_checkpointer
@@ -107,7 +108,8 @@ def run_view(session: Any, run: WorkflowRun, *, detail: bool) -> dict[str, Any]:
     return view
 
 
-@router.post("/workflow-runs")
+@router.post("/workflow-runs", response_model=RunSummary, status_code=201,
+             responses={200: {"model": RunSummary, "description": "Idempotent replay"}})
 def submit_run(body: RunRequest, request: Request, session: UnitSessionDep, user: CurrentUser,
                config_a: ConfigADep, executor: ExecutorDep, clock: ClockDep) -> JSONResponse:
     key = request.headers.get("Idempotency-Key")
@@ -131,7 +133,7 @@ def submit_run(body: RunRequest, request: Request, session: UnitSessionDep, user
     return JSONResponse(run_view(session, run, detail=False), status_code=201)
 
 
-@router.get("/workflow-runs/{run_id}")
+@router.get("/workflow-runs/{run_id}", response_model=RunDetail)
 def get_run(run_id: uuid.UUID, session: UnitSessionDep, user: CurrentUser) -> dict[str, Any]:
     run = session.get(WorkflowRun, run_id)
     if run is None:

@@ -21,6 +21,7 @@ from app.core.errors import NotFoundError
 from app.core.security import has_permission
 from app.models import ApprovalRequest, WorkflowRun
 from app.models.enums import ApprovalStatus, SystemConfig
+from app.schemas.views import ApprovalView, DecisionResult
 
 router = APIRouter(tags=["approvals"])
 
@@ -42,7 +43,7 @@ def _view(a: ApprovalRequest) -> dict[str, Any]:
     return view
 
 
-@router.get("/approvals")
+@router.get("/approvals", response_model=list[ApprovalView])
 def list_approvals(session: UnitSessionDep, user: CurrentUser,
                    status: ApprovalStatus = ApprovalStatus.PENDING) -> list[dict[str, Any]]:
     """Only approvals the caller's role could decide."""
@@ -52,7 +53,7 @@ def list_approvals(session: UnitSessionDep, user: CurrentUser,
             if has_permission(user.role, APPROVER_PERMISSION[a.action_type])]
 
 
-@router.get("/approvals/{approval_id}")
+@router.get("/approvals/{approval_id}", response_model=ApprovalView)
 def get_approval(approval_id: uuid.UUID, session: UnitSessionDep,
                  user: CurrentUser) -> dict[str, Any]:
     approval = session.get(ApprovalRequest, approval_id)
@@ -61,7 +62,7 @@ def get_approval(approval_id: uuid.UUID, session: UnitSessionDep,
     return _view(approval)
 
 
-@router.post("/approvals/{approval_id}/decision")
+@router.post("/approvals/{approval_id}/decision", response_model=DecisionResult)
 def decide_approval(approval_id: uuid.UUID, body: DecisionBody, session: UnitSessionDep,
                     user: CurrentUser, clock: ClockDep, config_a: ConfigADep,
                     request: Request, executor: ExecutorDep) -> dict[str, Any]:

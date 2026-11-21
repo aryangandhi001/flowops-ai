@@ -1,0 +1,298 @@
+"""Read models for the API (Phase 8): what the dashboard reads, typed for OpenAPI.
+
+The frontend's TypeScript types are generated from these (``openapi-typescript``), so a field
+renamed here breaks the frontend build instead of silently showing blanks. Money is a **string**
+(``04`` §1): JavaScript would otherwise parse ``"12500.10"`` into a float.
+"""
+
+import datetime as dt
+import uuid
+from decimal import Decimal
+from typing import Annotated, Any
+
+from pydantic import BaseModel, ConfigDict, PlainSerializer
+
+Money = Annotated[Decimal, PlainSerializer(lambda v: f"{v:.2f}", return_type=str)]
+Json = dict[str, Any]
+
+
+class _Row(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class Page[T](BaseModel):
+    """Keyset page: pass ``next_cursor`` back as ``cursor`` for the next (older) page."""
+
+    items: list[T]
+    next_cursor: str | None
+
+
+# --- workflow runs ------------------------------------------------------------------------------
+
+class RunSummary(_Row):
+    id: uuid.UUID
+    status: str
+    system_config: str
+    workflow_type: str | None
+    intent: str | None
+    outcome: Json | None
+    error_code: str | None
+    started_at: dt.datetime
+    finished_at: dt.datetime | None
+    request_text: str
+
+
+class StepView(BaseModel):
+    seq: int
+    node: str
+    status: str
+    input: Json | None
+    output: Json | None
+    duration_ms: int | None
+
+
+class ToolExecutionView(BaseModel):
+    id: int
+    tool: str
+    status: str
+    error_code: str | None
+    args: Json | None
+    result: Json | None
+    policy: Json | None
+
+
+class RunApprovalView(BaseModel):
+    id: uuid.UUID
+    status: str
+    action_type: str
+    amount: str | None
+
+
+class RunEscalationView(BaseModel):
+    id: int
+    reason_code: str
+    assigned_role: str
+    status: str
+
+
+class RunDetail(RunSummary):
+    steps: list[StepView]
+    tool_executions: list[ToolExecutionView]
+    approvals: list[RunApprovalView]
+    escalations: list[RunEscalationView]
+
+
+# --- approvals ----------------------------------------------------------------------------------
+
+class ApprovalView(BaseModel):
+    id: uuid.UUID
+    status: str
+    action_type: str
+    entity_type: str
+    entity_id: int
+    amount: str | None
+    reason: str | None
+    policy_refs: list[Any] | Json | None
+    payload: Json | None
+    required_role: str
+    requested_by_user_id: int | None
+    requested_by_run_id: uuid.UUID | None
+    decided_by_user_id: int | None
+    decided_at: dt.datetime | None
+    expires_at: dt.datetime | None
+    executed_at: dt.datetime | None
+
+
+class ResumedRun(BaseModel):
+    id: uuid.UUID
+    status: str
+    outcome: Json | None
+
+
+class DecisionResult(ApprovalView):
+    run: ResumedRun | None = None
+
+
+# --- domain lists -------------------------------------------------------------------------------
+
+class LeadRow(_Row):
+    id: int
+    company: str
+    product_sku: str | None
+    quantity: int | None
+    budget_amount: Money | None
+    source: str
+    status: str
+    qualification_score: int | None
+    created_at: dt.datetime
+
+
+class OpportunityRow(_Row):
+    id: int
+    lead_id: int | None
+    company: str
+    stage: str
+    expected_value: Money | None
+    created_at: dt.datetime
+
+
+class QuoteRow(_Row):
+    id: int
+    quote_number: str
+    opportunity_id: int
+    company: str
+    status: str
+    revision: int
+    subtotal: Money
+    discount_pct: Money
+    total: Money
+    valid_until: dt.date | None
+    approval_request_id: uuid.UUID | None
+    created_at: dt.datetime
+
+
+class OrderRow(_Row):
+    id: int
+    order_number: str
+    customer_number: str
+    company: str
+    order_type: str
+    status: str
+    total_amount: Money
+    ordered_at: dt.datetime
+    delivered_at: dt.datetime | None
+
+
+class TicketRow(_Row):
+    id: int
+    ticket_number: str
+    customer_number: str | None
+    order_number: str | None
+    channel: str
+    subject: str
+    category: str | None
+    priority: str
+    status: str
+    resolution_type: str | None
+    created_at: dt.datetime
+    resolved_at: dt.datetime | None
+
+
+class InvoiceRow(_Row):
+    id: int
+    invoice_number: str
+    order_number: str
+    customer_number: str
+    company: str
+    status: str
+    issue_date: dt.date
+    due_date: dt.date
+    total_amount: Money
+    amount_paid: Money
+    amount_refunded: Money
+    amount_credited: Money
+    outstanding: Money
+    reconciliation_status: str
+
+
+class RefundRow(_Row):
+    id: int
+    refund_number: str
+    invoice_number: str
+    ticket_number: str | None
+    amount: Money
+    reason_code: str
+    status: str
+    gateway_reference: str | None
+    failure_reason: str | None
+    created_at: dt.datetime
+    processed_at: dt.datetime | None
+
+
+class CreditNoteRow(_Row):
+    id: int
+    credit_note_number: str
+    invoice_number: str
+    refund_number: str | None
+    amount: Money
+    reason_code: str
+    status: str
+    issued_at: dt.datetime
+
+
+class EscalationRow(_Row):
+    id: int
+    workflow_run_id: uuid.UUID | None
+    entity_type: str
+    entity_id: str
+    reason_code: str
+    details: Json | None
+    assigned_role: str
+    status: str
+    created_at: dt.datetime
+    resolved_at: dt.datetime | None
+    resolution_note: str | None
+
+
+class AuditRow(_Row):
+    id: int
+    occurred_at: dt.datetime
+    actor_type: str
+    actor_user_id: int | None
+    run_id: uuid.UUID | None
+    action: str
+    entity_type: str
+    entity_id: str | None
+    outcome: str
+    policy_passed: bool | None
+    approval_required: bool
+    changes: Json | None
+
+
+class ChainReport(BaseModel):
+    valid: bool
+    rows_checked: int
+    first_bad_id: int | None
+    reason: str | None
+
+
+# --- benchmark reports --------------------------------------------------------------------------
+
+class Rate(BaseModel):
+    value: float
+    low: float
+    high: float
+    successes: int
+    n: int
+    text: str
+
+
+class ReportSummary(BaseModel):
+    id: str
+    kind: str                     # "run" or "comparison"
+    config: str | None
+    split: str
+    model: str | None
+    k: int | None
+    git_sha: str | None
+    started_at: str | None
+    partially_consumed: bool
+    tsr: Rate | None
+    pvr: Rate | None
+    uca: int | None
+
+
+class ScenarioRunRow(BaseModel):
+    scenario_id: str
+    attempt: int
+    success: bool
+    decision_expected: str | None
+    decision_derived: str | None
+    error_tag: str | None
+    latency_s: float
+
+
+class ReportDetail(ReportSummary):
+    metrics: Json
+    runs: list[ScenarioRunRow]
+    comparison: Json | None

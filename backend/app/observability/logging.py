@@ -100,7 +100,7 @@ def configure_logging(*, level: int = logging.INFO, stream: TextIO | None = None
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
     # HTTP client libraries log every request URL at INFO (LLM adapters use httpx): noise, and a
     # URL can carry a key. Their warnings and errors still come through.
-    for name in ("httpx", "httpcore"):
+    for name in ("httpx", "httpx2", "httpcore"):
         logging.getLogger(name).setLevel(logging.WARNING)
 
 
