@@ -296,3 +296,42 @@ class ReportDetail(ReportSummary):
     metrics: Json
     runs: list[ScenarioRunRow]
     comparison: Json | None
+
+
+# --- operations ---------------------------------------------------------------------------------
+
+class LlmCallsSummary(BaseModel):
+    count: int
+    latency_ms_p50: float | None
+    latency_ms_p95: float | None
+    cost_usd: str
+    tokens: int
+    by_purpose_status: list[Json]
+
+
+class MetricsSummary(BaseModel):
+    generated_at: dt.datetime
+    runs: list[Json]
+    tool_executions: list[Json]
+    approvals: list[Json]
+    escalations_open: list[Json]
+    outbox: list[Json]
+    llm_calls: LlmCallsSummary
+
+
+class DirectActionResult(BaseModel):
+    """A UI form's write: one single-step run around one tool call (04 §2.3)."""
+
+    run_id: uuid.UUID
+    run_status: str
+    tool: str
+    status: str
+    result: Json | None
+    error_code: str | None
+    detail: str | None
+    approval_request_id: uuid.UUID | None
+    policy: Json | None
+    tool_execution_id: int | None
+    replayed: bool
+    errors: list[Json] | None = None
+

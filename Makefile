@@ -42,7 +42,7 @@ lint:  ## Ruff + module boundaries (import-linter contracts in pyproject.toml)
 typecheck:  ## mypy --strict on the application package
 	@$(ENV) mypy backend/app
 
-check: lint typecheck test  ## Everything CI will run
+check: lint typecheck test frontend-check  ## Everything CI will run (backend + dashboard)
 
 run-api:  ## Dev server with reload on http://localhost:8000 (docs at /docs)
 	@$(ENV) cd backend && uvicorn app.main:create_app --factory --reload --port 8000
@@ -92,3 +92,20 @@ exp-trace:  ## Trace live LLM calls and their llm_calls rows (rolled back) -> ex
 handbook:  ## Build the three handbook volumes: Start Here, Technical Handbook, Reference (PDF/DOCX/MD)
 	@$(ENV) python scripts/handbook/generate_reference.py && python scripts/handbook/build.py
 	@mkdir -p "$(HANDBOOK_EXPORT_DIR)" && cp -p docs/handbook/FlowOps_AI_Start_Here.pdf docs/handbook/FlowOps_AI_Technical_Handbook.{pdf,docx,md} docs/handbook/FlowOps_AI_Reference.pdf "$(HANDBOOK_EXPORT_DIR)/" && echo "  copied to $(HANDBOOK_EXPORT_DIR)"
+
+# --- frontend (Phase 8) ---------------------------------------------------------------------------
+FRONTEND := cd frontend &&
+
+frontend-install:  ## Install the dashboard's npm packages (cache on D:)
+	@$(ENV) $(FRONTEND) npm ci --no-audit --no-fund
+
+frontend-types:  ## Regenerate frontend/src/api/schema.ts from the backend's OpenAPI document
+	@$(ENV) cd backend && python -c "import json; from app.main import create_app; print(json.dumps(create_app().openapi(), indent=1, sort_keys=True))" > ../frontend/openapi.json
+	@$(ENV) $(FRONTEND) npm run --silent types
+
+frontend-dev:  ## Dashboard dev server on :5173 (proxies /api to :8000; start make run-api first)
+	@$(ENV) $(FRONTEND) npm run dev
+
+frontend-check:  ## Type-check, test and build the dashboard
+	@$(ENV) $(FRONTEND) npm run --silent typecheck && npm test --silent && npm run --silent build
+

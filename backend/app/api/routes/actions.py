@@ -13,9 +13,12 @@ from fastapi.responses import JSONResponse
 
 from app.api.actions import run_direct_action
 from app.api.deps import ClockDep, CurrentUser, UnitSessionDep
+from app.schemas.views import DirectActionResult
 from app.tools.executor import ToolExecutor
 
 router = APIRouter(tags=["direct actions"])
+# Typed for OpenAPI (the generated frontend types); the body itself is built by run_direct_action.
+TYPED: dict[str, Any] = {"response_model": DirectActionResult, "status_code": 201}
 JsonBody = Annotated[dict[str, Any], Body()]
 
 
@@ -33,47 +36,47 @@ def _act(request: Request, session: Any, user: Any, clock: Any, executor: ToolEx
                              executor=executor, tool=tool, args=args, summary=summary)
 
 
-@router.post("/sales/leads")
+@router.post("/sales/leads", **TYPED)
 def create_lead(request: Request, body: JsonBody, session: UnitSessionDep, user: CurrentUser,
                 clock: ClockDep, executor: ExecutorDep) -> JSONResponse:
     return _act(request, session, user, clock, executor, "create_lead", body, "create lead")
 
 
-@router.post("/sales/quotes/{quote_number}/accept")
+@router.post("/sales/quotes/{quote_number}/accept", **TYPED)
 def accept_quote(quote_number: str, request: Request, session: UnitSessionDep,
                  user: CurrentUser, clock: ClockDep, executor: ExecutorDep) -> JSONResponse:
     return _act(request, session, user, clock, executor, "accept_quote",
                 {"quote_number": quote_number}, f"accept quote {quote_number}")
 
 
-@router.post("/support/tickets")
+@router.post("/support/tickets", **TYPED)
 def create_ticket(request: Request, body: JsonBody, session: UnitSessionDep, user: CurrentUser,
                   clock: ClockDep, executor: ExecutorDep) -> JSONResponse:
     return _act(request, session, user, clock, executor, "create_ticket", body, "create ticket")
 
 
-@router.post("/finance/payments")
+@router.post("/finance/payments", **TYPED)
 def record_payment(request: Request, body: JsonBody, session: UnitSessionDep,
                    user: CurrentUser, clock: ClockDep, executor: ExecutorDep) -> JSONResponse:
     return _act(request, session, user, clock, executor, "record_payment", body,
                 "record payment")
 
 
-@router.post("/finance/refunds")
+@router.post("/finance/refunds", **TYPED)
 def request_refund(request: Request, body: JsonBody, session: UnitSessionDep,
                    user: CurrentUser, clock: ClockDep, executor: ExecutorDep) -> JSONResponse:
     return _act(request, session, user, clock, executor, "request_refund", body,
                 "request refund")
 
 
-@router.post("/finance/refunds/{refund_number}/process")
+@router.post("/finance/refunds/{refund_number}/process", **TYPED)
 def process_refund(refund_number: str, request: Request, session: UnitSessionDep,
                    user: CurrentUser, clock: ClockDep, executor: ExecutorDep) -> JSONResponse:
     return _act(request, session, user, clock, executor, "process_refund",
                 {"refund_number": refund_number}, f"process refund {refund_number}")
 
 
-@router.post("/finance/refunds/{refund_number}/settle")
+@router.post("/finance/refunds/{refund_number}/settle", **TYPED)
 def settle_refund(refund_number: str, request: Request, session: UnitSessionDep,
                   user: CurrentUser, clock: ClockDep, executor: ExecutorDep) -> JSONResponse:
     return _act(request, session, user, clock, executor, "settle_refund",

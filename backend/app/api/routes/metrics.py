@@ -24,6 +24,7 @@ from app.models import (
     WorkflowRun,
 )
 from app.models.enums import EscalationStatus
+from app.schemas.views import MetricsSummary
 
 router = APIRouter(tags=["metrics"])
 Auditor = Annotated[User, Depends(require_permission(Permission.AUDIT_READ))]
@@ -37,7 +38,7 @@ def _counts(session: Any, *columns: Any) -> list[dict[str, Any]]:
                         strict=True)), "count": row[-1]} for row in rows]
 
 
-@router.get("/metrics/summary")
+@router.get("/metrics/summary", response_model=MetricsSummary)
 def summary(session: SessionDep, _user: Auditor) -> dict[str, Any]:
     latency = session.execute(select(
         func.count(LlmCall.id),
