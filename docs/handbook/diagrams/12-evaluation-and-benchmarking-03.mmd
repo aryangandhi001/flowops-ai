@@ -1,0 +1,7 @@
+flowchart TB
+  T["Dev tuning of B and C (dev traces only)"] --> AN["Comparison analysis written and committed (78a04a3)"]
+  AN --> RC["C held-out, first run: 87.6 %"]
+  RC --> RB["B held-out, first run: 23.4 %"]
+  RB --> CMP["flowops-bench compare: A (clean) + B + C"]
+  CMP --> W["Written up in 06 and committed (64f4697)"]
+  W --> DEC["FIN-036 finding declared, then fixed (b4a30bd)"]

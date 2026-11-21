@@ -439,8 +439,11 @@ these three reports has declared held-out changes.
   These numbers show that the control layer matters a great deal on this set with a 3B model;
   they do not estimate real-world rates.
 
-**Found during the B run, not fixed in any of these numbers:** in FIN-036, B asked
-`issue_credit_note` for more than the invoice's remaining balance; `derive_invoice_status`
-raised a bare `ValueError`, which `ToolExecutor` caught as `INTERNAL_ERROR` (no state change).
-The fix (a typed validation error before the state is derived) must be declared in
-`benchmark/reports/heldout_declarations.md` before it is made, after this comparison.
+**Found during the B run, not fixed in any of these numbers:** B asked `issue_credit_note` for
+more than the invoice's remaining balance. `derive_invoice_status` raised a bare `ValueError`,
+which `ToolExecutor` caught as `INTERNAL_ERROR`, with no state change. This happened 50 times:
+in the finance credit-note scenarios around FIN-034 to FIN-036 and in SUP-039. A and C never
+reach that code with such an input, because their policy check refuses it first. **Declared**
+in `benchmark/reports/heldout_declarations.md` at 2026-11-21 18:00:08 and **fixed after this
+comparison** in `b4a30bd`: `credit_notes.issue` raises a typed `VALIDATION_ERROR` before it
+touches the invoice. No held-out run was repeated.

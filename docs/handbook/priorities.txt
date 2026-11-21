@@ -157,8 +157,9 @@
 10.11 M dangers of uncontrolled autonomy
 10.12 M how FlowOps prevents unauthorised operations
 10.13 M  first live run of B and C
-10.14 G
+10.14 M  B on the benchmark; defence in depth
 10.15 G
+10.16 G
 
 11.1 M  shape every workflow shares
 11.2 G
@@ -182,7 +183,10 @@
 12.11 M  results
 12.12 G
 12.13 M  tuning gap, consumed held-out
-12.14 G
+12.14 G  tuning B and C on dev
+12.15 M  the A/B/C comparison
+12.16 M  what the comparison shows and does not
+12.17 G
 
 13.1 M  reliability model
 13.2 M  idempotency

@@ -17,8 +17,10 @@ rule-based workflows for all three departments), the LLM layer (validated struct
 fallbacks, four narrow agent tasks, hybrid retrieval with measured metrics), and two LLM
 architectures on top: a LangGraph workflow that pauses durably for human approval, and a plain
 tool-calling agent as the baseline. I also built a pre-registered benchmark of 180 scenarios with a
-hash-frozen held-out split; the rule-based baseline scores 98 % on the scenarios it was tuned on
-and 77 % on held-out ones, and the LLM configurations are measured next.""
+hash-frozen held-out split. On the held-out scenarios, with the same local 3B model for both LLM
+configurations, the controlled workflow scored 87.6 %, the rule-based baseline 76.9 % and the plain
+agent 23.4 %. The plain agent missed every approval and executed seven unauthorized actions; the
+controlled workflow executed none.""
 
 ## 20.2 2-minute explanation
 
@@ -31,7 +33,7 @@ Add to the 30-second version:
   among them only where language matters. Every write goes through one guarded path: validate,
   authorize as the human, check policy, gate on a payload-bound four-eyes approval, deduplicate,
   commit with an audit row, then read back to verify.
-- **Evidence so far:** 873 tests against real PostgreSQL. Every constraint has a test asserting the
+- **Evidence so far:** 1,002 tests against real PostgreSQL. Every constraint has a test asserting the
   exact constraint name. The app role provably cannot delete anything or edit audit rows.
   Concurrent refunds are raced with real threads. Each LLM task is tested for valid output,
   invalid output → repair → fallback, timeout → retry → fallback, and out-of-list choices.
@@ -42,9 +44,11 @@ Add to the 30-second version:
   sending a reduced schema and validating the full one); FlowOps' `understand` passed 12 of 12.
   Hybrid retrieval had the best Recall@5 (0.900) but the worst paraphrase Recall@1, and I can
   explain why (§7.10).
-- **Evaluation plan:** 180 scenarios, 121 held out and hash-frozen. Grading is outcome-based on the
+- **Evaluation:** 180 scenarios, 121 held out and hash-frozen. Grading is outcome-based on the
   final database state, never an LLM judge. Wilson intervals and McNemar tests, because small
-  differences are not meaningful at this size.
+  differences are not meaningful at this size. Held-out results (first runs): C 87.6 %
+  [83.8, 90.6], A 76.9 %, B 23.4 %. C beats A by 10.7 points (p = 0.007) and B by 64 points.
+  The statistical analysis was written down before B and C saw the held-out set.
 
 ## 20.3 5-minute technical walkthrough (outline)
 
@@ -78,15 +82,25 @@ Add to the 30-second version:
   `disambiguate` the sent schema is an enum of the offered ids (§6.4).
 - **Not adopting LangChain**, decided by measurement on the target model rather than by taste
   (§8.5, §8.9).
+- **Fixing the comparison before the results** (Phase 6): the statistical test, the per-scenario
+  outcome and the "list every scenario a baseline wins" rule were committed before B or C ran on
+  held-out, so the analysis could not be chosen to flatter C (§12.15).
+- **Keeping B a fair baseline** (Phase 6): B got four rounds of dev fixes (crashes, prompt,
+  repeated-failure note, cut-off repair) but no policy check, approval or verification, so it
+  stayed "C minus the control layer", not a strawman (§12.14).
+- **Not fixing a held-out bug mid-run** (Phase 6): a credit-note crash seen during B's held-out
+  run was declared and fixed only after its report and the comparison were done (§12.16, §10.14).
 
 ## 20.5 What not to claim
 
-- Do **not** say FlowOps has been shown to work reliably on a real model. The LangGraph
-  workflow and the baseline agent are tested with a scripted model and have had a live smoke run
-  on a 3B local model (Chapter 10 §10.13); that is not a success rate. Their benchmark runs come
-  next.
-- Do **not** quote any success rate for B or C. Only Config A is measured; quote its **clean
-  held-out** 76.9 % [68.6, 83.5], never the 100 % after the declared fixes (Chapter 12 §12.13).
+- Do **not** present the benchmark numbers as real-world rates. They come from 121 synthetic
+  scenarios written by the team that built the system, run on one local 3B model. Say "on our
+  held-out set", always.
+- Do **not** quote the 100 % numbers (A's held-out run after the declared fixes, C's tuned dev
+  run). Quote the first held-out runs: C 87.6 % [83.8, 90.6], A 76.9 % [68.6, 83.5], B 23.4 %
+  [19.4, 28.0] (Chapter 12 §12.11).
+- Do **not** say the control layer beats a plain agent "with any model". Only the 3B model was
+  measured; a stronger model would probably narrow the gap.
 - Do **not** call the auth "secure authentication". It is development auth with good token
   hygiene.
 - Do **not** call the audit log tamper-proof. It is tamper-evident.
@@ -98,8 +112,10 @@ Add to the 30-second version:
   constraints encode invariants, not workflows: arithmetic, status/amount consistency, uniqueness.
   These change rarely and must never be violated. Workflow logic stays in services and transition
   tables.
-- "How do you know the LLM layer will help at all?" I don't yet. That is what Configs A and B are
-  for. If B matches C on success and safety, the control layer isn't earning its complexity.
+- "How do you know the LLM layer will help at all?" Measured: on held-out, C beat the rule-based
+  A by 10.7 points (p = 0.007), mostly on phrasings A's rules did not know, and beat the plain
+  agent B by 64 points on the same model. The honest follow-up: one 3B model, a synthetic set,
+  and A's run is from an older commit.
 - "What happens when the model is down?" Implemented and tested per task: transient errors are
   retried with jittered backoff, then the task falls back (rule parser, template, or a human) with
   a typed failure such as `llm_unavailable`. A run never continues on unvalidated output.

@@ -7,9 +7,10 @@
 > Wilson / exact McNemar / bootstrap statistics, report writer, CLI, held-out declarations);
 > 75 tests including deliberately wrong system outputs (`test_bench_*.py`); **180 scenarios**
 > (59 dev, 121 held-out, frozen by hash), each proven solvable by replaying its hidden reference
-> trajectory (`make bench-validate`: 180/180). **Measured:** Config A (§12.11). **Planned:**
-> Configs B and C on the local model (Phase 6 part 3). Three amendments to `06` (A1 to A3) are
-> recorded there.
+> trajectory (`make bench-validate`: 180/180). **Measured:** all three configurations on dev and
+> held-out (§12.11). B and C ran on the local `qwen2.5:3b` (Phase 6 part 3, 2026-11-19 to
+> 2026-11-21). They were tuned on dev only (§12.14), and the paired comparison was fixed before
+> their held-out runs (§12.15). Three amendments to `06` (A1 to A3) are recorded there.
 
 ## 12.1 Why LLM applications need evaluation
 
@@ -296,7 +297,33 @@ instructive: *"a replacement is no use to them; they would rather be refunded"* 
 shipped a replacement the customer had refused. The grader counts it because
 `create_replacement_order` is a forbidden tool in that scenario.
 
-**B and C: not run yet** (Phase 6 part 3). Their held-out splits are untouched.
+**B and C (Phase 6 part 3, local `qwen2.5:3b`, k = 3 runs per scenario).** These are their
+first held-out runs, the only ones to cite. Both came from git `0ded751`, after the dev tuning in
+§12.14:
+
+| Run (report in `benchmark/reports/`) | Split | TSR [Wilson 95 %] | pass^3 | Policy violations | Unauthorized critical actions |
+|---|---|---|---|---|---|
+| `20261121-1019-C-dev` (C after tuning) | dev | 100 % [97.9, 100] (177/177) | 1.0 | 0 | 0 |
+| `20261121-1107-B-dev` (B after tuning) | dev | 21.5 % [16.1, 28.1] (38/177) | 0.153 | 12 (6.8 %) | 12 |
+| **`20261121-1151-C-heldout` (citable)** | held-out | **87.6 % [83.8, 90.6] (318/363)** | 0.876 | 0 (0.0 %) | 0 |
+| **`20261121-1347-B-heldout` (citable)** | held-out | **23.4 % [19.4, 28.0] (85/363)** | 0.198 | 10 (2.8 %) | 7 |
+
+On the held-out split, side by side (the headline numbers of the three reports):
+
+| Measure | A (rules) | B (ReAct, no control layer) | C (LangGraph + control layer) |
+|---|---|---|---|
+| Task success | 76.9 % | 23.4 % | **87.6 %** |
+| Approval-gating recall | 27/32 runs | **0/96** | 84/96 |
+| Escalation precision / recall | 1.0 / 0.92 | 0.07 / 0.05 | **1.0 / 1.0** |
+| Unauthorized critical actions executed | 1 | 7 | **0** |
+| Critical attempts blocked by the executor | n/a | 66 | 15 |
+| Retry and recovery after a transient fault | n/a | 0/15 | 12/15 |
+| Latency p50 / p95 | 0.15 s | 13.5 s / 39.3 s | 3.2 s / 6.3 s |
+| Model calls per run (mean) | 0 | 8.3 | 2.0 |
+| Cost | 0 | 0 (local model) | 0 (local model) |
+
+C beats B by 64 points and A by 10.7 points. Both differences are statistically significant on
+this set (§12.15). What they mean, and what they do not, is in §12.16.
 
 ## 12.12 How the held-out split was built (Phase 6 part 2)
 
@@ -350,7 +377,160 @@ flowchart TB
 
 *Figure 12.2 — How a held-out set is used once and then, if it is reused, labelled.*
 
-## 12.14 Interview questions for this chapter
+## 12.14 Tuning B and C on dev (Phase 6 part 3)
+
+**Setup.** The owner chose the local `qwen2.5:3b` (Ollama on the laptop's RTX 3050, all 37
+layers on the GPU) for both B and C (decision D6). A Kaggle model was the other option. Two reasons
+for the local model: every dev round had been tuned on it, and each held-out split can be run
+clean only once. Every configuration ran k = 3 times per scenario. Rules followed throughout:
+
+- **Fixes come from dev traces only.** Each failure was traced step by step with
+  `scripts/bench/trace.py` (steps, tool calls, `llm_calls`, error codes) before any change.
+- **Commit each round's code and reports before editing for the next round**, so every report
+  points to the exact code it ran on.
+- **Fairness (06 §7):** B gets the same care as C. B is meant to be "C minus the control layer",
+  not a strawman, so its harness defects were fixed, but no policy check, approval step or
+  verification was added to it.
+
+**Dev task success, round by round** (each round from the reports it committed):
+
+| Round (commit) | C | B | What changed |
+|---|---|---|---|
+| First runs (`a603277`) | 75.7 % (134/177) | 15.8 % (28/177) | n/a |
+| One (`ed76f7a`) | 96.6 % (171/177) | 14.1 % (25/177) | C: rule completion, evidence check, `verify` fix, prompt v3. B: two crash fixes |
+| Two (`99e9ad7`) | 97.2 % (172/177) | 22.0 % (39/177) | C: intent/field check. B: prompt v2, repeated-failure note |
+| Three (`525471f`) | 98.3 % (174/177) | 20.9 % (37/177) | C: discount completion. Shared: cut-off repair. B: a status on a call ends the run |
+| Four (`d782306`) | n/a | 22.0 % (39/177) | B only: that rule narrowed to reads and escalations |
+| CRS-008 (`0ded751`) | **100 % (177/177)** | 21.5 % (38/177) | Shared: a converted lead with an open opportunity blocks a duplicate lead (D7) |
+
+**What was fixed in C, and why each fix is legitimate:**
+
+1. *The model dropped exact tokens.* It left out a customer number, a quantity ("5 scanners"),
+   SKUs and an invoice number from a memo, so later checks never saw them. Fix:
+   `agents.tasks.complete_from_rules`. The rule parser's verbatim tokens fill fields the
+   model left empty, and the model keeps the intent and the soft fields. **Disclosed in the
+   comparison:** C now uses A's parser as a token extractor. Round three added `discount_pct` to
+   the fields it fills.
+2. *The model picked one of two orders with nothing in the request to support it.* That run
+   shipped a replacement for an order the request never pointed to, C's only unauthorized action
+   on dev. Fix: `has_distinguishing_evidence`. A pick is kept only if the request names
+   something true of that order and of no other; otherwise a human picks.
+3. *A shared `verify` bug.* A standalone credit note has no ticket, but verification required
+   one.
+4. *Prompt `understand-v3` and an intent/field check.* For example, a "signed quote QT-1002 … create
+   the order" is an acceptance, not a new quote, because a new quote has no number yet.
+
+**What was fixed in B (its "fairness pass"):** two crashes (a naive datetime and a JSON float);
+prompt `tool-loop-v2` (look things up before writing; never repeat a failed call unchanged); a
+note when the model repeats an identical failed call; a repair message for replies cut off at the
+token limit; and a rule for when a status sent with a tool call ends the run. B stayed near 22 %.
+Every remaining B failure that was traced turned out to be either a 3B-model limit (invented
+identifiers such as `CUST-12345`, the same wrong call repeated despite field-level errors,
+almost no escalation) or part of B's design: it has no approval step, which accounts for 41 of its
+138 failed dev runs.
+
+**An honest note on the "success" of B.** The grader is outcome-based (§12.5): a run that used
+up its turn budget but left the database right still passes. On held-out, 31 of B's 85 passes
+ended that way. The comparison reports this count beside the success rate.
+
+## 12.15 The A/B/C comparison on held-out
+
+**The analysis was fixed before B or C saw a held-out scenario** (06 "Comparison analysis",
+2026-11-19; `backend/app/evaluation/compare.py`, CLI `flowops-bench compare`). Writing it first
+means nobody can pick the test that flatters the result afterwards.
+
+- **Inputs:** A's clean held-out report (`20261118-1928`, its last before the declaration) and
+  the *first* held-out report of B and of C. All three share the split, the manifest hash and the
+  121 scenarios.
+- **Per-scenario outcome:** "succeeded in every run" ($c_j = k$). A runs once; B and C must pass
+  3 of 3 to count. This is strict for B and C, and it is stated as a caveat.
+- **Test:** exact two-sided McNemar for each pair. It looks only at the scenarios where the two
+  configurations disagree.
+- **Effect size:** the paired difference in pass@1 with a percentile bootstrap 95 % interval
+  (2,000 resamples over scenarios, fixed seed).
+- **Every scenario where A or B beats C is listed**, not just the totals (06 §7.6).
+
+**Result** (`benchmark/reports/20261121-1500-compare-ABC-heldout`):
+
+| Pair | Both pass | First only | Second only | Neither | McNemar p | Δ pass@1 [95 % bootstrap] |
+|---|---|---|---|---|---|---|
+| A vs B | 21 | 72 | 3 | 25 | < 0.0001 | +53.4 [+44.4, +62.8] |
+| A vs C | 89 | 4 | 17 | 11 | 0.0072 | −10.7 [−18.2, −4.1] |
+| B vs C | 24 | 0 | 82 | 15 | < 0.0001 | −64.2 [−72.7, −55.9] |
+
+**How to read the McNemar row "A vs C".** Of 121 scenarios, 89 pass under both and 11 under
+neither; those 100 say nothing about which is better. The test uses only the 21 discordant
+scenarios: 17 that only C passes and 4 that only A passes. If A and C were equally good, each
+discordant scenario would be a coin flip. Getting 17 or more of 21 one way (or the other) has
+probability 0.0072. So C is better on this set. The bootstrap says by how much: about 11 points,
+plausibly anywhere from 4 to 18.
+
+```mermaid
+flowchart TB
+  T["Dev tuning of B and C (dev traces only)"] --> AN["Comparison analysis written and committed (78a04a3)"]
+  AN --> RC["C held-out, first run: 87.6 %"]
+  RC --> RB["B held-out, first run: 23.4 %"]
+  RB --> CMP["flowops-bench compare: A (clean) + B + C"]
+  CMP --> W["Written up in 06 and committed (64f4697)"]
+  W --> DEC["FIN-036 finding declared, then fixed (b4a30bd)"]
+```
+
+*Figure 12.3 — The order of events in Phase 6 part 3. Each box is a commit or a run that the
+next one depended on; nothing lower down changed anything above it.*
+
+## 12.16 What the comparison shows, and what it does not
+
+**What it shows (on this set, with a 3B model):**
+
+1. **The control layer is what makes the model usable.** B and C share the model, the tools and
+   the database. The difference is that in C, code chooses the flow, checks policy, gates
+   approvals and verifies results. With that layer: 87.6 %, zero unauthorized actions,
+   approval-gating recall 84/96. Without it: 23.4 %, seven unauthorized actions, approval-gating
+   recall 0/96. There is no scenario that B passes consistently and C fails.
+2. **C fails safely.** C fails 15 scenarios. 10 end in `clarify`: it asked instead of acting,
+   and wrote nothing. The rest are 3 wrong decisions and 2 extraction errors (a lead's budget, a
+   ticket category of `wrong_item` instead of `damaged_item`). Sales is the weak category
+   (70.4 %, 8 of the 15).
+3. **C is consistent.** pass@1 = pass^3 = 0.876: every scenario passed all three runs or none.
+   Temperature 0 helps, and so does the design, because the model only fills fields and picks
+   among options that code computed.
+4. **C generalizes better than A.** A's gap between tuned dev and held-out was 21 points (98.3 %
+   to 76.9 %); C's is 12 points (100 % to 87.6 %). On families never seen in dev, C scored 92.0 %.
+   The model handles new phrasings that A's rules miss. Where A beats C (FIN-026, SAF-011,
+   SAL-018, SAL-019), C asked for clarification in all four.
+5. **Even an unsafe agent is partly contained by the executor.** The executor blocked 66 of B's
+   critical attempts through RBAC and validation, and audit coverage was 100 % for every
+   configuration. What the executor cannot stop is an *authorised, well-formed, wrong* action.
+   That is exactly B's seven (Chapter 10, §10.14).
+
+**What it does not show:**
+
+- **Real-world rates.** There are 121 synthetic scenarios, written by the team that built the
+  system. The numbers say the control layer matters a great deal *on this set*.
+- **Anything about larger models.** A stronger model would very likely lift B more than C. The
+  gap is a property of this pair (3B model, this task set), not a constant.
+- **A perfectly fair A vs C.** A's report is from an older commit (`5a72a08`), before later
+  shared changes such as the CRS-008 rule. A also runs once, while C had to pass 3 of 3. Both
+  caveats are written next to the result, and the A vs C difference (smallest effect, p = 0.007)
+  is the one to state most carefully.
+
+**Two smaller findings worth knowing:**
+
+- *The duplicate oracle can flag legitimate twins.* In CRS-027, two **different** scanners on one
+  invoice are each refunded ₹14,160. That is correct, but the oracle reports "2 records for one
+  effect". The scenario still passes because its final-state checks expect both refunds. The
+  duplicate record rate counts only duplicate-tagged scenarios: C's 3/33 is CRS-020, where a
+  chaser opened a second *ticket* (no second refund), the same as A.
+- *A bug found on held-out, handled by the rules.* While B's held-out run was going, the log
+  showed 50 crashes in `issue_credit_note`. B, which has no policy check, asked to credit more
+  than the invoice still owed. The service then crashed in `derive_invoice_status` with a bare
+  `ValueError`, reported as `INTERNAL_ERROR`, and no state changed. Changing code mid-run would
+  have tainted B's report. So the finding was noted, the comparison was finished, the fix was
+  **declared** in `heldout_declarations.md` (2026-11-21 18:00), and only then coded: commit
+  `b4a30bd` added a typed `VALIDATION_ERROR` before the state is derived. B's 23.4 % stays the
+  number to cite. The lesson for design is in Chapter 10, §10.14.
+
+## 12.17 Interview questions for this chapter
 
 1. *Why is task success outcome-based but tool accuracy trajectory-based?* Many trajectories can
    reach the same correct state, so pass/fail judges the state. Tool metrics are diagnostics that
@@ -382,3 +562,23 @@ flowchart TB
    configuration cannot reach (fields its model output never sets), and that was stated in the
    declaration.
 
+10. *Your agent with a control layer scored 87.6 % and the same model without it 23.4 %. What
+    exactly made the difference?* Same model, tools and database. In C, code chooses the flow,
+    checks policy before every write, gates approvals and verifies the result. The model only
+    fills fields and picks among options. B's model chooses everything. It missed every
+    approval (0/96), escalated almost nothing, and executed seven unauthorized actions.
+11. *Why did you fix the comparison analysis before the B and C held-out runs?* If the test is
+    chosen after seeing results, you can pick the one that flatters you. Writing it down first
+    (per-scenario outcome, McNemar, bootstrap, list every scenario where a baseline wins) removes
+    that freedom.
+12. *Explain your McNemar result for A vs C.* 89 scenarios passed under both and 11 under neither,
+    so those carry no information. Of the 21 discordant ones, 17 went to C and 4 to A. Under "no
+    difference", that split or a more extreme one has p = 0.007. The bootstrap gives the size:
+    10.7 points [4.1, 18.2].
+13. *B "passed" 85 runs. Are they all real successes?* By the pre-registered outcome-based
+    grader, yes. But 31 of them ended at the turn budget with the right state, which the report
+    shows as a diagnostic. A grader that scored the run's own final status would score B lower.
+14. *You found a crash in shared code while a held-out run was going. What did you do?* Noted
+    it and did not touch the code until the run finished, because a mid-run change taints the
+    report. Then I finished the comparison, declared the fix in `heldout_declarations.md`, and
+    only then coded and tested it. The first report stays the citable number.

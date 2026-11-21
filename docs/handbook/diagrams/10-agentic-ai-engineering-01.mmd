@@ -1,0 +1,9 @@
+flowchart TB
+  M["Model proposes issue_credit_note 15,800 (owed 12,000)"] --> V["Schema validation: ok"]
+  V --> R["RBAC: support agent may issue credit notes: ok"]
+  R --> P{"Policy check (C only)"}
+  P -- "C: deny 'exceeds the outstanding'" --> STOP["Refused, readable reason"]
+  P -- "B: no policy layer" --> S{"Service check (added in b4a30bd)"}
+  S -- "before: none" --> CR["derive_invoice_status ValueError → INTERNAL_ERROR"]
+  S -- "after: VALIDATION_ERROR" --> STOP2["Refused, readable reason"]
+  CR --> DB["Savepoint rolled back; DB CHECK as last line"]

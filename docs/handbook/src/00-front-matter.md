@@ -6,11 +6,11 @@ PDF, DOCX and Markdown are rebuilt. A chapter whose evidence does not exist yet 
 invented content. It contains a status box that says what the chapter will cover, which phase
 supplies the evidence, and what (if anything) already exists.
 
-**Edition of this build:** Phases 1–4 of 10 are complete (architecture, backend and database,
-deterministic workflows with Config A, the LLM layer with retrieval) and Phase 5's code is done:
-Config C on LangGraph and the Config B baseline. 873 automated tests pass against real PostgreSQL,
-with a scripted model, and B and C have had a live smoke run on the local model (Chapter 10
-§10.13). Not yet: any benchmark, a frontend. Every statement
+**Edition of this build:** Phases 1–6 of 10 are complete: architecture, backend and database,
+deterministic workflows with Config A, the LLM layer with retrieval, Config C on LangGraph and
+the Config B baseline, and FlowOps-Bench. 1,002 automated tests pass against real PostgreSQL. On
+the 121 held-out scenarios (B and C on the local `qwen2.5:3b`): **C 87.6 %, A 76.9 %, B 23.4 %**
+(Chapter 12 §12.15). Not yet: the Phase 7 hardening, a frontend, Docker and CI. Every statement
 below is meant to be true of the repository at the commit this edition was built from.
 
 ## Three volumes, and what to read first

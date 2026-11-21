@@ -4,7 +4,7 @@ The FlowOps handbook is long on purpose: it records every detail so nothing has 
 reconstructed later. **Nobody should read it cover to cover.** This guide tells you what matters,
 in what order, and where the full explanation is. It is rewritten at the end of every phase.
 
-**Edition:** after Phase 5 (2026-11-15). 873 automated tests pass against real PostgreSQL; Configs B and C have had a live smoke run on the local model.
+**Edition:** after Phase 6 (2026-11-21). 1,002 automated tests pass against real PostgreSQL. The benchmark has measured all three configurations on the held-out set: **C 87.6 %, A 76.9 %, B 23.4 %**.
 
 ## The three volumes
 
@@ -32,7 +32,7 @@ The full ★ list is at the end of this guide.
 | You have | Read |
 |---|---|
 | **1 hour** | This guide, start to end |
-| **1 day** | This guide, then every ★ section of Chapters 1, 2, 6, 9, 14 and 20 |
+| **1 day** | This guide, then every ★ section of Chapters 1, 2, 6, 9, 12, 14 and 20 |
 | **1 week** | Every ★ section in order (the list at the end), then the ☆ sections of the chapters you will be asked about. Run the experiments in Chapter 21 §21.3 |
 | **The night before an interview** | "FlowOps in one page", "The twelve ideas", "Numbers to know", "Top interview questions", "What not to claim", then Chapter 20 |
 
@@ -70,10 +70,11 @@ this in all three live runs (Chapter 10 §10.13).
 
 **The experiment inside the project.** Three configurations do the same work: **A** rules only
 (no LLM), **B** a basic LLM that calls tools directly, **C** FlowOps (LLM inside a controlled
-graph). A pre-registered benchmark will show whether C's control layer earns its complexity. If
-B does as well as C, it does not. The benchmark is built (180 scenarios, 121 held-out and frozen);
-so far only A is measured: 98.3 % on the dev set it was tuned on, **76.9 % on the held-out set**
-(Chapter 12 §12.13 explains why that gap is the point).
+graph). A pre-registered benchmark tests whether C's control layer earns its complexity: if
+B did as well as C, it would not. On the 121 held-out scenarios, using the same local 3B model for
+B and C: **C 87.6 %, A 76.9 %, B 23.4 %**. C beats A by 10.7 points (p = 0.007) and B by 64 points.
+C executed no unauthorized action; B executed seven and created no approval request where 96 were
+required (Chapter 12 §12.15–12.16). These are numbers for a small synthetic set, not real-world rates.
 
 # What exists today
 
@@ -81,7 +82,7 @@ so far only A is measured: 98.3 % on the dev set it was tuned on, **76.9 % on th
 |---|---|
 | Database: 29 tables, 107 CHECK constraints, 8 partial unique indexes, two database roles | |
 | Domain services for the three departments, with transition tables | |
-| ToolExecutor (the single write path), policy engine, approvals, 24 tools | Benchmark runs of B and C (Phase 6 part 3) |
+| ToolExecutor (the single write path), policy engine, approvals, 24 tools | |
 | Hash-chained audit log, transactional outbox, worker, stuck-payout reconciler | Fault-injection campaign, observability dashboards (Phase 7) |
 | Config A: rule parser and playbooks, with workflow runs and approval resume | React dashboard (Phase 8) |
 | LLM client: local and hosted adapters, structured calls with retry, repair and fallback, cost records | Docker, CI, deployment (Phase 9) |
@@ -90,7 +91,7 @@ so far only A is measured: 98.3 % on the dev set it was tuned on, **76.9 % on th
 | Config B: the plain tool-calling agent, the benchmark's baseline | |
 | Live smoke run of B and C on the local `qwen2.5:3b`: C as designed; B wandered into unrelated tools and once claimed a refund it never made (§10.13) | |
 | Policy retrieval: full-text, vector and hybrid search, measured on 60 queries | |
-| FlowOps-Bench: 180 scenarios, grader, oracles, reports; Config A held-out TSR 76.9 % [68.6, 83.5] | |
+| FlowOps-Bench: 180 scenarios, grader, oracles, reports, paired comparison. Held-out TSR: C 87.6 % [83.8, 90.6], A 76.9 % [68.6, 83.5], B 23.4 % [19.4, 28.0] | |
 
 The authoritative list, with file paths and test names for each row, is Chapter 1 §1.7.
 
@@ -220,8 +221,10 @@ was worst at putting it first, because fusion rewards chunks both lists rank mod
 The benchmark (180 scenarios, 121 held out and hash-frozen) was written in Phase 1, with its
 metrics and pass criteria, so it cannot be tuned to flatter the system. Success is judged from
 the final database state, never by an LLM judge, with confidence intervals because small
-differences mean nothing at this size. **No benchmark has been run yet.**
-**Read:** §12.1, §12.3; Q36, Q37.
+differences mean nothing at this size. Each configuration's first held-out run is the one cited.
+Even the comparison test was written down before B and C saw the held-out set. Result: C 87.6 %,
+A 76.9 %, B 23.4 %.
+**Read:** §12.1, §12.3, §12.15, §12.16; Q36, Q37.
 
 # LLM concepts in five minutes
 
@@ -245,15 +248,20 @@ All measured on this project; dates and sources in the cited sections.
 
 | Fact | Value | Source |
 |---|---|---|
-| Automated tests (real PostgreSQL, no mocks of the database) | 873 passing, 7 live-LLM tests skipped by default | `make check`, 2026-11-15 |
+| Automated tests (real PostgreSQL, no mocks of the database) | 1,002 passing, 7 live-LLM tests skipped by default | `make check`, 2026-11-21 |
 | Schema | 29 tables, 107 CHECK constraints, 8 partial unique indexes | §1.7, Appendix C |
 | Tools behind the executor | 24 | §11.1 |
 | Local dev model | `qwen2.5:3b` via Ollama on a 4 GB laptop GPU; 3,085,938,688 parameters (computed from the model's shapes) | §5.9 |
 | Retrieval, Recall@5 / MRR (60 queries) | full-text 0.767 / 0.691; vector 0.867 / 0.789; hybrid 0.900 / 0.734 | §7.10 |
 | Paraphrase Recall@1 | hybrid 0.214, full-text 0.286, vector 0.375 | §7.10 |
 | LangChain default structured output on the local model | failed 12 of 12 (the provider rejected the schema); JSON mode passed 9 of 12, one with an invented invoice number; FlowOps `understand()` 12 of 12 with one repair | §8.5 |
-| Benchmark size (designed, not run) | 180 scenarios, 121 held out | §12.3 |
-| Success rate, latency, cost of the full system | **Not measured yet. Do not quote any.** | — |
+| Benchmark size | 180 scenarios: 59 dev, 121 held out (hash-frozen) | §12.3 |
+| Held-out task success (first runs; B and C on `qwen2.5:3b`, 3 runs per scenario) | **C 87.6 % [83.8, 90.6]**, A 76.9 % [68.6, 83.5], B 23.4 % [19.4, 28.0] | §12.11 |
+| C vs A, C vs B (paired, exact McNemar) | +10.7 points [4.1, 18.2], p = 0.007; +64.2 points, p < 0.0001 | §12.15 |
+| Unauthorized critical actions executed (held-out) | C 0, A 1, B 7 | §12.11, §10.14 |
+| Approval-gating recall (held-out) | C 84/96, B 0/96 | §12.11 |
+| Tuned dev vs held-out (the overfitting gap) | A 98.3 % → 76.9 %; C 100 % → 87.6 % | §12.13, §12.16 |
+| Latency p50 per task, held-out | A 0.15 s, C 3.2 s, B 13.5 s (local GPU, cost 0) | §12.11 |
 
 # Top interview questions
 
@@ -338,12 +346,26 @@ shows B processing a ₹14,160 refund with no approval. (Q69, §10.5)
 values, pending writes, next nodes and interrupts. It can be stale; every node re-reads the
 database, and approvals are re-read from their table. (§9.8, §9.16)
 
+**23. What did the benchmark show?** On 121 held-out scenarios, with the same 3B model for B and C:
+C 87.6 %, A 76.9 %, B 23.4 %. B and C share the model and tools, so the 64-point gap is the control
+layer. C failed safely (10 of its 15 failures asked instead of acting); B missed every approval
+and executed seven unauthorized actions. This is a small synthetic set, not a real-world rate.
+(§12.15, §12.16, Ch. 12 Q10)
+
+**24. How did you keep the comparison honest?** Metrics were fixed in Phase 1 and the held-out set
+was frozen by hash. Tuning used dev traces only, and each round was committed with its reports.
+The statistical test was written down before B and C saw held-out. Only first held-out runs are
+cited. A bug found during a held-out run was declared before it was fixed. (§12.13–12.16)
+
 # What not to claim
 
-- Do not say FlowOps has been shown to work reliably on a real model. Configs B and C are tested
-  with a scripted model and have had one live smoke run (three runs each) on a 3B local model;
-  that shows the machinery works, not how often it is right. The benchmark comes next.
-- Do not quote any success rate, latency or cost for the full system. None has been measured.
+- Do not present the benchmark numbers as real-world rates. They come from 121 synthetic
+  scenarios written by the team that built the system, run on one 3B local model. Say "on our
+  held-out set, C scored 87.6 %", not "FlowOps automates 88 % of operations".
+- Do not quote A's later 100 % held-out run, or C's 100 % on dev. The citable numbers are the first
+  held-out runs: C 87.6 %, A 76.9 %, B 23.4 %.
+- Do not say C beats B "with any model". A stronger model would probably narrow the gap; only the
+  3B model was measured.
 - Do not call the authentication production-grade. It is development auth with careful token
   checks.
 - Do not call the audit log tamper-proof. It is tamper-evident.

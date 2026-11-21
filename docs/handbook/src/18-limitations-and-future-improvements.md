@@ -5,15 +5,20 @@
 > statement of fact with its impact, whether it is acceptable for an MVP, and what fixing it
 > would cost.
 
-## 18.1 The biggest limitation right now: nothing has been measured end to end
+## 18.1 The biggest limitation right now: measured on a small synthetic set with one small model
 
-After Phase 5 (code), FlowOps has its foundation, the deterministic business system with Config A,
-the LLM building blocks, and the two LLM configurations: Config C (the LangGraph workflow with
-bounded LLM choices) and Config B (the tool-calling baseline). All are tested with a **scripted**
-model. What it does **not** have yet: a run of B and C on a real model (Phase 5 part 2), any
-benchmark results comparing A, B and C (Phase 6), and a UI (Phase 8). So whether C's control layer
-is worth its complexity is still an open question; the project is built to answer it, not to
-assume it. Chapter 1 §1.7 is the authoritative status list.
+After Phase 6, the central question has a measured answer: on the 121 held-out scenarios, C
+scored 87.6 %, A 76.9 % and B 23.4 %. B and C ran on the same local `qwen2.5:3b` (Chapter 12
+§12.15). The limits of that answer are the main limitation now:
+
+- the scenarios are synthetic and were written by the team that built the system (author bias,
+  no real traffic);
+- only one model was measured, a 3B model chosen because it runs on the laptop. A stronger model
+  would probably lift B more than C, so the 64-point gap is not a constant;
+- A's citable result is from an older commit than B's and C's (§12.16).
+
+Still missing: the Phase 7 hardening campaign, a UI (Phase 8), Docker and CI (Phase 9).
+Chapter 1 §1.7 is the authoritative status list.
 
 ## 18.2 Current limitations
 
@@ -35,6 +40,7 @@ assume it. Chapter 1 §1.7 is the authoritative status list.
 | No reranker; hybrid RRF weak at rank 1 on paraphrases (0.214) | Not built yet | First retrieved chunk is often not the best | Yes; top-5 recall is 0.900 | Cross-encoder reranker, weighted fusion, measured on the same set | Extra model call per query |
 | Grounding checks are string checks | Cheap and deterministic | A sentence can be wrong without a wrong id or amount | Yes, combined with closed schemas | LLM-judge or entailment check (measured) | Cost, a second model |
 | Prompt caching not enabled | Not needed for a local model | Repeated 619-token system prompts are re-processed | Yes locally | Cache breakpoints on paid providers | Small |
+| Benchmark run with one local 3B model; A's citable run from an older commit | 4 GB GPU; each held-out split can be used clean only once (D6) | The C vs B gap may shrink with a stronger model; A vs C (10.7 points) carries a commit caveat | Yes, stated beside every result | A fresh held-out set, then B and C on a stronger model and A re-run on the same commit | Writing ~120 new scenarios; GPU time |
 | uvicorn access log not JSON; no run_id correlation | Not reached yet (Phase 7) | Harder log analysis | Temporarily | structlog-configured access logging | Small |
 
 ## 18.3 Technical debt (known, tracked)
