@@ -1,33 +1,91 @@
 # FlowOps AI
 
-An AI-assisted business workflow orchestration and evaluation platform connecting **Sales**,
-**Customer Support** and **Finance** operations over one shared PostgreSQL database, with a
-deterministic control layer (policies, approvals, idempotency, verification, audit) around
-bounded LLM decisions, and **FlowOps-Bench**, a pre-registered evaluation comparing
-deterministic automation, basic LLM tool calling and the FlowOps architecture.
+An AI-assisted business workflow platform for **Sales**, **Customer Support** and **Finance** on one
+shared PostgreSQL database. The LLM only understands language and chooses among options that code
+has already made eligible. Money, permissions, policy limits, approvals and idempotency are
+enforced by deterministic code and by the database itself. **FlowOps-Bench**, a pre-registered
+benchmark, compares three configurations of the same system: A (rules only), B (a plain
+tool-calling agent) and C (FlowOps: the LLM inside a controlled LangGraph workflow).
 
-## Status: Phase 1 of 10 complete (architecture only)
+## Status
 
-**No application code exists yet. No benchmark has been run. No results exist.**
-Live status: [`docs/PROGRESS.md`](docs/PROGRESS.md).
+Phases 1–8 of 10 are complete (`docs/PROGRESS.md` is the live status). On the 121 held-out
+benchmark scenarios, with the same local 3B model for B and C: **C 87.6 %, A 76.9 %, B 23.4 %**
+task success. C executed no unauthorized action; B executed seven
+(`docs/architecture/06-benchmark-design.md`, "Comparison results"). These numbers come from a
+small synthetic set written by the team that built the system. They are not real-world rates.
+
+| | |
+|---|---|
+| Backend | FastAPI, SQLAlchemy 2, PostgreSQL 16 + pgvector, Alembic, LangGraph |
+| Dashboard | React 19 + TypeScript, TanStack Query, types generated from the API's OpenAPI |
+| Tests | 1,130 backend tests on real PostgreSQL + 17 dashboard tests; 7 module-boundary contracts |
+| Docs | `docs/architecture/` (design), `docs/decisions/` (ADRs), `docs/handbook/` (three PDF volumes) |
+
+## Run it with Docker
+
+```bash
+cp .env.example .env
+# edit .env: set FLOWOPS_DB_OWNER_PASSWORD, FLOWOPS_DB_APP_PASSWORD and FLOWOPS_JWT_SECRET (32+ chars)
+# optional, for a demo on the seed data (dated 2026-10-20):
+echo "FLOWOPS_FROZEN_NOW=2026-10-20T10:00:00+00:00" >> .env
+docker compose up --build
+```
+
+Dashboard: <http://localhost:8080> (development sign-in: e.g. `support.agent1@flowops.local`,
+`finance.manager1@flowops.local`). API docs: <http://localhost:8000/docs>. The `migrate` service
+creates the schema and loads the seed world, then the API, worker and dashboard start. This path
+is exercised by CI (`.github/workflows/ci.yml`, job `docker`); the development laptop has no Docker.
+
+## Run it locally (no Docker, no root)
+
+Needs Linux, [micromamba](https://mamba.readthedocs.io/en/latest/installation/micromamba-installation.html)
+on `PATH` (or in `$FLOWOPS_STORE/bin`), and Node.js 22 for the dashboard.
+
+```bash
+cp .env.example .env            # set the two DB passwords and FLOWOPS_JWT_SECRET (32+ chars)
+export FLOWOPS_STORE=$HOME/flowops-store   # where large rebuildable files go (default /mnt/d/flowops-ai-store)
+source scripts/env.sh           # Python, PostgreSQL, caches and paths for this shell
+make bootstrap                  # micromamba env (environment.yml), Python deps (uv.lock), npm deps
+make db-init                    # PostgreSQL cluster in .pgdata (port 5433), roles, dev + test DBs
+make migrate seed               # schema + the seed world
+make check                      # ruff, import contracts, mypy, pytest, dashboard typecheck/tests/build
+```
+
+Then, in two shells:
+
+```bash
+FLOWOPS_FROZEN_NOW=2026-10-20T10:00:00+00:00 make run-api   # API on :8000 (frozen seed clock)
+make frontend-dev                                            # dashboard on http://localhost:5173
+```
+
+`make help` lists every target. The benchmark CLI is `cd backend && python -m app.evaluation.cli`
+(`validate`, `run --config A|B|C --split dev|heldout`, `compare`, `latency`).
 
 ## Read in this order
-1. [`docs/architecture/01-architecture.md`](docs/architecture/01-architecture.md): system design
-2. [`docs/architecture/02-data-model.md`](docs/architecture/02-data-model.md): shared data model and invariants
-3. [`docs/architecture/03-state-machines.md`](docs/architecture/03-state-machines.md): run and entity lifecycles
-4. [`docs/architecture/05-security-approvals.md`](docs/architecture/05-security-approvals.md): trust boundaries and approvals
-5. [`docs/architecture/06-benchmark-design.md`](docs/architecture/06-benchmark-design.md): FlowOps-Bench (pre-registered)
-6. [`docs/decisions/`](docs/decisions/): why each major choice was made
-7. [`docs/architecture/08-implementation-plan.md`](docs/architecture/08-implementation-plan.md): phases and exit criteria
+
+1. `docs/handbook/FlowOps_AI_Start_Here.pdf`: the project on one page, the ideas that matter, the numbers
+2. `docs/architecture/01-architecture.md`: system design
+3. `docs/architecture/02-data-model.md`, `03-state-machines.md`, `05-security-approvals.md`
+4. `docs/architecture/06-benchmark-design.md`: FlowOps-Bench, pre-registered, with results
+5. `docs/decisions/`: why each major choice was made
+6. `docs/architecture/08-implementation-plan.md`: phases and exit criteria
 
 ## Repository layout
+
 ```
-backend/app/      FastAPI app: api, core, database, models, schemas, services, workflows,
-                  agents, llm, retrieval, tools, policies, approvals, audit, observability, evaluation
-backend/migrations/  Alembic        backend/tests/  pytest
+backend/app/      FastAPI app: api, core, database, models, schemas, services, tools, policies,
+                  approvals, audit, outbox, workflows (configs A/B/C), agents, llm, retrieval,
+                  observability, evaluation (FlowOps-Bench)
+backend/migrations/  Alembic          backend/tests/  pytest (real PostgreSQL)
 frontend/         React + TypeScript dashboard
-benchmark/        scenarios, fixtures/datasets, frozen manifests, reports (data only)
-docs/             architecture, decisions (ADRs), diagrams, handbook, reports
-experiments/      isolated learning experiments (not application dependencies)
-scripts/          developer tooling
+benchmark/        scenarios (dev + hash-frozen held-out), fixtures, reports
+docker/, docker-compose.yml, backend/Dockerfile, frontend/Dockerfile
+docs/             architecture, ADRs, handbook, progress and development log
+scripts/          env.sh, db.sh, handbook build, end-to-end smoke
 ```
+
+## Limitations
+
+Development authentication (no passwords), a simulated payout gateway, synthetic data, and a
+benchmark run on one small local model. `docs/handbook/` Chapter 18 lists them all honestly.

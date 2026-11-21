@@ -14,6 +14,14 @@ EXP_PY = "$$FLOWOPS_STORE/venv-experiments/bin/python"
 help:  ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-13s %s\n", $$1, $$2}'
 
+bootstrap:  ## First-time setup: micromamba env (Python, PostgreSQL, pgvector), uv deps, npm deps
+	@$(ENV) test -x "$$FLOWOPS_CONDA_ENV/bin/python3.12" || micromamba create -y -p "$$FLOWOPS_CONDA_ENV" -f environment.yml
+	@$(ENV) uv sync --frozen
+	@$(ENV) cd frontend && npm ci --no-audit --no-fund
+
+db-init:  ## First-time database: cluster in $$PGDATA, roles, dev + test databases (reads .env)
+	@$(ENV) scripts/db.sh init
+
 db-up:  ## Start local PostgreSQL
 	@scripts/db.sh start
 
