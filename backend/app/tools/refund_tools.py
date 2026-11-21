@@ -139,6 +139,15 @@ def _settle_handler(ctx: ToolContext, a: RefundRefArgs) -> HandlerResult:
             "credit_note_number": note.credit_note_number if note else None})
     if refund.status != RefundStatus.PROCESSING:
         REFUND.check(refund.status, RefundStatus.PROCESSED)   # raises a typed error
+    invoice = ctx.session.get_one(Invoice, refund.invoice_id, populate_existing=True)
+    received = invoice.amount_paid - invoice.amount_refunded
+    if refund.amount > received:
+        # Last check before money leaves: Txn 2 could never record this payout (the invoice
+        # CHECK refunded <= paid), so it must not be made. Fail the refund for a person to see.
+        refunds.fail(refund, f"refund {refund.amount} exceeds the {received} left of the payment")
+        return HandlerResult("refund_request", refund.id, {
+            "refund_number": refund.refund_number, "status": refund.status,
+            "failure_reason": refund.failure_reason})
     try:
         payout = ctx.gateway.payout(idempotency_key=payout_key(refund.refund_number),
                                     refund_number=refund.refund_number, amount=refund.amount)

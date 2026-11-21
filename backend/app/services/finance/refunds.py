@@ -18,7 +18,7 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.errors import NotFoundError
+from app.core.errors import NotFoundError, ValidationFailedError
 from app.core.money import money
 from app.models import CreditNote, Invoice, Order, RefundRequest, SupportTicket
 from app.models.enums import RefundStatus, TicketStatus
@@ -89,6 +89,16 @@ def order_of(session: Session, invoice: Invoice) -> Order:
 
 def create_request(session: Session, *, invoice: Invoice, ticket: SupportTicket | None,
                    amount: Decimal, reason_code: str, requested_by: int) -> RefundRequest:
+    # An invariant, not a policy: no refund larger than the cash still refundable. The policy
+    # check refuses this first in configs A and C; Config B's reduced executor has no policy
+    # engine, and without this check its refund would be paid out before the invoice CHECK
+    # refused the bookkeeping (Phase 7 guard sweep).
+    rest = refundable_balance(session, invoice)
+    if amount <= 0 or amount > rest:
+        raise ValidationFailedError(
+            f"refund {money(amount)} exceeds the refundable balance {rest} on "
+            f"{invoice.invoice_number}",
+            extra={"invoice_number": invoice.invoice_number, "refundable": str(rest)})
     refund = RefundRequest(invoice_id=invoice.id, ticket_id=ticket.id if ticket else None,
                            amount=money(amount), reason_code=reason_code,
                            requested_by=requested_by, status=F.REQUESTED)
