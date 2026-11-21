@@ -35,8 +35,9 @@ seed-test:  ## Same, into the test database
 test:  ## Run the test suite (rebuilds and seeds the test database)
 	@$(ENV) pytest -q
 
-lint:  ## Ruff
+lint:  ## Ruff + module boundaries (import-linter contracts in pyproject.toml)
 	@$(ENV) ruff check backend
+	@$(ENV) cd backend && lint-imports --config ../pyproject.toml
 
 typecheck:  ## mypy --strict on the application package
 	@$(ENV) mypy backend/app

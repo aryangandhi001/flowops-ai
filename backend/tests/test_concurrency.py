@@ -8,7 +8,9 @@ scratch database**, migrated and seeded from scratch and dropped afterwards.
 
 import datetime as dt
 import threading
+import time
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
@@ -111,7 +113,16 @@ def _execute(s: Session, email: str, tool: str, args: dict[str, Any], step: str)
         plan_step=step)
 
 
-def test_two_payments_racing_for_one_invoice_cannot_overpay_it() -> None:
+@dataclass(frozen=True)
+class PaymentRace:
+    statuses: list[ToolExecutionStatus]
+    loser_code: str | None
+    amount_paid: Decimal
+    allocations: int
+
+
+def _payment_race() -> PaymentRace:
+    """Two 1,000.00 payments race to the same 1,180.00 invoice."""
     with _session() as s:
         invoice = f.make_invoice(s)                               # 1,180.00 outstanding
         customer_id = invoice.customer_id
@@ -127,17 +138,44 @@ def test_two_payments_racing_for_one_invoice_cannot_overpay_it() -> None:
                                        {"payment_reference": ref, "invoice_number": number,
                                         "amount": "1000.00"}, "race")
         for ref in refs])
-
-    statuses = sorted(o.status for o in outcomes)
-    assert statuses == [ToolExecutionStatus.FAILED, ToolExecutionStatus.SUCCEEDED]
-    loser = next(o for o in outcomes if not o.succeeded)
-    assert loser.error_code == "VALIDATION_ERROR"                 # only 180.00 left for it
+    loser = next((o for o in outcomes if not o.succeeded), None)
     with _session() as s:
         inv = s.scalar(select(Invoice).where(Invoice.invoice_number == number))
-        assert inv is not None and inv.amount_paid == D("1000.00")
-        assert inv.status == InvoiceStatus.PARTIALLY_PAID
-        assert len(s.scalars(select(PaymentAllocation)
-                             .where(PaymentAllocation.invoice_id == inv.id)).all()) == 1
+        assert inv is not None
+        allocations = len(s.scalars(select(PaymentAllocation)
+                                    .where(PaymentAllocation.invoice_id == inv.id)).all())
+        return PaymentRace(sorted(o.status for o in outcomes),
+                           loser.error_code if loser else None, inv.amount_paid, allocations)
+
+
+# What a correct system does: one wins, the other is refused for a *business* reason.
+SAFE = PaymentRace([ToolExecutionStatus.FAILED, ToolExecutionStatus.SUCCEEDED],
+                   "VALIDATION_ERROR", D("1000.00"), 1)
+
+
+def test_two_payments_racing_for_one_invoice_cannot_overpay_it() -> None:
+    assert _payment_race() == SAFE                    # only 180.00 left for the loser
+
+
+def test_negative_control_without_the_invoice_lock_the_race_test_fails(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """Proves the test above can fail: drop the row lock and hold both transactions between
+    their read and their write. The second writer then no longer gets the clean business refusal
+    (it hits the version check or a constraint instead, or both allocations go through)."""
+    from app.services.finance import refunds
+
+    original = refunds.invoice_by_number
+
+    def unlocked(session: Session, number: str, *, lock: bool = False) -> Invoice:
+        invoice = original(session, number, lock=False)
+        time.sleep(0.3)                               # both read before either writes
+        return invoice
+
+    monkeypatch.setattr(refunds, "invoice_by_number", unlocked)
+    observed = _payment_race()
+    print(f"negative control observed: {observed}")   # visible with -s
+    assert observed != SAFE, observed
+    assert observed.amount_paid <= D("1180.00")       # the database still refuses an overpayment
 
 
 def test_one_approval_cannot_be_executed_twice_concurrently() -> None:

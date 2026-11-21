@@ -34,6 +34,7 @@ dev = [
     "ruff>=0.8",
     "mypy>=1.13",
     "types-PyYAML>=6.0",
+    "import-linter>=2.1",
 ]
 
 [build-system]
@@ -70,3 +71,59 @@ packages = ["app"]
 [tool.ruff.lint.per-file-ignores]
 # Migration files contain constraint SQL copied verbatim from the models.
 "backend/migrations/versions/*.py" = ["E501"]
+
+# Module boundaries (Phase 7), checked by `make lint` (lint-imports). Each contract guards a claim
+# the design or the benchmark relies on; see handbook Chapter 13.
+[tool.importlinter]
+root_package = "app"
+
+[[tool.importlinter.contracts]]
+name = "core is the bottom layer: it imports nothing else from the app"
+type = "forbidden"
+source_modules = ["app.core"]
+forbidden_modules = ["app.models", "app.database", "app.services", "app.tools", "app.workflows",
+                     "app.api", "app.llm", "app.agents", "app.policies", "app.approvals",
+                     "app.audit", "app.outbox", "app.gateway", "app.evaluation",
+                     "app.retrieval", "app.observability", "app.seed", "app.schemas"]
+
+[[tool.importlinter.contracts]]
+name = "services never reach up into tools, workflows, the API or the model layer"
+type = "forbidden"
+source_modules = ["app.services"]
+forbidden_modules = ["app.tools", "app.workflows", "app.api", "app.llm", "app.agents",
+                     "app.outbox", "app.evaluation", "app.retrieval", "app.approvals"]
+
+[[tool.importlinter.contracts]]
+name = "the model layer cannot write: llm and agents never import tools, services or approvals"
+type = "forbidden"
+source_modules = ["app.llm", "app.agents"]
+forbidden_modules = ["app.tools", "app.services", "app.approvals", "app.outbox", "app.api",
+                     "app.gateway", "app.workflows.config_a.playbooks",
+                     "app.workflows.config_a.driver", "app.workflows.config_b",
+                     "app.workflows.config_c", "app.workflows.runs"]
+
+[[tool.importlinter.contracts]]
+name = "no workflow reads retrieval (06: policy embeddings cannot affect a benchmark result)"
+type = "forbidden"
+source_modules = ["app.workflows", "app.agents", "app.tools"]
+forbidden_modules = ["app.retrieval"]
+
+[[tool.importlinter.contracts]]
+name = "the system under test never imports the evaluation harness (independent grader)"
+type = "forbidden"
+source_modules = ["app.api", "app.workflows", "app.tools", "app.services", "app.agents",
+                  "app.llm", "app.outbox", "app.approvals", "app.policies", "app.models"]
+forbidden_modules = ["app.evaluation"]
+
+[[tool.importlinter.contracts]]
+name = "configs B and C reach the business only through tools (no direct service imports)"
+type = "forbidden"
+source_modules = ["app.workflows.config_b", "app.workflows.config_c"]
+forbidden_modules = ["app.services"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "the simulated gateway is external: it knows only its own table"
+type = "forbidden"
+source_modules = ["app.gateway"]
+forbidden_modules = ["app.services", "app.tools", "app.workflows", "app.api", "app.approvals"]

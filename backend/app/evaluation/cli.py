@@ -24,6 +24,7 @@ from typing import Any
 
 from app.core.config import get_settings
 from app.evaluation.compare import compare, load, write_comparison
+from app.evaluation.latency import profile_markdown
 from app.evaluation.report import REPORT_DIR, Meta, git_state, prompt_versions, write_report
 from app.evaluation.runner import ConfigName, Runner, RunRecord
 from app.evaluation.sandbox import Sandbox
@@ -197,6 +198,15 @@ def cmd_compare(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_latency(args: argparse.Namespace) -> int:
+    paths = [Path(p) for p in args.reports]
+    stamp = dt.datetime.now().astimezone().strftime("%Y%m%d-%H%M")   # local time, like run reports
+    out = args.out / f"latency-{stamp}.md"
+    out.write_text(profile_markdown(paths), encoding="utf-8")
+    print(f"Latency profile: {out}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     configure_logging()       # the same JSON lines as the API and worker (run_id on each)
     parser = argparse.ArgumentParser(prog="flowops-bench", description=__doc__,
@@ -223,9 +233,12 @@ def main(argv: list[str] | None = None) -> int:
     c = sub.add_parser("compare", help="paired comparison of report JSONs on one split")
     c.add_argument("reports", nargs="+", help="one report JSON per configuration")
     c.add_argument("--out", type=Path, default=REPORT_DIR, help="output directory")
+    lat = sub.add_parser("latency", help="latency profile (end to end, per step, tool, LLM call)")
+    lat.add_argument("reports", nargs="+", help="report JSONs")
+    lat.add_argument("--out", type=Path, default=REPORT_DIR, help="output directory")
     args = parser.parse_args(argv)
     return {"validate": cmd_validate, "run": cmd_run, "manifest": cmd_manifest,
-            "compare": cmd_compare}[args.cmd](args)
+            "compare": cmd_compare, "latency": cmd_latency}[args.cmd](args)
 
 
 if __name__ == "__main__":

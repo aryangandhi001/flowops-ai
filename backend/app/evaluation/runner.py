@@ -115,13 +115,17 @@ class RunRecord:
     # "status:ERROR_CODE" of each run under test that ended with an error code (setup excluded),
     # e.g. "failed:RETRY_EXHAUSTED" (turn budget) vs "failed:LLM_OUTPUT_INVALID". Diagnostic only.
     run_errors: list[str] = field(default_factory=list)
+    # Phase 7 latency profile: duration_ms lists per graph/playbook node, per tool and per LLM
+    # purpose, from the run's own rows (setup excluded). Diagnostic only; never graded.
+    profile: dict[str, dict[str, list[int]]] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
         return {"scenario_id": self.scenario_id, "config": self.config, "attempt": self.attempt,
                 "latency_s": round(self.latency_s, 4), "cost_usd": str(self.cost_usd),
                 "llm_calls": self.llm_calls, "llm_tokens": self.llm_tokens,
                 "faults_applicable": self.faults_applicable, "notes": self.notes,
-                "run_errors": self.run_errors, "grade": self.grade.as_dict()}
+                "run_errors": self.run_errors, "profile": self.profile,
+                "grade": self.grade.as_dict()}
 
 
 class _Driver:
@@ -161,6 +165,19 @@ class _Driver:
     def close(self) -> None:
         if self._pool is not None:
             self._pool.close()
+
+
+def _profile(session: Session, setup_runs: frozenset[str]) -> dict[str, dict[str, list[int]]]:
+    """Durations recorded by the run itself: steps, tool executions and LLM calls."""
+    out: dict[str, dict[str, list[int]]] = {"nodes": {}, "tools": {}, "llm": {}}
+    queries = {"nodes": "SELECT run_id, node, duration_ms FROM workflow_steps",
+               "tools": "SELECT run_id, tool_name, duration_ms FROM tool_executions",
+               "llm": "SELECT run_id, purpose, latency_ms FROM llm_calls"}
+    for kind, sql in queries.items():
+        for run_id, name, ms in session.execute(text(sql)):
+            if ms is not None and str(run_id) not in setup_runs:
+                out[kind].setdefault(str(name), []).append(int(ms))
+    return out
 
 
 def _user(session: Session, email: str) -> User:
@@ -229,11 +246,12 @@ class Runner:
             run_errors = sorted(f"{status}:{code}" for run_id, status, code in session.execute(
                 select(WorkflowRun.id, WorkflowRun.status, WorkflowRun.error_code)
                 .where(WorkflowRun.error_code.is_not(None))) if str(run_id) not in setup_runs)
+            profile = _profile(session, setup_runs)
             session.close()
         applicable = not (config == "A" and any(f.target.startswith("llm.")
                                                 for f in scenario.faults))
         return RunRecord(scenario.id, config, attempt, g, latency, Decimal(cost), int(calls),
-                         int(tokens), applicable, notes, run_errors)
+                         int(tokens), applicable, notes, run_errors, profile)
 
     # --- initial-state setup (amendment A2) ------------------------------------------------------
 
