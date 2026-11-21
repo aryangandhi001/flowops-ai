@@ -18,12 +18,15 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.errors import GraphRecursionError
 from langgraph.types import Command
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.core.clock import Clock
+from app.core.errors import DependencyUnavailableError
 from app.llm.base import LlmClient
 from app.models import ApprovalRequest, User, WorkflowRun
-from app.models.enums import ApprovalStatus, RunChannel, RunStatus, SystemConfig
+from app.models.enums import ApprovalStatus, EscalationReason, RunChannel, RunStatus, SystemConfig
+from app.policies.engine import load_active_policies
 from app.tools.executor import ToolExecutor
 from app.workflows.config_c.graph import RECURSION_LIMIT, Observer, build_graph
 from app.workflows.config_c.nodes import Deps
@@ -87,15 +90,34 @@ class ConfigC:
                               context=self._deps(session), durability="sync")
         except GraphRecursionError:
             self._fail(session, run_id, "RETRY_EXHAUSTED", "graph step limit reached")
+        except OperationalError as exc:
+            # The database stayed unreachable through the execute node's retries (01 §8.4).
+            # Writes already committed stay (e.g. a refund request); a human is told, and the
+            # caller gets a typed 503, not a generic crash (04: DB down = DEPENDENCY_UNAVAILABLE).
+            log.warning("config C run %s: database unavailable after retries", run_id)
+            self._fail(session, run_id, "DEPENDENCY_UNAVAILABLE",
+                       "database unavailable; retries exhausted", escalate=True)
+            raise DependencyUnavailableError("database unavailable; the run was recorded as "
+                                             "failed", extra={"run_id": str(run_id)}) from exc
         except Exception:
             log.exception("config C run %s crashed", run_id)
             self._fail(session, run_id, "INTERNAL_ERROR", "unexpected error; see logs")
             raise
         return session.get_one(WorkflowRun, run_id, populate_existing=True)
 
-    def _fail(self, session: Session, run_id: uuid.UUID, code: str, detail: str) -> None:
+    def _fail(self, session: Session, run_id: uuid.UUID, code: str, detail: str, *,
+              escalate: bool = False) -> None:
         session.rollback()
         rec = RunRecorder.load(session, run_id, self.clock)
         if rec.run.status == RunStatus.RUNNING:
+            if escalate:      # through the executor like every other write, as the run's actor
+                actor = session.get_one(User, rec.run.actor_user_id)
+                self.executor.execute(
+                    session, tool="escalate_case", actor=actor, run_id=run_id,
+                    policies=load_active_policies(session),
+                    plan_step=f"escalate.{EscalationReason.RETRY_EXHAUSTED}",
+                    args={"entity_type": "workflow_run", "entity_id": str(run_id),
+                          "reason_code": EscalationReason.RETRY_EXHAUSTED,
+                          "assigned_role": "support_agent", "summary": f"{code}: {detail}"})
             rec.finish(RunStatus.FAILED, outcome={"decision": "escalate", "summary": detail},
                        error_code=code, detail=detail)

@@ -478,7 +478,8 @@ def _process_refund(act: Actions, ctx: dict[str, Any], wt: WorkflowType) -> Outc
     if settled.result["status"] != "processed":
         act.escalate("refund_request", number, "tool_failure", "finance_manager",
                      f"payout failed: {settled.result.get('failure_reason')}")
-        return Outcome(RunStatus.FAILED, "refund", "The payout failed.", wt, ctx)
+        return Outcome(RunStatus.FAILED, "refund", "The payout failed.", wt, ctx,
+                       error_code="PAYOUT_FAILED")
     return _resolve(act, ticket, ResolutionType.REFUND, "refund",
                     f"Refund {number} of ₹{ctx['amount']} paid "
                     f"({settled.result['gateway_reference']}).", wt,

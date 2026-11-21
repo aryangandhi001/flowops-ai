@@ -12,13 +12,29 @@ ORD-1005 (CUST-1004, 3 x HW-SCN, delivered 2026-10-15, paid). Clock frozen at 20
 """
 
 import datetime as dt
-import re
 import uuid
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 import pytest
+from c_harness import (
+    AMBIGUOUS_TEXT,
+    DATED_TEXT,
+    EXPLAINED,
+    NOW,
+    REFUND_TEXT,
+    REFUND_UNDERSTOOD,
+    REPLACE_TEXT,
+    REPLACE_UNDERSTOOD,
+    Edge,
+    Harness,
+    candidate_delivered,
+    first_candidate,
+    option,
+    to_approval,
+    understanding,
+)
 from fastapi.testclient import TestClient
 from langgraph.types import Command
 from sqlalchemy import func, select
@@ -26,17 +42,12 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_clock
-from app.approvals.service import decide
 from app.core.clock import FrozenClock, SystemClock
 from app.core.config import get_settings
 from app.core.security import create_access_token
-from app.database.session import get_engine
 from app.evaluation.invariants import check_all
-from app.gateway.simulated import SimulatedGateway
-from app.llm.base import LlmRequest, LlmTimeout
-from app.llm.scripted import ScriptedClient
+from app.llm.base import LlmTimeout
 from app.models import (
-    ApprovalRequest,
     Escalation,
     LlmCall,
     RefundRequest,
@@ -50,15 +61,10 @@ from app.models.enums import (
     RefundStatus,
     RunStatus,
 )
-from app.tools.catalog import default_registry
 from app.tools.executor import ToolExecutor
 from app.workflows.config_c import graph as graph_module
 from app.workflows.config_c import nodes
 from app.workflows.config_c.checkpoint import make_checkpointer
-from app.workflows.config_c.driver import ConfigC
-
-NOW = dt.datetime(2026, 10, 20, 10, 0, tzinfo=dt.UTC)
-Edge = tuple[str, str]
 
 
 @pytest.fixture(autouse=True)
@@ -80,111 +86,9 @@ def checkpointer() -> Iterator[Any]:
     pool.close()
 
 
-# --- scripted model replies ----------------------------------------------------------------------
-
-def understanding(intent: str = "support.delivery_issue", **fields: Any) -> dict[str, Any]:
-    return {"intent": intent, **fields}
-
-
-def option(option_id: str | None) -> dict[str, Any]:
-    return {"option_id": option_id, "reason": "matches what the customer asked for"}
-
-
-def first_candidate(request: LlmRequest) -> dict[str, Any]:
-    """Pick the first id the sent schema offers (order-independent)."""
-    assert request.json_schema is not None
-    offered = request.json_schema["properties"]["choice_id"]["anyOf"][0]["enum"]
-    return {"choice_id": offered[0], "reason": "first listed"}
-
-
-def candidate_delivered(date: str) -> Any:
-    """Pick the listed candidate delivered on ``date`` (read from the prompt's facts)."""
-    def pick(request: LlmRequest) -> dict[str, Any]:
-        lines = [ln for ln in request.messages[0].content.splitlines() if date in ln]
-        assert len(lines) == 1, lines
-        return {"choice_id": re.search(r'"id": "([A-Z]+-\d+)"', lines[0]).group(1),  # type: ignore[union-attr]
-                "reason": f"delivered {date}"}
-    return pick
-
-
-EXPLAINED = {"explanation": "The request was handled as described in the summary."}
-
-
-# --- harness ------------------------------------------------------------------------------------
-
-@dataclass
-class Harness:
-    db: Session
-    checkpointer: Any
-    clock: FrozenClock = field(default_factory=lambda: FrozenClock(NOW))
-    edges: list[Edge] = field(default_factory=list)
-
-    def __post_init__(self) -> None:
-        self.gateway = SimulatedGateway(get_engine("app", test=True))
-        self.llm = ScriptedClient()
-
-    def config(self, llm: Any = "default") -> ConfigC:
-        """A new graph instance each call: resuming with a fresh one is a process restart."""
-        executor = ToolExecutor(default_registry(), clock=self.clock, gateway=self.gateway)
-        return ConfigC(executor, clock=self.clock, llm=self.llm if llm == "default" else llm,
-                       checkpointer=self.checkpointer,
-                       observe=lambda node, route: self.edges.append((node, route)))
-
-    def user(self, email: str) -> User:
-        found = self.db.scalar(select(User).where(User.email == email))
-        assert found is not None
-        return found
-
-    def run(self, text: str, *replies: Any, who: str = "support.agent1@flowops.local",
-            llm: Any = "default") -> WorkflowRun:
-        self.llm.push(*replies)
-        return self.config(llm).submit(self.db, actor=self.user(who), text=text)
-
-    def approval(self, run: WorkflowRun) -> ApprovalRequest:
-        found = self.db.scalar(select(ApprovalRequest)
-                               .where(ApprovalRequest.requested_by_run_id == run.id))
-        assert found is not None
-        return found
-
-    def decide(self, run: WorkflowRun, decision: str = "approve") -> None:
-        decide(self.db, approval_id=self.approval(run).id,
-               decider=self.user("finance.manager1@flowops.local"), decision=decision,
-               note=None, clock=self.clock)
-        self.db.commit()
-
-    def resume(self, run: WorkflowRun, *replies: Any) -> WorkflowRun:
-        self.llm.push(*replies)
-        return self.config().resume(self.db, run_id=run.id)     # new instance: a restart
-
-    def nodes(self, run: WorkflowRun) -> list[str]:
-        return list(self.db.scalars(select(WorkflowStep.node).where(WorkflowStep.run_id == run.id)
-                                    .order_by(WorkflowStep.seq)))
-
-
 @pytest.fixture
 def h(db: Session, checkpointer: Any) -> Harness:
     return Harness(db, checkpointer)
-
-
-# --- scenarios ----------------------------------------------------------------------------------
-
-REFUND_TEXT = ("ABC Technologies says one scanner kit on ORD-1001 arrived cracked. They want "
-               "their money back, not a replacement.")
-REFUND_UNDERSTOOD = understanding(order_numbers=["ORD-1001"], category="damaged_item",
-                                  preference="refund", product_skus=["HW-SCN"],
-                                  rejected_remedies=["replacement"], company_name=None)
-REPLACE_TEXT = "The barcode scanner kit from ORD-1005 arrived damaged"
-REPLACE_UNDERSTOOD = understanding(order_numbers=["ORD-1005"], category="damaged_item",
-                                   product_skus=["HW-SCN"])
-AMBIGUOUS_TEXT = "ABC Technologies says something arrived damaged"
-# Names something true of one order only (its delivery date), so a pick has evidence.
-DATED_TEXT = "ABC Technologies says the delivery of 2026-10-08 arrived damaged"
-
-
-def to_approval(h: Harness) -> WorkflowRun:
-    run = h.run(REFUND_TEXT, REFUND_UNDERSTOOD, option("refund"))
-    assert run.status == RunStatus.AWAITING_APPROVAL, run.outcome
-    return run
 
 
 @dataclass(frozen=True)

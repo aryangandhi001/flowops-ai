@@ -10,6 +10,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.errors import FlowOpsError
@@ -49,6 +50,14 @@ def register_error_handlers(app: FastAPI) -> None:
         code = {404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED"}.get(exc.status_code, "HTTP_ERROR")
         return problem(status=exc.status_code, code=code, title=str(exc.detail),
                        detail=str(exc.detail))
+
+    @app.exception_handler(OperationalError)
+    async def _database_unavailable(request: Request, exc: OperationalError) -> JSONResponse:
+        # 04 §errors: the database being unreachable is a 503, not a 500. No SQL in the response.
+        log.error("database_unavailable", path=request.url.path, exc_info=exc)
+        return problem(status=503, code="DEPENDENCY_UNAVAILABLE",
+                       title="A required dependency is unavailable",
+                       detail="the database is unavailable; retry later")
 
     @app.exception_handler(Exception)
     async def _unexpected(request: Request, exc: Exception) -> JSONResponse:
