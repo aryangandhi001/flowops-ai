@@ -48,6 +48,7 @@ export FLOWOPS_STORE=$HOME/flowops-store   # where large rebuildable files go (d
 source scripts/env.sh           # Python, PostgreSQL, caches and paths for this shell
 make bootstrap                  # micromamba env (Python, PostgreSQL, pgvector, uv), Python deps (uv.lock), npm deps
 make db-init                    # PostgreSQL cluster in .pgdata (port 5433), roles, dev + test DBs
+                                # (if the repo path is long, export PGDATA=$HOME/flowops-pgdata first)
 make migrate seed               # schema + the seed world
 make check                      # ruff, import contracts, mypy, pytest, dashboard typecheck/tests/build
 ```

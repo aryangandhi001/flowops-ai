@@ -34,7 +34,17 @@ OWNER="$(read_env FLOWOPS_DB_OWNER_USER)"; OWNER="${OWNER:-flowops}"
 APP="$(read_env FLOWOPS_DB_APP_USER)";     APP="${APP:-flowops_app}"
 SOCK_PSQL=(psql -h "$PGDATA" -U "$OWNER" -v ON_ERROR_STOP=1 -q)
 
+check_socket_path() {  # Unix sockets are limited to 107 bytes; PostgreSQL puts its socket in $PGDATA
+  local sock="$PGDATA/.s.PGSQL.$PGPORT"
+  if (( ${#sock} > 107 )); then
+    echo "PGDATA path too long for PostgreSQL's Unix socket (${#sock} > 107 bytes): $PGDATA" >&2
+    echo "Set a shorter PGDATA before sourcing scripts/env.sh, e.g. export PGDATA=\$HOME/flowops-pgdata" >&2
+    exit 1
+  fi
+}
+
 cmd_init() {
+  check_socket_path
   if [[ -f "$PGDATA/PG_VERSION" ]]; then
     echo "Cluster already exists in $PGDATA"; cmd_start; cmd_roles; return 0
   fi
@@ -81,6 +91,7 @@ SQL
 }
 
 cmd_start() {
+  check_socket_path
   if pg_ctl -D "$PGDATA" status >/dev/null 2>&1; then echo "PostgreSQL already running"; return 0; fi
   pg_ctl -D "$PGDATA" -l "$PGDATA/server.log" -w start >/dev/null
   echo "PostgreSQL running on localhost:$PGPORT"
