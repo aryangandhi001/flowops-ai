@@ -136,15 +136,16 @@ Two database roles divide the privileges (ADR-0014): the **owner** runs migratio
 the **application role** can only `SELECT`, `INSERT` and `UPDATE`, has no `DELETE` on any table,
 and only `INSERT`/`SELECT` on `audit_logs`. Chapter 4 covers the schema in full.
 
-## 2.6 Frontend architecture (Planned, Phase 8)
+## 2.6 Frontend architecture (Implemented · Tested, Phase 8)
 
 A React + TypeScript single-page app (Vite build), with TanStack Query for server state and
-React Router for navigation. Its TypeScript API types will be generated from the backend's
-OpenAPI schema, so the frontend cannot drift from the API contract. Ten views are specified:
+React Router for navigation. Its TypeScript API types are generated from the backend's
+OpenAPI schema (`make frontend-types`), and a test fails if they are stale, so the frontend
+cannot drift from the API contract. Ten views are specified:
 overview, task input, sales, support, finance, run timeline, approval queue, audit viewer with
 chain verification, benchmark dashboard, and errors/escalations (`08` Phase 8). The frontend
 holds no business logic and no secrets. It renders model-generated text as text, never as HTML.
-Chapter 15 will document the implementation.
+Chapter 15 documents the implementation.
 
 ## 2.7 LLM integration architecture (Implemented · Tested, Phase 4)
 

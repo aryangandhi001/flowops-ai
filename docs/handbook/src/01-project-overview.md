@@ -200,7 +200,7 @@ horizontal scaling; real customer data.
 | Learning experiments: tokenization, attention toy, LangChain comparison, LLM call trace | **Implemented** (isolated; not app code) | `experiments/`; Chapters 5, 6, 8 |
 | LangGraph orchestration (Config C) and basic tool loop (Config B) | **Implemented · Tested** with a scripted model; live smoke run on the local model done (C as designed; B wanders, §10.13) | `backend/app/workflows/config_c/`, `config_b/`; `test_config_c.py`, `test_config_b.py`, `test_bypass.py`; Chapters 9–10 |
 | FlowOps-Bench: scenarios, graders, oracles, reports | **Implemented · Tested**; 180 scenarios (121 held-out, hash-frozen); all three configurations measured on held-out (first runs): C 87.6 %, A 76.9 %, B 23.4 %; paired comparison (McNemar, bootstrap) fixed before the B/C held-out runs | `backend/app/evaluation/`; `benchmark/`; Chapter 12 §12.11 |
-| React dashboard | **Planned** (Phase 8) | — |
+| React dashboard (10 views, generated API types) | **Implemented · Tested** (Phase 8): 17 Vitest tests, UI-contract test, end-to-end check on a fresh seed (29/29); not yet run in a real browser | `frontend/`; `backend/tests/test_ui_contract.py`, `test_api_reads.py`; `scripts/ui_smoke.py`; Chapter 15 |
 | Docker Compose, CI | **Planned** (Phase 9) | — |
 
 ## 1.8 One end-to-end example

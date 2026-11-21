@@ -1,25 +1,207 @@
 # 15. Frontend Engineering
 
-> **Chapter status: not yet written.** The evidence for this chapter comes from **Phase 8**,
-> which has not started. Following the handbook's rule, nothing here is invented ahead of
-> the implementation. This page records what exists today and what the chapter will contain.
+> **Chapter status.** **Implemented · Tested** in Phase 8 (2026-11-21): a React + TypeScript
+> dashboard in `frontend/` with ten views, API types generated from the backend's OpenAPI
+> document, 17 component and client tests (Vitest), a backend "UI contract" test, and an
+> end-to-end check of every view's API calls on a freshly seeded database (29/29). **Not done:**
+> screenshots and a real-browser test run, because no browser tool was connected while this was
+> built (§15.9); resolving escalations from the UI (no resolve tool exists yet).
 
-## What exists today
+## 15.1 What the dashboard is for
 
-No frontend code exists. The plan (`08` Phase 8): React + TypeScript built with Vite, TanStack
-Query for server state, React Router, API types generated from the backend's OpenAPI schema, no
-hard-coded sample data (every view reads the API), model-generated text rendered as text only.
+The dashboard is the human side of FlowOps: where a person submits a request, watches what the
+system did and why, approves or rejects what needs four eyes, and checks the audit trail and
+the benchmark. It holds **no business logic and no secrets**. Every decision is made by the
+backend, so the dashboard is a viewer and a form, nothing more. That is deliberate. If the UI
+could compute a refund amount or skip an approval, the guarantees of Chapters 10–14 would depend
+on JavaScript running in a browser the business does not control.
 
-## What this chapter will cover
+| View | Route | Reads | Writes |
+|---|---|---|---|
+| Overview | `/` | `/metrics/summary` (auditors), `/workflow-runs` | — |
+| New task | `/new` | — | `POST /workflow-runs` (A or C); direct actions (ticket, refund, payment, lead) |
+| Runs | `/runs` | `/workflow-runs` (own runs, or all for auditors) | — |
+| Run timeline | `/runs/:id` | `/workflow-runs/{id}` | — |
+| Approval queue | `/approvals` | `/approvals?status=pending` (only what the role may decide) | `POST /approvals/{id}/decision` |
+| Sales / Support / Finance | `/sales` … | leads, opportunities, quotes; tickets, orders; invoices, refunds, credit notes | — |
+| Escalations | `/escalations` | `/escalations?status=` | — (read-only for now) |
+| Audit | `/audit` | `/audit-logs`, `/audit-logs/verify` | — |
+| Benchmark | `/benchmark` | `/benchmark/reports[/{id}]` | — (runs are CLI-only) |
 
-- Frontend architecture, React and TypeScript, component structure
-- API integration with generated types; state management (server state vs UI state)
-- Workflow visualization (run timeline: steps, tools, policies, approvals, verified result)
-- Approval queue, audit viewer with chain verification, benchmark dashboard, escalations
-- Error and loading states
-- Screenshots from the actual application
+## 15.2 Architecture
 
-Each concept will follow the teaching sequence of the specification: definition → why it
-exists → internal mechanism → data flow → mathematics where useful → example → how FlowOps
-uses it → common mistakes → failure scenarios and debugging → trade-offs → interview
-questions.
+```mermaid
+flowchart TB
+  U["Browser: React views"] --> Q["TanStack Query (server state: cache, refetch, pages)"]
+  Q --> C["api/client.ts (Bearer token, Idempotency-Key, problem+json → ApiError)"]
+  C --> P["Vite dev/preview proxy: /api → :8000 (one origin, no CORS)"]
+  P --> A["FastAPI: typed read models + the same executor for every write"]
+  A --> O["OpenAPI document"]
+  O -. "make frontend-types (openapi-typescript)" .-> T["src/api/schema.ts (generated types)"]
+  T -. "imported by" .-> U
+```
+
+*Figure 15.1 — The dashboard's data flow. The dotted path runs at build time: the backend's
+schema becomes the frontend's types, so a renamed field breaks `npm run typecheck`.*
+
+**Stack** (`frontend/package.json`): Vite 8, React 19, TypeScript 5.9 (strict, with
+`noUncheckedIndexedAccess`), TanStack Query 5, React Router 7, Vitest 5 with Testing Library.
+TypeScript is pinned to 5.9 because `openapi-typescript` requires TypeScript 5. No UI component
+library: plain CSS with a handful of tokens keeps the dependencies few (168 MB of
+`node_modules`) and nothing styles itself behind the code's back.
+
+**Server state vs UI state.** Data that lives in the database (runs, approvals, invoices) is
+*server state*. It belongs to TanStack Query, which caches it per query key, refetches it when
+the window regains focus, and gives every view `isPending` / `isError` / `data` for free.
+Values that exist only on the screen (the selected tab, a filter, a note typed into the approval
+card) are *UI state* in `useState`. Mixing the two, for example copying query results into
+component state, is the classic way to show stale data.
+
+## 15.3 Types generated from the API
+
+`04` promised that the frontend's types would be generated, "so the two cannot drift silently".
+Phase 8 had to earn that first. Most routes returned `dict[str, Any]`, which OpenAPI describes as
+"any object", and generated types would have been useless. Step 1 added Pydantic read models
+(`backend/app/schemas/views.py`) and `response_model`s to every route the dashboard uses, and a
+test checks that the OpenAPI document gives each dashboard read a typed schema.
+
+```ts
+// frontend/src/api/types.ts
+import type { components } from "./schema";      // generated by `make frontend-types`
+type S = components["schemas"];
+export type RunDetail = S["RunDetail"];
+export type InvoiceRow = S["InvoiceRow"];
+```
+
+Two checks keep the chain honest (`backend/tests/test_ui_contract.py`): the committed
+`frontend/openapi.json` must equal the live document (otherwise someone changed the API without
+running `make frontend-types`), and every path the frontend source calls must exist in the
+API, with that method.
+
+**Money is a string.** `"141600.10"` parsed as a JavaScript number becomes a binary float, and
+sums drift. The read models serialise money as strings (`Money` in `views.py`), and the UI only
+formats them, with Indian digit grouping (`₹1,41,600.00`), never parsing them (`components/states.tsx`).
+
+**What adding response models found.** The first full test run with them failed: an approval's
+`entity_id` is an integer in the database, but the read model said string. A validation error
+caught it, which is exactly what typed responses are for.
+
+## 15.4 The API client
+
+`frontend/src/api/client.ts` is 66 lines and does four things:
+
+1. adds `Authorization: Bearer <token>` (token in `sessionStorage`, gone when the tab closes);
+2. adds a fresh `Idempotency-Key` to every write, so a double click or a retried request runs
+   once (`04` §3);
+3. turns an RFC 9457 problem body into an `ApiError` with `status`, `code` and `detail`, so a
+   view can show `SELF_APPROVAL_FORBIDDEN` rather than "Error 403";
+4. reports an unreachable API as `NETWORK_ERROR` (status 0), not an unhandled rejection.
+
+Lists use **keyset pagination** (`?limit=&cursor=` → `{items, next_cursor}`). `CursorTable` wraps
+TanStack Query's `useInfiniteQuery` and shows an "Older" button. Offset pagination would skip or
+repeat rows as new ones arrive. Workflow runs have UUID keys, so their cursor is
+`started_at|id`.
+
+## 15.5 The run timeline
+
+The run timeline (`views/RunTimeline.tsx`) is the view that explains FlowOps. For one run it
+shows:
+
+- the request, status, configuration, workflow and intent, and any error code;
+- every **step** with its status, duration and the facts it recorded (`output_summary`: what was
+  extracted, which customer and order were found);
+- every **tool execution** with its status, error code and the **policy versions** applied
+  (`support.refund_auto_approve_limit_inr@1`);
+- **approvals** (with amounts) and **escalations**;
+- the **result**: "Verified against the database" (from the `verify` step), or the problems
+  found, then the summary and the model's explanation.
+
+Model output is rendered as **text only**: React escapes strings, and the code never uses
+`dangerouslySetInnerHTML`. A test feeds an explanation containing `<img src=x onerror=…>` and
+checks that it appears as text and that no `img` element exists.
+
+## 15.6 Approvals in the UI
+
+`ApprovalCard` (`views/Approvals.tsx`) shows the action, the amount, the reason, the required
+role and the expiry, with a note field and two buttons. On success it shows the decision and the
+resumed run's new status, with a link to the run. On failure it shows the API's code and detail
+and **keeps the buttons**, so the person can see why (e.g. `SELF_APPROVAL_FORBIDDEN`) and nothing
+is silently lost. The queue lists only approvals the user's role may decide. The rules
+themselves (four eyes, payload binding, single use, expiry) are enforced by the backend
+(Chapter 14 §14.4); the UI never decides who may approve.
+
+## 15.7 Development sign-in
+
+There are no passwords: `POST /auth/dev-token` issues a token for a seeded email, outside
+`prod` only. The sign-in screen and the sidebar both say "Development sign-in (no passwords).
+Not production auth." The navigation hides views the role cannot read, purely as a
+convenience. The API refuses them anyway (a support agent gets 403 on the audit log; the
+end-to-end check asserts it).
+
+**A clock lesson.** The seed world is dated 2026-10-20. On 21 November every seeded order is
+outside the 30-day return window, so a demo refund is correctly policy-denied. Phase 8 added
+`FLOWOPS_FROZEN_NOW`, a dev/test-only setting (refused in `prod`) that pins the API's business
+clock. The first try broke sign-in: tokens were stamped with the frozen date, and the JWT
+library checks expiry against real time. Token lifetimes are **security time**, so they now
+always use the real clock, while return windows and approval expiries use the business clock.
+
+## 15.8 Loading, empty and error states
+
+Every view handles four states, because every API call can be slow, empty or refused:
+`Loading` (a `role="status"` line), `Empty` (says what would appear and, where useful, how to
+create it), `ErrorBox` (`role="alert"`, the API's code and detail, never a stack trace) and the
+data. Status values appear as coloured badges with a word, never colour alone.
+
+## 15.9 How it was tested
+
+| Check | What it proves | Where |
+|---|---|---|
+| Vitest: run timeline ×5 | steps with durations and facts; tool calls with policy versions; approval amounts; "verified" or the problems; model text never becomes HTML | `src/test/RunTimeline.test.tsx` |
+| Vitest: approval actions ×3 | approve with note → resumed run shown; reject; a refused decision shows the code and keeps the buttons; `Idempotency-Key` sent | `src/test/Approvals.test.tsx` |
+| Vitest: client ×4, money ×5 | token, idempotency key only on writes, problem+json mapping, network errors, query strings; Indian grouping from strings | `src/test/client.test.tsx` |
+| `tsc` strict + `vite build` | the whole app type-checks against the generated API types | `make frontend-check` (part of `make check`) |
+| UI contract (pytest) | `openapi.json` is current; every path the frontend calls exists | `backend/tests/test_ui_contract.py` |
+| Read API (pytest, 22) | shapes, money strings, 401/403, keyset walk, report listing, frozen clock | `backend/tests/test_api_reads.py` |
+| End-to-end on a fresh seed | 29/29: built page and bundle served; every view's reads; New task → approval (own approval refused) → paid refund → verified timeline; metrics; audit chain | `scripts/ui_smoke.py` (run 2026-11-21 20:33) |
+
+**What is not tested:** the views running in a real browser. Component tests use jsdom, and the
+end-to-end check calls the same API routes through the same proxy but does not click buttons.
+No browser automation tool was connected in this session, so there are no screenshots yet.
+Adding Playwright (or using a connected browser) is the next step and is listed in Chapter 18.
+
+## 15.10 Common mistakes
+
+- Putting business rules in the frontend ("hide the approve button above ₹10,000"). Hiding is a
+  convenience; only the server decides.
+- Hand-writing API types. They drift, and the UI shows blanks instead of failing the build.
+- Parsing money into a JavaScript number.
+- Copying server data into `useState`, which goes stale; let the query cache own it.
+- Rendering model output with `dangerouslySetInnerHTML`.
+- Showing "Something went wrong" instead of the API's problem code.
+- Using the business clock for token expiry.
+
+## 15.11 Interview questions for this chapter
+
+1. *How do you keep a TypeScript frontend in sync with a Python API?* Generate the types from the
+   API's OpenAPI document (`openapi-typescript`), commit them, and add a test that fails when the
+   committed schema is stale or when the frontend calls a path that does not exist. That only
+   works if the API declares response models; untyped `dict` responses generate `any`.
+2. *What is the difference between server state and UI state?* Server state lives in the
+   database and can change without the user (runs, approvals); it belongs to a cache with
+   refetching (TanStack Query). UI state exists only on screen (tabs, filters, a typed note) and
+   lives in the component.
+3. *Why send money as strings?* JSON numbers become binary floats in JavaScript; `0.1 + 0.2` is
+   not `0.3`. Strings keep the exact decimal, and the UI only formats them.
+4. *How does your UI prevent double submission of a payment?* Every write carries a fresh
+   `Idempotency-Key`; the backend replays the stored result for a repeated key instead of
+   running the action again.
+5. *Where are approvals enforced, the UI or the API?* The API: role, four eyes, payload binding,
+   single use and expiry are checked by the executor and the database. The UI shows the queue
+   filtered by role and displays the API's refusal, e.g. `SELF_APPROVAL_FORBIDDEN`.
+6. *How do you render LLM-generated text safely in React?* As text: React escapes strings; never
+   use `dangerouslySetInnerHTML`. Test it with an HTML payload.
+7. *Why keyset pagination for the lists?* Offset pagination skips or repeats rows when new rows
+   arrive between pages; a cursor on an indexed key does not, and it stays fast on large tables.
+8. *What did freezing the clock teach you?* Business time and security time are different
+   clocks. Return windows can be simulated; token expiry must use real time, or every token
+   looks expired.

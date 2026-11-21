@@ -21,7 +21,7 @@
 2.3 G
 2.4 G
 2.5 G
-2.6 R   frontend: planned
+2.6 G   frontend architecture
 2.7 M   LLM integration architecture
 2.8 M   orchestration (Config C)
 2.9 G
@@ -210,6 +210,18 @@
 14.7 G
 14.8 M  injection corpus, compromised model
 14.9 G
+
+15.1 M  what the dashboard is for
+15.2 M  architecture, server vs UI state
+15.3 M  types generated from the API
+15.4 G
+15.5 M  the run timeline
+15.6 G
+15.7 G  dev sign-in; business vs security time
+15.8 G
+15.9 M  how it was tested (and what not)
+15.10 G
+15.11 G
 
 16.1 R  versions
 16.2 G

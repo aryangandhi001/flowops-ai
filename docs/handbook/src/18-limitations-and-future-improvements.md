@@ -17,7 +17,7 @@ scored 87.6 %, A 76.9 % and B 23.4 %. B and C ran on the same local `qwen2.5:3b`
   would probably lift B more than C, so the 64-point gap is not a constant;
 - A's citable result is from an older commit than B's and C's (§12.16).
 
-Phase 7 (hardening) is done (Chapter 13 §13.11). Still missing: a UI (Phase 8), Docker and CI (Phase 9). One more caveat on the numbers: held-out SAL-040 became unpassable after the D7 lead rule; it failed under all three configurations, so the paired comparison is unchanged (Chapter 12 §12.16).
+Phase 7 (hardening) is done (Chapter 13 §13.11). The dashboard (Phase 8) exists but has not been run in a real browser by a test. Still missing: Docker and CI (Phase 9). One more caveat on the numbers: held-out SAL-040 became unpassable after the D7 lead rule; it failed under all three configurations, so the paired comparison is unchanged (Chapter 12 §12.16).
 Chapter 1 §1.7 is the authoritative status list.
 
 ## 18.2 Current limitations
@@ -40,6 +40,8 @@ Chapter 1 §1.7 is the authoritative status list.
 | No reranker; hybrid RRF weak at rank 1 on paraphrases (0.214) | Not built yet | First retrieved chunk is often not the best | Yes; top-5 recall is 0.900 | Cross-encoder reranker, weighted fusion, measured on the same set | Extra model call per query |
 | Grounding checks are string checks | Cheap and deterministic | A sentence can be wrong without a wrong id or amount | Yes, combined with closed schemas | LLM-judge or entailment check (measured) | Cost, a second model |
 | Prompt caching not enabled | Not needed for a local model | Repeated 619-token system prompts are re-processed | Yes locally | Cache breakpoints on paid providers | Small |
+| Dashboard not tested in a real browser; no screenshots | No browser automation tool was connected while it was built | A rendering bug that jsdom does not show could ship | Yes, for a local MVP | Playwright tests for the run timeline and approval flow; screenshots for Chapter 15 | Small; adds a browser download (~150 MB, on D:) |
+| Escalations cannot be resolved from the dashboard | No `resolve_escalation` tool yet; a resolution is a write and must go through the executor | People see the queue but resolve elsewhere | Yes | A tool + `POST /escalations/{id}/resolve` (`04` §2.5) | Small |
 | Benchmark run with one local 3B model; A's citable run from an older commit | 4 GB GPU; each held-out split can be used clean only once (D6) | The C vs B gap may shrink with a stronger model; A vs C (10.7 points) carries a commit caveat | Yes, stated beside every result | A fresh held-out set, then B and C on a stronger model and A re-run on the same commit | Writing ~120 new scenarios; GPU time |
 
 ## 18.3 Technical debt (known, tracked)

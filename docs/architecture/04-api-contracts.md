@@ -167,3 +167,22 @@ window (documented limitation).
 A workflow that ends `escalated`, `rejected` or `needs_clarification` returns **201 with that
 status**, not an HTTP error. The request was handled correctly; the business outcome is the
 answer.
+
+## Phase 8 implementation notes (2026-11-21)
+
+- **Implemented reads** (`backend/app/api/routes/reads.py`, typed by `backend/app/schemas/views.py`):
+  `GET /workflow-runs` (own runs; all for `audit.read` or admin), `/sales/leads`,
+  `/sales/opportunities`, `/sales/quotes`, `/orders`, `/support/tickets`, `/finance/invoices`
+  (with `outstanding`), `/finance/refunds`, `/finance/credit-notes`, `/escalations`
+  (any domain read permission), `/audit-logs` (filters `entity_type`, `entity_id`, `run_id`),
+  `/benchmark/reports` and `/benchmark/reports/{id}` (only files the listing returns; run and
+  comparison reports). Not yet: the per-item `/{collection}/{number}` reads, `/policies`,
+  `/knowledge/search`, `/escalations/{id}/resolve`, `/workflow-runs/{id}/cancel`.
+- **Pagination amended:** `?limit=&cursor=` returns `{items, next_cursor}` instead of
+  `before_id`/`next_before_id`, because workflow runs have UUID keys and page on
+  `started_at|id`. Integer-keyed lists use the id as the cursor. A malformed cursor is a 400
+  `VALIDATION_ERROR`.
+- **Response models** on the run, approval, audit-verify, metrics and direct-action routes, so
+  the generated TypeScript types are exact; money is serialised as a string with two decimals.
+- **Development clock:** `FLOWOPS_FROZEN_NOW` (dev/test only; refused in prod) pins the business
+  clock, e.g. to the seed world's date. Token issuance always uses the real clock.

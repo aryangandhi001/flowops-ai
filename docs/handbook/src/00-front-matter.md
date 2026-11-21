@@ -8,9 +8,9 @@ supplies the evidence, and what (if anything) already exists.
 
 **Edition of this build:** Phases 1–6 of 10 are complete: architecture, backend and database,
 deterministic workflows with Config A, the LLM layer with retrieval, Config C on LangGraph and
-the Config B baseline, FlowOps-Bench, and the Phase 7 hardening. 1,105 automated tests pass against real PostgreSQL. On
+the Config B baseline, FlowOps-Bench, and the Phase 7 hardening. 1,130 backend tests pass against real PostgreSQL, plus 17 dashboard tests. On
 the 121 held-out scenarios (B and C on the local `qwen2.5:3b`): **C 87.6 %, A 76.9 %, B 23.4 %**
-(Chapter 12 §12.15). Not yet: a frontend, Docker and CI. Every statement
+(Chapter 12 §12.15). Phase 8 added the React dashboard (Chapter 15). Not yet: Docker and CI (Phase 9). Every statement
 below is meant to be true of the repository at the commit this edition was built from.
 
 ## Three volumes, and what to read first
@@ -57,8 +57,8 @@ MVP claim.
 | Chapters 5–8 | LLM fundamentals, practical LLM engineering, RAG, LangChain: **written for Phase 4** |
 | Chapters 9–10 | LangGraph and agentic AI: **written for Phase 5** |
 | Chapter 11 | The three business workflows and Config A: **written for Phase 3** |
-| Chapters 12–14 | Evaluation, reliability, security: methodology and the parts that exist are written now; results and the rest follow Phases 3–7 |
-| Chapter 15 | Frontend: Phase 8 |
+| Chapters 12–14 | Evaluation, reliability, security: **written through Phase 7** |
+| Chapter 15 | Frontend: **written for Phase 8** |
 | Chapters 16–18 | Technology choices, deployment, limitations: written for what exists, extended each phase |
 | Chapters 19–22 | Interview preparation, project explanation, learning roadmap, glossary and references: grow every phase |
 | Appendices A–F (Reference Volume) | The complete architecture documents, all ADRs, a database catalog generated from the live schema, a test inventory generated from the test suite, the development log, and the phase-to-chapter plan |

@@ -1,0 +1,8 @@
+flowchart TB
+  U["Browser: React views"] --> Q["TanStack Query (server state: cache, refetch, pages)"]
+  Q --> C["api/client.ts (Bearer token, Idempotency-Key, problem+json → ApiError)"]
+  C --> P["Vite dev/preview proxy: /api → :8000 (one origin, no CORS)"]
+  P --> A["FastAPI: typed read models + the same executor for every write"]
+  A --> O["OpenAPI document"]
+  O -. "make frontend-types (openapi-typescript)" .-> T["src/api/schema.ts (generated types)"]
+  T -. "imported by" .-> U
