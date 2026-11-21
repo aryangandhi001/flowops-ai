@@ -176,7 +176,8 @@ def new_lead(rec: RunRecorder, act: Actions, p: Parsed) -> Outcome:
         st.output = {"create_lead": lead.status, "error_code": lead.error_code}
         if lead.error_code == "DUPLICATE_RECORD":
             return Outcome(RunStatus.COMPLETED, "flag_duplicate_lead",
-                           "An open lead already exists; nothing was created.", wt,
+                           "A lead for this company and product is already open or in "
+                           "progress; nothing was created.", wt,
                            {"detail": lead.detail})
         if not lead.succeeded:
             return _refused(lead, act, wt, ("company", p.company_name), "sales_manager")

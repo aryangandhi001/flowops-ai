@@ -167,6 +167,13 @@ stateDiagram-v2
   disqualified --> [*]
 ```
 
+Dedup before `create_lead` refuses (`DUPLICATE_RECORD`) when the same company and product
+already has an open lead (`new`/`qualified`, also enforced by `uq_leads_open_company_product`)
+**or** a `converted` lead whose opportunity is still open (`prospecting`/`quoted`): a
+resubmitted lead for a deal in progress must not open a second lead and opportunity. After that
+opportunity is `won` or `lost`, a new lead is allowed (added 2026-11-19 for dev scenario CRS-008,
+owner decision D7).
+
 Qualification score (deterministic, 0–100): company resolved (20), contact identified (20),
 product identified (20), quantity stated (20), budget stated and ≥ 70% of list value
 (20). The weights are configuration, and they are deliberately simple and explainable.

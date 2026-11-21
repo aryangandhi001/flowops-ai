@@ -25,6 +25,7 @@ export UV_PYTHON="$FLOWOPS_CONDA_ENV/bin/python3.12"
 export NPM_CONFIG_CACHE="$FLOWOPS_STORE/cache/npm"
 export HF_HOME="$FLOWOPS_STORE/cache/huggingface"
 export FASTEMBED_CACHE_PATH="$FLOWOPS_STORE/cache/fastembed"
+export MYPY_CACHE_DIR="$FLOWOPS_STORE/cache/mypy"   # keeps ~55 MB off the nearly full /home
 export OLLAMA_MODELS="$FLOWOPS_STORE/ollama/models"
 
 # PostgreSQL (local, user-space). Data on ext4; port 5433 avoids clashing with any system server.

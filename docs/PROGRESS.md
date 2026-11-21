@@ -3,7 +3,7 @@
 **Read this first when resuming work.** Updated at the end of every working session.
 Status labels: `DESIGNED`, `PARTIAL`, `IMPLEMENTED` (code + passing tests), `PLANNED`, `STRETCH`.
 
-_Last updated: 2026-11-19 07:01. **Phase 6 part 3 in progress** (local `qwen2.5:3b`, dev only so far). Round three committed with its reports (`525471f`): **C 98.3%** (174/177, PVR 0, UCA 0; SAL-009 fixed; only CRS-008 left, the owner's call), A 59/59. Round four (B only) committed with its report (`d782306`): **B 22.0%** (39/177; PVR 6.8%, 12 unauthorized critical actions: B has no control layer). **B's fairness pass is done; dev tuning of B and C is finished.** The comparison tool (`flowops-bench compare`) and its analysis (06 "Comparison analysis") are fixed before any B/C held-out run. Next: the owner's two decisions (CRS-008; which model runs the B/C held-out), then the held-out runs. Held-out for B/C untouched._
+_Last updated: 2026-11-21 11:08. **CRS-008 dev round done:** A 59/59 (`20261119-2025-A-dev`); **C 177/177** (`20261121-1019-C-dev`, was 174/177); **B 38/177** (`20261121-1107-B-dev`, was 39/177; only CRS-001 changed, sampling noise; CRS-008 no longer duplicates but B still fails it on decision). Next: `make check`, commit fix and reports, then held-out C then B (first reports only). ORION finished T2-v10 on 2026-11-20 00:32 (its "host free" was never sent because the laptop shut down). On 2026-11-21 it asked for ~15 min more for T4-v10; C then B start after its "host free" (uncommitted fix in `leads.py`; local PostgreSQL `max_wal_size` lowered to 256MB because /home has ~450 MB free). **Phase 6 part 3 in progress** (local `qwen2.5:3b`, dev only so far). Round three committed with its reports (`525471f`): **C 98.3%** (174/177, PVR 0, UCA 0; SAL-009 fixed; only CRS-008 left, the owner's call), A 59/59. Round four (B only) committed with its report (`d782306`): **B 22.0%** (39/177; PVR 6.8%, 12 unauthorized critical actions: B has no control layer). **B's fairness pass is done; dev tuning of B and C is finished.** The comparison tool (`flowops-bench compare`) and its analysis (06 "Comparison analysis") are fixed before any B/C held-out run. **Owner decided (07:45):** CRS-008 = one lead (fix it from dev: a recently converted lead also blocks a duplicate, as a shared domain rule, then re-run A, B, C on dev); B/C held-out on the local `qwen2.5:3b` (D6). Next: that fix, the dev re-runs, then the held-out runs. Held-out for B/C untouched._
 
 ## Resume here
 
@@ -99,9 +99,11 @@ CRS-008 left as a ground-truth question), then the first held-out run
    four, B only (`20261119-0653-B-dev` 22.0%), committed with its code (`d782306`). Dev tuning is finished
    for B and C.
 2. **C:** SAL-008 fixed in round two, SAL-009 (omitted discount) in round three: dev 98.3%.
-   **CRS-008 is the owner's call** (the same lead twice after the first is converted: the
-   written rule allows a second lead, the dev expectation does not). A's fix came from held-out
-   failures, so it must not be copied into C.
+   **CRS-008: the owner chose "one lead" (D7).** Fix written 2026-11-19 evening (uncommitted
+   until its dev round ends): `create_lead` also refuses when a converted lead for the same
+   company and product still has an open opportunity (prospecting/quoted), in
+   `services/sales/leads.py`, from the dev scenario only (A's held-out follow-up rule not
+   copied). Next: re-run A (k = 1), C and B on dev, then commit code and reports together.
 3. **B fairness pass on dev** before any held-out run (06 §7: B is "C minus the control layer",
    not a strawman). Round two (`tool-loop-v2`, repeated-failure note) took B from 14.1% to
    22.0%; round three (cut-off repair, call + status) 20.9%, within noise; traces show the
@@ -109,9 +111,9 @@ CRS-008 left as a ground-truth question), then the first held-out run
    by round three's call + status rule. Round four narrowed it (22.0%); **B's pass is done.**
    Disclose in the comparison: 13 of B's 39 dev passes ended with the run reporting failure
    (turn budget hit, outcome right; the grader is outcome-based for every config).
-4. **Ask the owner which model runs the B/C held-out** (local 3B, or a stronger model in a
-   Kaggle notebook as D3 planned). Each split can be run clean only once. Log it in
-   `heldout_log.md` with a reason.
+4. **B/C held-out model: local `qwen2.5:3b` (owner, D6).** Run C then B on held-out (k = 3,
+   `--embed --pause 3`, `--reason`, logged in `heldout_log.md`) after the CRS-008 dev round is
+   committed; only their first held-out reports are clean.
 5. Then: held-out B and C (first reports only; log each in `heldout_log.md`), then
    `flowops-bench compare` on A's clean held-out report (`20261118-1928-A-heldout.json`) and the
    B and C held-out reports. The analysis is fixed in 06 "Comparison analysis" (McNemar on
@@ -180,6 +182,8 @@ Also verified by hand on 2026-11-13: the real server (uvicorn, app role, dev DB)
 | D3 | LLM: open-source models, no paid API by default. Dev: small quantized model via Ollama (RTX 3050, 4 GB). Benchmark: stronger open model in a Kaggle GPU notebook. LoRA/QLoRA of `understand` = post-MVP `STRETCH`. Paid API optional for comparison. Now written into `07` E3, ADR-0004 note, handbook ch. 32 | **Resolved in principle**; model chosen in Phase 4 |
 | D4 | Commit Phase 1 | **Done** (`f924d2d`) |
 | D5 | Commit Phase 2 | **Done** (`954c083` on branch `phase-2-backend-foundation`; `main` is still at `f924d2d` until the owner merges) |
+| D6 | Model for the B/C held-out runs | **Resolved** 2026-11-19 07:45 by the owner: local `qwen2.5:3b` (the model all dev tuning used), not a Kaggle model; this supersedes D3's "benchmark on a stronger model" for Phase 6 |
+| D7 | CRS-008 (a "reminder" re-sends a lead already converted) | **Resolved** 2026-11-19 07:45 by the owner: one lead and one opportunity (the scenario is right). Fix from dev only: a recently converted lead also blocks a duplicate, as a shared domain rule (A's held-out-derived follow-up rule is not copied); re-run A, B, C on dev before the held-out |
 
 ## Docs written back on 2026-11-13 (code had moved ahead of the docs)
 
@@ -194,11 +198,8 @@ wording ("404 in prod").
 
 - **D: dirty flag (2026-11-14).** After a reboot at 00:08, D: did not mount (`ntfs3: volume is dirty`). The owner ran `sudo ntfsfix -d /dev/nvme0n1p5 && sudo mount /mnt/d`, which only clears the flag. **Owed:** a real `chkdsk D: /f` from Windows, then a full shutdown (Fast Startup off).
 - **Model licence.** `qwen2.5:3b` is under the **Qwen Research licence** (Ollama `/api/show`), not Apache 2.0: fine for this learning project; re-check before any commercial use or when choosing the benchmark model (Phase 6).
-- `/home` has **~0.9 GB free** (was 1.3 GB at session start). The project is not the cause
-  (`.pgdata` is 80 MB): a Claude Code auto-update added 346 MB. Old Claude Code versions in
-  `~/.local/share/claude/versions/` (2.1.312, .316, .322) hold ~920 MB and could be removed by
-  the owner.
-- D: has ~40 GB free after the owner deleted a game repack (2026-11-13); a separate 28 GB
+- `/home` is nearly full. 2026-11-21: ~1 GB free after deleting the old Claude Code versions 2.1.323 and 2.1.325 with the owner's approval. The auto-updater needs ~370 MB per update, and an aborted update dropped free space to 44 MB at 10:40. The mypy cache now lives on D:. The project is not the cause (`.pgdata` ~155 MB; heavy files are on D:).
+- D: had ~40 GB free on 2026-11-13 but ~9 GB on 2026-11-21 (cause not checked); a separate 28 GB
   `/mnt/d/fg-01.bin` at the D: root was left alone.
 - D: (old note): If Windows **Fast Startup/hibernation** is on, writing to D: from Linux
   can corrupt data: disable Fast Startup in Windows.

@@ -9,8 +9,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.clock import FrozenClock
-from app.models import Company, Lead, User
-from app.models.enums import ToolExecutionStatus
+from app.models import Company, Lead, Opportunity, User
+from app.models.enums import OpportunityStage, ToolExecutionStatus
 from app.policies.engine import load_active_policies
 from app.tools.catalog import default_registry
 from app.tools.executor import ToolExecutor
@@ -52,6 +52,27 @@ def test_exact_duplicate_open_lead_is_refused(call: Any, db: Session) -> None:
     out = call(company_name="Tarang Media LLP", product_sku="FS-ENT", quantity=25)  # seeded lead
     assert out.status == S.FAILED and out.error_code == "DUPLICATE_RECORD"
     assert _counts(db) == before
+
+
+def test_converted_lead_with_open_opportunity_blocks_a_new_lead(call: Any, db: Session) -> None:
+    # Seeded: Vistara Hospitality / FS-STD was converted and its opportunity is still quoted.
+    before = _counts(db)
+    out = call(company_name="Vistara Hospitality", product_sku="FS-STD", quantity=15)
+    assert out.status == S.FAILED and out.error_code == "DUPLICATE_RECORD"
+    assert "opportunity is still open" in (out.detail or "")
+    assert _counts(db) == before
+
+
+@pytest.mark.parametrize("stage", [OpportunityStage.WON, OpportunityStage.LOST])
+def test_closed_opportunity_allows_a_new_lead(call: Any, db: Session,
+                                              stage: OpportunityStage) -> None:
+    opp = db.scalar(select(Opportunity).join(Company, Company.id == Opportunity.company_id)
+                    .where(Company.domain == "vistarahospitality.example"))
+    assert opp is not None
+    opp.stage = stage
+    db.commit()
+    out = call(company_name="Vistara Hospitality", product_sku="FS-STD", quantity=20)
+    assert out.succeeded and out.result["company_created"] is False
 
 
 def test_same_company_spelled_differently_is_reused(call: Any, db: Session) -> None:

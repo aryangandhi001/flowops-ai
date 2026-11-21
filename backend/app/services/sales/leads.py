@@ -9,6 +9,13 @@ Three layers, from cheapest to most authoritative:
    escalates ``possible_duplicate`` to a human.
 3. **Open-lead uniqueness** in the database (``uq_leads_open_company_product``): even two racing
    requests cannot both create an open lead for the same company and product.
+
+A lead that was already **converted** also blocks a new one while its opportunity is still open
+(``prospecting`` or ``quoted``): a resubmitted or "reminder" lead for a deal already in progress
+must not open a second lead and a second opportunity. Once that opportunity is won or lost, a new
+lead for the same company and product is real new business and is allowed. The open opportunity is
+the deterministic meaning of "converted recently": row timestamps use the database clock, not the
+request's business time, so a time window would be unreliable.
 """
 
 from dataclasses import dataclass
@@ -19,11 +26,12 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import DuplicateRecordError, NotFoundError, PossibleDuplicateError
 from app.core.text import normalize_company_name
-from app.models import Company, Contact, Lead, Product
-from app.models.enums import LeadStatus
+from app.models import Company, Contact, Lead, Opportunity, Product
+from app.models.enums import LeadStatus, OpportunityStage
 
 FUZZY_THRESHOLD = 0.4          # trigram similarity; "abc tech" ~ "abc technologies"
 OPEN_LEAD = (LeadStatus.NEW, LeadStatus.QUALIFIED)
+OPEN_OPPORTUNITY = (OpportunityStage.PROSPECTING, OpportunityStage.QUOTED)
 
 
 @dataclass(frozen=True)
@@ -94,6 +102,16 @@ def create_lead(session: Session, *, company: Company, contact: Contact | None, 
         raise DuplicateRecordError(
             f"an open lead already exists for {company.name} and {product.sku}",
             extra={"lead_id": open_lead.id})
+    in_progress = session.execute(
+        select(Lead.id, Opportunity.id).join(Opportunity, Opportunity.lead_id == Lead.id)
+        .where(Lead.company_id == company.id, Lead.product_id == product.id,
+               Lead.status == LeadStatus.CONVERTED, Opportunity.stage.in_(OPEN_OPPORTUNITY))
+        .limit(1)).first()
+    if in_progress is not None:
+        raise DuplicateRecordError(
+            f"a lead for {company.name} and {product.sku} was already converted and its "
+            f"opportunity is still open",
+            extra={"lead_id": in_progress[0], "opportunity_id": in_progress[1]})
     lead = Lead(company_id=company.id, contact_id=contact.id if contact else None,
                 product_id=product.id, quantity=quantity, budget_amount=budget, source=source,
                 status=LeadStatus.NEW, created_by=created_by)
