@@ -12,7 +12,7 @@ from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
-from app.core.clock import Clock, SystemClock
+from app.core.clock import Clock, FrozenClock, SystemClock
 from app.core.config import Settings, get_settings
 from app.core.errors import ForbiddenError, UnauthenticatedError
 from app.core.security import Permission, decode_access_token, has_permission
@@ -22,8 +22,10 @@ from app.models import User
 _bearer = HTTPBearer(auto_error=False)   # we raise our own 401 in problem+json form
 
 
-def get_clock() -> Clock:
-    return SystemClock()
+def get_clock(request: Request) -> Clock:
+    """The real clock, or the dev/test ``FLOWOPS_FROZEN_NOW`` (refused in prod by Settings)."""
+    frozen = request.app.state.settings.frozen_now
+    return FrozenClock(frozen) if frozen is not None else SystemClock()
 
 
 def get_session(request: Request) -> Iterator[Session]:

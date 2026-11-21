@@ -151,3 +151,31 @@ def test_the_openapi_document_types_every_dashboard_read(client: TestClient) -> 
                  "/api/v1/benchmark/reports/{report_id}"):
         schema = paths[path]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
         assert schema != {}, path
+
+
+def test_a_frozen_clock_is_dev_only_and_used_by_the_api(settings: Any, db: Session) -> None:
+    import datetime as dt
+
+    from app.api.deps import get_session, get_unit_session
+    from app.core.config import Settings
+    from app.main import create_app
+
+    frozen = dt.datetime(2026, 10, 20, 10, 0, tzinfo=dt.UTC)
+    base = settings.model_dump()
+    with pytest.raises(ValueError, match="dev/test only"):
+        Settings(**{**base, "env": "prod", "frozen_now": frozen})
+    with pytest.raises(ValueError, match="timezone"):
+        Settings(**{**base, "frozen_now": frozen.replace(tzinfo=None)})
+    app = create_app(Settings(**{**base, "frozen_now": frozen}))
+    app.dependency_overrides[get_session] = lambda: db
+    app.dependency_overrides[get_unit_session] = lambda: db
+    with TestClient(app) as c:
+        run = c.post("/api/v1/workflow-runs", headers=auth(db, "support.agent1"), json={
+            "request_text": "ORD-1001: one scanner kit cracked, refund please"}).json()
+        issued = c.post("/api/v1/auth/dev-token", json={"email": "sales.rep1@flowops.local"})
+        me = c.get("/api/v1/me", headers={
+            "Authorization": f"Bearer {issued.json()['access_token']}"})
+    # Tokens use the real clock: one issued while the business clock is frozen still works.
+    assert me.status_code == 200, me.text
+    assert run["started_at"].startswith("2026-10-20")       # the frozen day, not today
+    assert run["status"] == "awaiting_approval"              # inside the seed's return window

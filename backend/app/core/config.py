@@ -6,11 +6,12 @@ Database URLs are *built* from parts with SQLAlchemy's ``URL.create`` instead of
 formatting, which handles escaping of special characters in passwords.
 """
 
+import datetime as dt
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
@@ -48,6 +49,9 @@ class Settings(BaseSettings):
 
     # LLM (Phase 4)
     llm_provider: Literal["none", "scripted", "openai_compatible", "anthropic"] = "none"
+    # Dev/test only: pin the API clock, e.g. to the seed world's date (2026-10-20T10:00:00+00:00),
+    # so return windows and expiries behave as the fixtures describe. Refused in prod.
+    frozen_now: dt.datetime | None = None
     llm_model: str = ""
     llm_base_url: str = ""
     llm_api_key: SecretStr = SecretStr("")
@@ -64,6 +68,15 @@ class Settings(BaseSettings):
         if len(value.get_secret_value()) < 32:
             raise ValueError("FLOWOPS_JWT_SECRET must be at least 32 characters")
         return value
+
+    @model_validator(mode="after")
+    def _no_frozen_clock_in_prod(self) -> "Settings":
+        if self.frozen_now is not None:
+            if self.env == "prod":
+                raise ValueError("FLOWOPS_FROZEN_NOW is for dev/test only")
+            if self.frozen_now.tzinfo is None:
+                raise ValueError("FLOWOPS_FROZEN_NOW needs a timezone offset")
+        return self
 
     def database_url(self, *, role: DbRole = "app", test: bool = False) -> URL:
         user, password = (

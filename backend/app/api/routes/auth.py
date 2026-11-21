@@ -8,7 +8,8 @@ dashboard and tests can act as different roles. It is not production authenticat
 from fastapi import APIRouter
 from sqlalchemy import select
 
-from app.api.deps import ClockDep, CurrentUser, SessionDep, SettingsDep
+from app.api.deps import CurrentUser, SessionDep, SettingsDep
+from app.core.clock import SystemClock
 from app.core.errors import NotFoundError
 from app.core.security import ROLE_PERMISSIONS, create_access_token
 from app.models import User
@@ -23,15 +24,18 @@ def _user_read(user: User) -> UserRead:
 
 
 @router.post("/auth/dev-token", response_model=TokenResponse)
-def issue_dev_token(body: DevTokenRequest, session: SessionDep, settings: SettingsDep,
-                    clock: ClockDep) -> TokenResponse:
+def issue_dev_token(body: DevTokenRequest, session: SessionDep, settings: SettingsDep
+                    ) -> TokenResponse:
     if settings.env == "prod":
         raise NotFoundError("not found")
     user = session.scalars(select(User).where(User.email == body.email.lower())).one_or_none()
     if user is None or not user.is_active:
         raise NotFoundError("no active user with that email")
     token = create_access_token(user_id=user.id, email=user.email, role=user.role,
-                                settings=settings, clock=clock)
+                                # Token lifetimes are security time: always the real clock, even
+                                # when the business clock is frozen (FLOWOPS_FROZEN_NOW), because
+                                # the JWT library checks expiry against real time.
+                                settings=settings, clock=SystemClock())
     return TokenResponse(access_token=token, user=_user_read(user))
 
 
