@@ -337,3 +337,27 @@ def test_escalation_is_reused_while_open(h: Harness) -> None:
     first = h.call("escalate_case", args, step="e1")
     second = h.call("escalate_case", args, step="e2")
     assert first.succeeded and second.succeeded and second.result["reused"] is True
+
+
+# --- standalone credit notes above the outstanding balance ---------------------------------------
+
+@pytest.mark.parametrize("reduced", [False, True])
+def test_credit_note_above_the_outstanding_is_refused_with_a_reason(h: Harness,
+                                                                    reduced: bool) -> None:
+    # Config B's reduced executor has no policy check; the service must still refuse with a typed
+    # error, not crash in the status derivation (B held-out FIN-036, declared 2026-11-21).
+    invoice = h.invoice("INV-1004")                                 # partially paid
+    rest = invoice.total_amount - invoice.amount_paid
+    before = (_count(h.db, CreditNote), invoice.amount_credited, invoice.status)
+    executor = ToolExecutor(default_registry(), clock=h.clock, gateway=h.gateway, reduced=reduced)
+    out = executor.execute(h.db, tool="issue_credit_note",
+                           args={"invoice_number": "INV-1004", "amount": str(rest + D("3800")),
+                                 "reason_code": "damaged_item"},
+                           actor=h.agent, run_id=h.run_id, policies=h.policies)
+    assert not out.succeeded and "exceeds the outstanding" in (out.detail or "")
+    if reduced:
+        assert out.status == S.FAILED and out.error_code == "VALIDATION_ERROR"
+    else:
+        assert out.status == S.POLICY_DENIED
+    after = h.invoice("INV-1004")
+    assert (_count(h.db, CreditNote), after.amount_credited, after.status) == before
