@@ -16,7 +16,7 @@ help:  ## List targets
 
 bootstrap:  ## First-time setup: micromamba env (Python, PostgreSQL, pgvector), uv deps, npm deps
 	@$(ENV) test -x "$$FLOWOPS_CONDA_ENV/bin/python3.12" || micromamba create -y -p "$$FLOWOPS_CONDA_ENV" -f environment.yml
-	@$(ENV) uv sync --frozen
+	@$(ENV) uv sync --frozen --all-extras   # extras: the optional Anthropic SDK (type-checked, tested)
 	@$(ENV) cd frontend && npm ci --no-audit --no-fund
 
 db-init:  ## First-time database: cluster in $$PGDATA, roles, dev + test databases (reads .env)

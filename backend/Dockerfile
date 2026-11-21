@@ -9,7 +9,7 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never \
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
 # Dependencies only, exactly as locked; the app itself runs from source via PYTHONPATH.
-RUN uv sync --frozen --no-dev --no-install-project
+RUN uv sync --frozen --no-dev --all-extras --no-install-project
 
 FROM python:3.12-slim AS runtime
 RUN useradd --create-home --uid 10001 flowops
