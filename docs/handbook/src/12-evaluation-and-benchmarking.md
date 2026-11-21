@@ -514,6 +514,17 @@ next one depended on; nothing lower down changed anything above it.*
   caveats are written next to the result, and the A vs C difference (smallest effect, p = 0.007)
   is the one to state most carefully.
 
+**A held-out scenario that a later rule made unpassable (found in Phase 7).** `bench-validate`
+replays each scenario's reference path. After the CRS-008 "one lead" rule (D7, `0ded751`) it gives
+179/180: held-out SAL-040 expects a second FS-STD lead for Vistara ("the earlier lead is converted,
+so this is not a duplicate"), while D7 refuses a lead while the converted lead's opportunity is still
+open, which the seed has. The check was not re-run between D7 and the B/C held-out runs. SAL-040
+failed under all three configurations (A asked for clarification; C flagged a duplicate lead,
+exactly as D7 says; B did nothing), so it sits in the "neither" cell of every pair: **the McNemar
+results and bootstrap differences are unchanged.** Without SAL-040, the success rates are C 88.3 %, A
+77.5 % and B 23.6 %. The scenario stays frozen; the lesson is procedural: after any shared rule
+change, re-validate the references before a held-out run.
+
 **Two smaller findings worth knowing:**
 
 - *The duplicate oracle can flag legitimate twins.* In CRS-027, two **different** scanners on one

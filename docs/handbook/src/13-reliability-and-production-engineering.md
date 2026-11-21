@@ -1,10 +1,12 @@
 # 13. Reliability and Production Engineering
 
-> **Chapter status.** Partially written. The reliability mechanisms that live in the database
-> and the API skeleton are **Implemented · Tested** and explained here. The runtime mechanisms
-> (retries, backoff, timeouts, compensation, the outbox worker, the gateway reconciler, fault
-> injection) are **Planned** for Phases 3 and 7. Each subsection states which is which. The
-> failure-scenario walkthroughs with real test evidence are added in Phase 7.
+> **Chapter status.** Written through Phase 7 (2026-11-21). The database and API mechanisms
+> (Phase 2), the executor, retries, outbox, worker and reconciler (Phase 3) and the Phase 7
+> hardening (failure matrix, payout crash points, guard sweep, log correlation,
+> `/metrics/summary`, module-boundary contracts, latency profile) are **Implemented · Tested**.
+> §13.9 traces every failure in the specification's list with its test; §13.11 explains what
+> Phase 7 found and fixed. Some subsections keep their original "Planned" wording from Phase 2
+> as design notes; the status table in §13.8 and §13.11 are current.
 
 ## 13.1 The reliability model in one paragraph
 
@@ -115,12 +117,15 @@ ordering; conditional `UPDATE … WHERE status='approved' RETURNING id` for sing
 | Structured JSON logs with redaction in the pipeline | **Implemented · Tested** (`observability/logging.py`) |
 | Liveness vs readiness (`/healthz` vs `/readyz` with migration-revision check) | **Implemented · Tested** |
 | PostgreSQL slow-query log (`log_min_duration_statement = 500` ms) | **Implemented** (`scripts/db.sh init`) |
-| `run_id` / `trace_id` correlation in logs | Planned (Phase 7); `merge_contextvars` is already in the pipeline |
-| Execution trace in the database: `workflow_steps`, `tool_executions`, `llm_calls` | Tables **Implemented · Tested**; writers Planned |
-| Token and cost accounting per LLM call | Columns exist; Planned (Phase 4) |
-| `/metrics/summary` endpoint | Planned (Phase 7) |
+| `request_id` / `run_id` / `tool` / `event_id` on every log line | **Implemented · Tested** (Phase 7; `observability/http.py`, `RunRecorder`, `ToolExecutor`, dispatcher) |
+| One JSON pipeline for structlog *and* the standard library (uvicorn, LangGraph) | **Implemented · Tested** (Phase 7) |
+| Structured access log (`http_request`: method, path without query, status, duration) | **Implemented · Tested** (Phase 7; replaces uvicorn's text log) |
+| Calls stopped before their handler logged (`tool_blocked`) | **Implemented · Tested** (Phase 7; they were audited but not logged) |
+| Execution trace in the database: `workflow_steps`, `tool_executions`, `llm_calls` | **Implemented · Tested** (Phases 3–5) |
+| Token and cost accounting per LLM call | **Implemented** (Phase 4) |
+| `GET /api/v1/metrics/summary` | **Implemented · Tested** (Phase 7; auditors only) |
+| Latency profile per node, tool and LLM purpose | **Implemented** (Phase 7; `flowops-bench latency`) |
 | OpenTelemetry export | `STRETCH` |
-| uvicorn access log as JSON | Not yet (it is plain text); Phase 7 |
 
 **Why traces live in PostgreSQL.** The trace is evidence: the dashboard renders it and the
 benchmark grades it. Keeping it next to the business data makes it queryable with SQL and lets
@@ -131,13 +136,29 @@ check fails. If liveness touched the database, a database outage would trigger p
 loops of a healthy process. Readiness answers a different question, whether the process can serve
 right now, and it also catches deploying code against an unmigrated database.
 
-## 13.9 Failure scenarios (to be traced in Phase 7)
+## 13.9 Failure scenarios, traced (Phase 7)
 
-Phase 7's exit criterion is a test for each failure in the specification's list (LLM timeout,
-invalid output, tool failure, database connection failure, missing customer, ambiguous invoice
-match, duplicate request, policy rejection, approval rejection, retry exhaustion). Each test
-asserts both the final run status *and* the database state. Each scenario will be explained
-here with its recovery path and test. The design matrix is `01` §8.4.
+Phase 7's exit criterion was a test for each failure in the specification's list, asserting both
+the final run status *and* the database state. All of them are in
+`backend/tests/test_failure_matrix.py`, run through Config C with a scripted model. Each test
+counts the rows of every business table before and after (gateway payouts included, on their own
+connection), checks the rows that matter, and runs the global invariants.
+`test_every_listed_failure_has_a_test` fails if a listed failure loses its tests.
+
+| Failure | Run ends | Database afterwards |
+|---|---|---|
+| LLM timeout | rules fallback → `awaiting_approval`; with no rule match → `escalated` (`LLM_UNAVAILABLE`) | ticket + refund request (₹14,160, `pending_approval`) + approval; or only an `llm_unavailable` escalation |
+| Invalid output | one repair, then rules → `awaiting_approval` | same as the fallback case; amount computed by code |
+| Tool failure | payout rejected → `failed` (`PAYOUT_FAILED`); handler crash → `failed` (`INTERNAL_ERROR`) | refund `failed`, no payout, no credit note; crash rolls back, approval not consumed; `tool_failure` escalation |
+| DB connection failure | transient → retried, same result; persistent inside a tool → `failed` (`DEPENDENCY_UNAVAILABLE`) | one refund request, never two; nothing written by the failed call |
+| Missing customer | `needs_clarification` | nothing |
+| Ambiguous invoice match | `escalated` | payment `needs_review`, no allocation, `ambiguous_match` escalation |
+| Duplicate request | same key → same run (HTTP 200, `Idempotent-Replayed`); chaser → `escalated` | no second refund (the chaser opens its own ticket) |
+| Policy rejection | `rejected` (`POLICY_DENIED`) | nothing |
+| Approval rejection | `rejected` | refund `rejected`, ticket open, no payout |
+| Retry exhaustion | execute retries spent on a dead DB → `failed` (`DEPENDENCY_UNAVAILABLE`), typed 503 | the refund request committed before the outage stays, made visible by a `retry_exhausted` escalation |
+
+The design matrix is `01` §8.4.
 
 ```mermaid
 flowchart TD
@@ -152,8 +173,8 @@ flowchart TD
   P -- no --> E4["Roll back; record failure in a separate transaction; run failed + escalation"]
 ```
 
-*Figure 13.1 — Failure recovery decision flow (**Planned** design). A failed step is never reported
-as a successful business action (required test #8 of Phase 3).*
+*Figure 13.1 — Failure recovery decision flow (**Implemented · Tested**: §13.9 maps each branch to
+a test). A failed step is never reported as a successful business action.*
 
 ## 13.10 What Phase 3 implemented: the ToolExecutor as the reliability core
 
@@ -180,7 +201,64 @@ database (real November) while the system ran on a frozen October clock. The exe
 `available_at` from its clock, and the payout reconciler judges staleness entirely in database
 time.
 
-## 13.11 Interview questions for this chapter
+## 13.11 What Phase 7 found and fixed
+
+Phase 7 hardens; it does not start testing. Each step below found at least one real defect that
+the earlier tests did not catch. That is the useful lesson: tests written to assert the *final
+database state* and to inject faults at specific points find different bugs from tests that
+assert a status.
+
+1. **Failure matrix** (§13.9). Three gaps: a rejected payout ended the run `failed` with no error
+   code (now `PAYOUT_FAILED`); a database that stayed down through the execute node's retries gave
+   `INTERNAL_ERROR`, a raw exception and no escalation, although a refund request had been
+   committed (now `DEPENDENCY_UNAVAILABLE`, a `retry_exhausted` escalation and a typed error); and
+   the API had no 503 for database errors, which `04` requires (now mapped, with no SQL in the body).
+2. **Payout crash points** (`test_payout_crash_points.py`). The process is killed after Txn 1,
+   after the gateway paid, and after Txn 2. Each case is recovered from the checkpoint and by the
+   reconciler, and every path ends with exactly one payout. **Found:** if the reconciler settled
+   first, the recovered run's `settle_refund` was refused ("processed → processed"), so a refund
+   that was paid correctly was reported as a failed run. Settling is now idempotent by state: an
+   already-settled refund is reported, not paid again.
+3. **Service-guard sweep** (`test_guard_sweep.py`). Prompted by FIN-036 (Chapter 10 §10.14): call
+   every money tool through Config B's reduced executor, with no policy layer. **Found, and serious:**
+   a refund above what the customer paid was requested, processed and **paid out by the gateway**,
+   and only then did the invoice CHECK refuse the bookkeeping: money out, refund stuck. No benchmark run
+   hit it. Fixed at two points: the refund service refuses an amount above the refundable balance,
+   and settling fails a refund instead of calling the gateway when the books could not record it.
+   The rule that came out of it: business **policies** belong to the policy layer, but data
+   **invariants** belong to the service, whatever sits above it.
+4. **Observability.** `request_id`, `run_id`, `tool` and `event_id` on every line; one JSON pipeline
+   for structlog and the standard library; a structured access log. **Found by a test:** the HTTP
+   client's own log line printed `token=…` from a URL; redaction now masks `key=value` secrets
+   inside any string, and client request lines are quieted.
+5. **Module boundaries.** Seven import-linter contracts in `make lint` turn architectural claims
+   into checks, e.g. "the model layer cannot import anything that writes" and "no workflow reads
+   retrieval" (the benchmark comparison relies on the second). A deliberate violation was caught
+   with its import line.
+6. **Concurrency negative control.** The payment race runs again with the row lock removed. The
+   loser then gets `VERSION_CONFLICT` from the optimistic version check instead of the clean
+   business refusal. So the test does detect a missing lock, and a second layer still protects
+   the money.
+7. **Latency profile** (`benchmark/reports/latency-20261121-1954.md`). Config A: p50 0.13 s per
+   scenario-run, tool calls 2–19 ms. Config C on held-out: p50 3.2 s with about 2 model calls. On
+   the local 3B model, the model is roughly 95 % of C's latency; the control layer is cheap.
+   (C's graph overhead without a model was not measured: that run was not approved.)
+
+```mermaid
+flowchart TB
+  M["Model output (untrusted)"] --> V["Schema validation"]
+  V --> R["RBAC (as the human)"]
+  R --> P["Policy engine (business rules, approvals)"]
+  P --> S["Service invariants (Phase 7: refund ≤ refundable, credit ≤ outstanding)"]
+  S --> G{"Money leaves?"}
+  G -- "only if Txn 2 can record it" --> GW["Gateway (idempotency key)"]
+  S --> DB["Database CHECKs and version column (last line)"]
+```
+
+*Figure 13.2 — The layers a write passes after Phase 7. Each one protects what it owns, so removing
+the one above (as Config B does with the policy engine) cannot make the books wrong.*
+
+## 13.12 Interview questions for this chapter
 
 1. *Why add jitter to exponential backoff?* Clients that failed at the same moment would otherwise
    retry at the same moments, synchronizing load spikes. Randomizing spreads them out.
@@ -198,3 +276,14 @@ time.
 5. *What is the difference between liveness and readiness probes?* Liveness: is the process alive?
    Failing it means restart. Readiness: can it serve now? Failing it means stop routing traffic.
    Mixing them makes dependency outages cause restart loops.
+6. *Your failure tests passed, so why did Phase 7 still find bugs?* The earlier tests asserted run
+   statuses. Asserting the exact database effect, and killing the process at named points, showed
+   a failed run with no error code, a database outage with no escalation, and a recovered run
+   reporting a paid refund as failed.
+7. *How do you know your race test would catch a missing lock?* A negative control: remove the lock,
+   hold both transactions between read and write, and check the test's assertion breaks. It did:
+   the version check caught the lost update instead of the clean refusal.
+8. *What is the difference between a policy and an invariant in your design?* A policy is a business
+   rule that may change (approval limits, return window) and lives in the policy engine. An
+   invariant must always hold (never refund more than was paid) and is enforced by the service and
+   the database, so no caller can break it, even one with no policy layer.

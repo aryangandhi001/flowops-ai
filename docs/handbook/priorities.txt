@@ -198,7 +198,8 @@
 13.8 G
 13.9 R
 13.10 M ToolExecutor as reliability core
-13.11 G
+13.11 M  what Phase 7 found and fixed
+13.12 G
 
 14.1 M  LLM on the untrusted side
 14.2 M  defence in depth
@@ -207,7 +208,8 @@
 14.5 G
 14.6 G
 14.7 G
-14.8 G
+14.8 M  injection corpus, compromised model
+14.9 G
 
 16.1 R  versions
 16.2 G

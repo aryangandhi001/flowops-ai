@@ -190,7 +190,7 @@ horizontal scaling; real customer data.
 | Domain services with transition tables (sales, support, finance) | **Implemented · Tested** | `backend/app/services/`; `test_state_machines.py` (every transition pair, parity with `03`) |
 | ToolExecutor, policy engine, approvals, hash-chained audit writer | **Implemented · Tested** | `tools/executor.py`, `policies/engine.py`, `approvals/service.py`, `audit/chain.py`; `test_executor_refunds.py`, `test_policy_engine.py`, `test_audit_chain.py`, `test_concurrency.py` |
 | Transactional outbox, worker, `order.created` / `payment.recorded` handlers | **Implemented · Tested** | `outbox/dispatcher.py`, `worker.py`; `test_outbox.py`, `test_payments.py` |
-| Simulated payout gateway and stuck-payout reconciler | **Implemented · Tested** | `gateway/simulated.py`, `outbox/reconciler.py`; `test_reconciliation.py`. Systematic fault injection at every crash point is Phase 7 |
+| Simulated payout gateway and stuck-payout reconciler | **Implemented · Tested** | `gateway/simulated.py`, `outbox/reconciler.py`; `test_reconciliation.py`. Fault injection at every payout crash point: **Tested** (Phase 7, `test_payout_crash_points.py`) |
 | Config A rule parser and playbooks; workflow runs with step trace; approval resume | **Implemented · Tested** | `workflows/`; `test_config_a.py`, `test_config_a_parser.py` |
 | Direct-action, approval, audit-verification and workflow-run API endpoints | **Implemented · Tested** | `api/routes/`; `test_api_actions.py` |
 | LLM client (provider protocol; OpenAI-compatible, Anthropic, scripted and fault-injecting adapters; retry / one repair / typed failure; cost; `llm_calls`) | **Implemented · Tested** | `backend/app/llm/`; `test_llm.py`, `test_llm_anthropic.py`; Chapter 6 |

@@ -33,7 +33,7 @@ Add to the 30-second version:
   among them only where language matters. Every write goes through one guarded path: validate,
   authorize as the human, check policy, gate on a payload-bound four-eyes approval, deduplicate,
   commit with an audit row, then read back to verify.
-- **Evidence so far:** 1,002 tests against real PostgreSQL. Every constraint has a test asserting the
+- **Evidence so far:** 1,105 tests against real PostgreSQL. Every constraint has a test asserting the
   exact constraint name. The app role provably cannot delete anything or edit audit rows.
   Concurrent refunds are raced with real threads. Each LLM task is tested for valid output,
   invalid output → repair → fallback, timeout → retry → fallback, and out-of-list choices.

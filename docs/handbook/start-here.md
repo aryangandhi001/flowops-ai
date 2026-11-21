@@ -4,7 +4,7 @@ The FlowOps handbook is long on purpose: it records every detail so nothing has 
 reconstructed later. **Nobody should read it cover to cover.** This guide tells you what matters,
 in what order, and where the full explanation is. It is rewritten at the end of every phase.
 
-**Edition:** after Phase 6 (2026-11-21). 1,002 automated tests pass against real PostgreSQL. The benchmark has measured all three configurations on the held-out set: **C 87.6 %, A 76.9 %, B 23.4 %**.
+**Edition:** after Phase 7 (2026-11-21). 1,105 automated tests pass against real PostgreSQL; Phase 7 added a test for every listed failure (final run status *and* database state), fault injection at every payout crash point, a prompt-injection corpus against a compromised model, and log correlation. The benchmark has measured all three configurations on the held-out set: **C 87.6 %, A 76.9 %, B 23.4 %**.
 
 ## The three volumes
 
@@ -83,7 +83,8 @@ required (Chapter 12 §12.15–12.16). These are numbers for a small synthetic s
 | Database: 29 tables, 107 CHECK constraints, 8 partial unique indexes, two database roles | |
 | Domain services for the three departments, with transition tables | |
 | ToolExecutor (the single write path), policy engine, approvals, 24 tools | |
-| Hash-chained audit log, transactional outbox, worker, stuck-payout reconciler | Fault-injection campaign, observability dashboards (Phase 7) |
+| Hash-chained audit log, transactional outbox, worker, stuck-payout reconciler | |
+| Phase 7: failure matrix, payout crash points, guard sweep, injection corpus (23 attacks), `run_id` logs, `/metrics/summary`, import-linter contracts, latency profile | |
 | Config A: rule parser and playbooks, with workflow runs and approval resume | React dashboard (Phase 8) |
 | LLM client: local and hosted adapters, structured calls with retry, repair and fallback, cost records | Docker, CI, deployment (Phase 9) |
 | Four LLM tasks with grounding checks | |
@@ -248,7 +249,8 @@ All measured on this project; dates and sources in the cited sections.
 
 | Fact | Value | Source |
 |---|---|---|
-| Automated tests (real PostgreSQL, no mocks of the database) | 1,002 passing, 7 live-LLM tests skipped by default | `make check`, 2026-11-21 |
+| Automated tests (real PostgreSQL, no mocks of the database) | 1,105 passing, 7 live-LLM tests skipped by default; 7 module-boundary contracts | `make check`, 2026-11-21 |
+| Where Config C's time goes (local 3B) | p50 3.2 s per task, ~95 % of it the model; control layer alone (Config A) 0.13 s | §13.11 |
 | Schema | 29 tables, 107 CHECK constraints, 8 partial unique indexes | §1.7, Appendix C |
 | Tools behind the executor | 24 | §11.1 |
 | Local dev model | `qwen2.5:3b` via Ollama on a 4 GB laptop GPU; 3,085,938,688 parameters (computed from the model's shapes) | §5.9 |

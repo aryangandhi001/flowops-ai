@@ -447,3 +447,13 @@ reach that code with such an input, because their policy check refuses it first.
 in `benchmark/reports/heldout_declarations.md` at 2026-11-21 18:00:08 and **fixed after this
 comparison** in `b4a30bd`: `credit_notes.issue` raises a typed `VALIDATION_ERROR` before it
 touches the invoice. No held-out run was repeated.
+
+**Found in Phase 7 (2026-11-21), after these results:** `flowops-bench validate` gives 179/180.
+Held-out SAL-040 (a second FS-STD lead for Vistara, "the earlier lead is converted, so not a
+duplicate") contradicts the D7 rule from `0ded751` (a converted lead with an open opportunity blocks
+a new lead; the seed's Vistara opportunity is open). Validate was not re-run between `0ded751` and
+the B/C held-out runs. SAL-040 failed under A (`clarify`), C (`flag_duplicate_lead` ×3) and B
+(`no_action` ×3), so it is in the "neither" cell of every pair and **the McNemar and bootstrap
+results above are unchanged**. TSR without it: C 88.3 % (318/360), A 77.5 % (93/120), B 23.6 %
+(85/360). The scenario stays frozen. Rule added: re-run `validate` after any shared domain-rule
+change and before any held-out run.

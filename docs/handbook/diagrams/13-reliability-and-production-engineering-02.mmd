@@ -1,0 +1,8 @@
+flowchart TB
+  M["Model output (untrusted)"] --> V["Schema validation"]
+  V --> R["RBAC (as the human)"]
+  R --> P["Policy engine (business rules, approvals)"]
+  P --> S["Service invariants (Phase 7: refund ≤ refundable, credit ≤ outstanding)"]
+  S --> G{"Money leaves?"}
+  G -- "only if Txn 2 can record it" --> GW["Gateway (idempotency key)"]
+  S --> DB["Database CHECKs and version column (last line)"]
