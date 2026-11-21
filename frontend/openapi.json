@@ -1,6 +1,93 @@
 {
  "components": {
   "schemas": {
+   "AdminUserRow": {
+    "properties": {
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "display_name": {
+      "title": "Display Name",
+      "type": "string"
+     },
+     "email": {
+      "title": "Email",
+      "type": "string"
+     },
+     "has_password": {
+      "title": "Has Password",
+      "type": "boolean"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "is_active": {
+      "title": "Is Active",
+      "type": "boolean"
+     },
+     "last_login_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Login At"
+     },
+     "locked_until": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Locked Until"
+     },
+     "must_change_password": {
+      "title": "Must Change Password",
+      "type": "boolean"
+     },
+     "password_changed_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Password Changed At"
+     },
+     "role": {
+      "$ref": "#/components/schemas/Role"
+     }
+    },
+    "required": [
+     "id",
+     "email",
+     "display_name",
+     "role",
+     "is_active",
+     "has_password",
+     "must_change_password",
+     "locked_until",
+     "last_login_at",
+     "password_changed_at",
+     "created_at"
+    ],
+    "title": "AdminUserRow",
+    "type": "object"
+   },
    "ApprovalStatus": {
     "enum": [
      "pending",
@@ -288,6 +375,25 @@
     "title": "AuditRow",
     "type": "object"
    },
+   "AuthConfig": {
+    "description": "What the sign-in page should offer. ``dev_login`` is false in production.",
+    "properties": {
+     "dev_login": {
+      "title": "Dev Login",
+      "type": "boolean"
+     },
+     "password_login": {
+      "title": "Password Login",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "password_login",
+     "dev_login"
+    ],
+    "title": "AuthConfig",
+    "type": "object"
+   },
    "ChainReport": {
     "properties": {
      "first_bad_id": {
@@ -328,6 +434,63 @@
      "reason"
     ],
     "title": "ChainReport",
+    "type": "object"
+   },
+   "ChangePasswordRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "current_password": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "new_password": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "New Password",
+      "type": "string"
+     }
+    },
+    "required": [
+     "current_password",
+     "new_password"
+    ],
+    "title": "ChangePasswordRequest",
+    "type": "object"
+   },
+   "CreateUserRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "display_name": {
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Display Name",
+      "type": "string"
+     },
+     "email": {
+      "maxLength": 254,
+      "minLength": 3,
+      "title": "Email",
+      "type": "string"
+     },
+     "role": {
+      "$ref": "#/components/schemas/Role"
+     },
+     "temporary_password": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Temporary Password",
+      "type": "string"
+     }
+    },
+    "required": [
+     "email",
+     "display_name",
+     "role",
+     "temporary_password"
+    ],
+    "title": "CreateUserRequest",
     "type": "object"
    },
    "CreditNoteRow": {
@@ -1060,6 +1223,29 @@
      "by_purpose_status"
     ],
     "title": "LlmCallsSummary",
+    "type": "object"
+   },
+   "LoginRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "email": {
+      "maxLength": 254,
+      "minLength": 3,
+      "title": "Email",
+      "type": "string"
+     },
+     "password": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Password",
+      "type": "string"
+     }
+    },
+    "required": [
+     "email",
+     "password"
+    ],
+    "title": "LoginRequest",
     "type": "object"
    },
    "MetricsSummary": {
@@ -2035,6 +2221,22 @@
     "title": "ReportSummary",
     "type": "object"
    },
+   "ResetPasswordRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "temporary_password": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Temporary Password",
+      "type": "string"
+     }
+    },
+    "required": [
+     "temporary_password"
+    ],
+    "title": "ResetPasswordRequest",
+    "type": "object"
+   },
    "ResumedRun": {
     "properties": {
      "id": {
@@ -2632,6 +2834,11 @@
       "title": "Access Token",
       "type": "string"
      },
+     "expires_in": {
+      "description": "seconds until the access token expires",
+      "title": "Expires In",
+      "type": "integer"
+     },
      "token_type": {
       "default": "bearer",
       "title": "Token Type",
@@ -2643,6 +2850,7 @@
     },
     "required": [
      "access_token",
+     "expires_in",
      "user"
     ],
     "title": "TokenResponse",
@@ -2722,6 +2930,47 @@
     "title": "ToolExecutionView",
     "type": "object"
    },
+   "UpdateUserRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "display_name": {
+      "anyOf": [
+       {
+        "maxLength": 120,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Display Name"
+     },
+     "is_active": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Is Active"
+     },
+     "role": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Role"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "title": "UpdateUserRequest",
+    "type": "object"
+   },
    "UserRead": {
     "properties": {
      "display_name": {
@@ -2735,6 +2984,11 @@
      "id": {
       "title": "Id",
       "type": "integer"
+     },
+     "must_change_password": {
+      "default": false,
+      "title": "Must Change Password",
+      "type": "boolean"
      },
      "permissions": {
       "items": {
@@ -2812,6 +3066,241 @@
  },
  "openapi": "3.1.0",
  "paths": {
+  "/api/v1/admin/users": {
+   "get": {
+    "operationId": "list_users_api_v1_admin_users_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/AdminUserRow"
+         },
+         "title": "Response List Users Api V1 Admin Users Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Users",
+    "tags": [
+     "admin: users"
+    ]
+   },
+   "post": {
+    "operationId": "create_user_api_v1_admin_users_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateUserRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AdminUserRow"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Create User",
+    "tags": [
+     "admin: users"
+    ]
+   }
+  },
+  "/api/v1/admin/users/{user_id}": {
+   "patch": {
+    "operationId": "update_user_api_v1_admin_users__user_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "title": "User Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateUserRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AdminUserRow"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Update User",
+    "tags": [
+     "admin: users"
+    ]
+   }
+  },
+  "/api/v1/admin/users/{user_id}/reset-password": {
+   "post": {
+    "operationId": "reset_password_api_v1_admin_users__user_id__reset_password_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "title": "User Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ResetPasswordRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AdminUserRow"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Reset Password",
+    "tags": [
+     "admin: users"
+    ]
+   }
+  },
+  "/api/v1/admin/users/{user_id}/unlock": {
+   "post": {
+    "operationId": "unlock_user_api_v1_admin_users__user_id__unlock_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "title": "User Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AdminUserRow"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Unlock User",
+    "tags": [
+     "admin: users"
+    ]
+   }
+  },
   "/api/v1/approvals": {
    "get": {
     "description": "Only approvals the caller's role could decide.",
@@ -3113,6 +3602,73 @@
     ]
    }
   },
+  "/api/v1/auth/change-password": {
+   "post": {
+    "operationId": "change_password_api_v1_auth_change_password_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChangePasswordRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TokenResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Change Password",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
+  "/api/v1/auth/config": {
+   "get": {
+    "operationId": "auth_config_api_v1_auth_config_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AuthConfig"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Auth Config",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
   "/api/v1/auth/dev-token": {
    "post": {
     "operationId": "issue_dev_token_api_v1_auth_dev_token_post",
@@ -3149,6 +3705,66 @@
      }
     },
     "summary": "Issue Dev Token",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
+  "/api/v1/auth/login": {
+   "post": {
+    "operationId": "login_api_v1_auth_login_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LoginRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TokenResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Login",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
+  "/api/v1/auth/logout": {
+   "post": {
+    "operationId": "logout_api_v1_auth_logout_post",
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Logout",
     "tags": [
      "auth"
     ]

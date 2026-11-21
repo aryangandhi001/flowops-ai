@@ -1,9 +1,11 @@
+import { useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
+import { api } from "../api/client";
+import type { AuthConfig } from "../api/types";
 import { useAuth } from "../auth";
 import { ErrorBox } from "../components/states";
 
-// Development auth (04 §1): the API issues a token for a seeded user's email. The suggestions are
-// the documented seed accounts, offered for convenience; any active seeded email works.
+// Seeded demo accounts for development sign-in only; the API refuses it in production.
 const SEED_ACCOUNTS = [
   "support.agent1@flowops.local",
   "finance.analyst1@flowops.local",
@@ -14,17 +16,19 @@ const SEED_ACCOUNTS = [
 ];
 
 export function Login() {
-  const { login } = useAuth();
+  const { login, devLogin } = useAuth();
+  const config = useQuery({ queryKey: ["auth-config"], queryFn: () => api.get<AuthConfig>("/auth/config") });
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [devEmail, setDevEmail] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function run(action: () => Promise<void>) {
     setBusy(true);
     setError(null);
     try {
-      await login(email.trim());
+      await action();
     } catch (err) {
       setError(err);
     } finally {
@@ -32,21 +36,49 @@ export function Login() {
     }
   }
 
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    void run(() => login(email.trim(), password));
+  }
+
+  function submitDev(e: FormEvent) {
+    e.preventDefault();
+    void run(() => devLogin(devEmail.trim()));
+  }
+
   return (
     <div className="login">
       <h1>FlowOps AI</h1>
-      <p className="dev-note">Development sign-in: no passwords, seeded users only. Not production auth.</p>
-      <form onSubmit={submit}>
+      <form onSubmit={submit} aria-label="Sign in">
         <label>
           Email
-          <input list="seed-accounts" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </label>
-        <datalist id="seed-accounts">
-          {SEED_ACCOUNTS.map((a) => <option key={a} value={a} />)}
-        </datalist>
+        <label>
+          Password
+          <input type="password" autoComplete="current-password" value={password}
+            onChange={(e) => setPassword(e.target.value)} required />
+        </label>
         <button disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+        <p className="muted small">Forgot your password? Ask an administrator to reset it.</p>
       </form>
       {error !== null && <ErrorBox error={error} />}
+      {config.data?.dev_login && (
+        <details className="dev-login">
+          <summary>Development sign-in (seeded demo users, no password)</summary>
+          <form onSubmit={submitDev} aria-label="Development sign-in">
+            <p className="dev-note">Not available in production (FLOWOPS_ENV=prod).</p>
+            <label>
+              Seeded email
+              <input list="seed-accounts" value={devEmail} onChange={(e) => setDevEmail(e.target.value)} required />
+            </label>
+            <datalist id="seed-accounts">
+              {SEED_ACCOUNTS.map((a) => <option key={a} value={a} />)}
+            </datalist>
+            <button className="secondary" disabled={busy}>Use demo account</button>
+          </form>
+        </details>
+      )}
     </div>
   );
 }

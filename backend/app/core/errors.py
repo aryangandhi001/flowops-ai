@@ -37,6 +37,11 @@ class ForbiddenError(FlowOpsError):
     title = "Forbidden"
 
 
+class PasswordChangeRequiredError(ForbiddenError):
+    code = "PASSWORD_CHANGE_REQUIRED"
+    title = "Choose a new password before continuing"
+
+
 class ForbiddenRoleError(ForbiddenError):
     code = "FORBIDDEN_ROLE"
     title = "Role lacks the permission for this decision"

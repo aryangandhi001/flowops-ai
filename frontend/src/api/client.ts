@@ -40,6 +40,12 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   } catch {
     throw new ApiError(0, "NETWORK_ERROR", "the API could not be reached");
   }
+  // A 401 on a signed-in request means the token expired or was revoked (password changed,
+  // signed out elsewhere, account deactivated): drop it and return to the sign-in page.
+  if (response.status === 401 && token && !path.startsWith("/auth/")) {
+    setToken(null);
+    window.dispatchEvent(new Event("flowops:signed-out"));
+  }
   const text = await response.text();
   const data: unknown = text ? JSON.parse(text) : null;
   if (!response.ok) {
@@ -57,6 +63,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 export const api = {
   get: <T>(path: string) => request<T>("GET", path),
   post: <T>(path: string, body?: unknown) => request<T>("POST", path, body ?? {}),
+  patch: <T>(path: string, body: unknown) => request<T>("PATCH", path, body),
 };
 
 /** Query string from defined values only. */

@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.clock import Clock, FrozenClock, SystemClock
 from app.core.config import Settings, get_settings
-from app.core.errors import ForbiddenError, UnauthenticatedError
+from app.core.errors import ForbiddenError, PasswordChangeRequiredError, UnauthenticatedError
 from app.core.security import Permission, decode_access_token, has_permission
 from app.database.session import get_engine, make_session_factory
 from app.models import User
@@ -57,19 +57,28 @@ ClockDep = Annotated[Clock, Depends(get_clock)]
 UnitSessionDep = Annotated[Session, Depends(get_unit_session)]
 
 
+# While ``must_change_password`` is set (new account, admin reset) only these paths answer.
+PASSWORD_CHANGE_PATHS = frozenset({"/api/v1/me", "/api/v1/auth/change-password",
+                                   "/api/v1/auth/logout"})
+
+
 def get_current_user(
+    request: Request,
     session: SessionDep,
     settings: SettingsDep,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
 ) -> User:
     if credentials is None:
         raise UnauthenticatedError("missing bearer token")
-    user_id = decode_access_token(credentials.credentials, settings=settings)
-    # The user row, not the token, is the authority: deactivation and role changes apply
-    # immediately instead of when the token expires.
+    user_id, token_version = decode_access_token(credentials.credentials, settings=settings)
+    # The user row, not the token, is the authority: deactivation, role changes and revocation
+    # (a bumped token_version) apply immediately instead of when the token expires.
     user = session.get(User, user_id)
-    if user is None or not user.is_active:
-        raise UnauthenticatedError("user is unknown or inactive")
+    if user is None or not user.is_active or user.token_version != token_version:
+        raise UnauthenticatedError("user is unknown or inactive, or the token was revoked")
+    if user.must_change_password and request.url.path not in PASSWORD_CHANGE_PATHS:
+        raise PasswordChangeRequiredError(
+            "choose a new password first (POST /auth/change-password)")
     return user
 
 

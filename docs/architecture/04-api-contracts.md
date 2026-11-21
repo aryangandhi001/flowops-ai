@@ -12,7 +12,7 @@ authentication and authorization.
 |---|---|
 | Base path | `/api/v1`. Versioned so breaking changes can coexist. |
 | Format | JSON. Money as **strings** (`"12500.00"`) so JavaScript never parses it into a float. |
-| Auth | `Authorization: Bearer <JWT>`. Outside `FLOWOPS_ENV=prod`, `POST /api/v1/auth/dev-token` issues a token for a seeded user. **Development auth, not production auth** (no passwords, no SSO). This is documented as a limitation. |
+| Auth | `Authorization: Bearer <JWT>` (HS256, `FLOWOPS_JWT_TTL_MINUTES`). **Production:** `POST /api/v1/auth/login` with email + password (scrypt hashes, lockout after `FLOWOPS_LOGIN_MAX_FAILURES` wrong passwords for `FLOWOPS_LOGIN_LOCKOUT_MINUTES`). Each token carries the user's `token_version`; a password change, admin reset, sign-out or deactivation bumps it, revoking every older token at once. Accounts are created by an admin (`/admin/users`) or the operator CLI (`python -m app.admin`). **Development only:** outside `FLOWOPS_ENV=prod`, `POST /api/v1/auth/dev-token` issues a token for a seeded user without a password. No SSO/OIDC (a limitation). |
 | Errors | RFC 9457 `application/problem+json`: `{type, title, status, detail, code, run_id?, errors?}` |
 | Idempotency | `Idempotency-Key` header on every `POST` that can cause a business write (§3) |
 | Pagination | Keyset: `?limit=50&before_id=<id>`; response includes `next_before_id`. Offset pagination skips or repeats rows when new rows arrive. |
@@ -24,8 +24,21 @@ authentication and authorization.
 ### 2.1 Auth and identity
 | Method | Path | Purpose | Notes |
 |---|---|---|---|
+| GET | `/auth/config` | `{password_login, dev_login}` | Public. Tells the sign-in page which methods exist (`dev_login` false in prod). |
+| POST | `/auth/login` | `{email, password}` → `{access_token, expires_in, user}` | Public. One generic 401 for unknown email, wrong password, no password, inactive or locked (no account enumeration); the audit log records the real reason. |
+| POST | `/auth/change-password` | `{current_password, new_password}` → new token | Wrong current password → 400 (stays signed in). Policy: 12-128 characters, not common, not the user's own name. Older tokens stop working. |
+| POST | `/auth/logout` | → 204 | Revokes every token of the user (all devices). |
 | POST | `/auth/dev-token` | `{email}` → `{access_token, user}` | Development auth. Returns 404 when `FLOWOPS_ENV=prod` (available in `dev` and `test`). |
-| GET | `/me` | Current user, role, permissions | |
+| GET | `/me` | Current user, role, permissions, `must_change_password` | While `must_change_password` is true, every other route answers `403 PASSWORD_CHANGE_REQUIRED`. |
+
+### 2.1a Admin: users (`user.manage`, admins only)
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/admin/users` | Every account except the system principal; never returns hashes |
+| POST | `/admin/users` | `{email, display_name, role, temporary_password}`; the user must change it at first sign-in |
+| PATCH | `/admin/users/{id}` | `{display_name?, role?, is_active?}`; deactivation revokes tokens; an admin cannot deactivate or demote themselves; `system` is never assignable |
+| POST | `/admin/users/{id}/reset-password` | `{temporary_password}`; unlocks, revokes tokens, forces a change |
+| POST | `/admin/users/{id}/unlock` | Clears a lockout |
 
 ### 2.2 Workflow runs (the main entry point)
 | Method | Path | Purpose |

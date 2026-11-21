@@ -70,6 +70,7 @@ into acting for a user who lacks them.
 | `escalation.resolve` | | ✔ | | | ✔ | ✔ | |
 | `audit.read` | | ✔ | | | ✔ | ✔ | |
 | `policy.manage` | | | | | | ✔ | |
+| `user.manage` (accounts: create, role, deactivate, reset password, unlock) | | | | | | ✔ | |
 
 Two separations of duty are deliberate. **Admins manage policies but cannot approve money
 movements.** **Support agents may process refunds, but the policy engine requires a

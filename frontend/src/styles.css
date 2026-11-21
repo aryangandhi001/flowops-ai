@@ -66,3 +66,8 @@ form { background: var(--panel); padding: 1rem; border-radius: 8px; border: 1px 
 .login { max-width: 420px; margin: 10vh auto; }
 .login .dev-note { color: var(--warn); }
 tr.consumed td { color: var(--muted); }
+.small { font-size: 0.8rem; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
+.dev-login { margin-top: 1.5rem; }
+.dev-login summary { cursor: pointer; color: var(--muted); font-size: 0.85rem; }
+.who a.link { color: #93c5fd; text-decoration: none; }

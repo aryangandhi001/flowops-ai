@@ -1,4 +1,4 @@
-"""Roles, permissions and development JWTs.
+"""Roles, permissions and access tokens.
 
 The role → permission table is the code form of the matrix in
 ``docs/architecture/05-security-approvals.md §2``. A test parses that document and fails if the
@@ -61,6 +61,7 @@ class Permission(StrEnum):
     ESCALATION_RESOLVE = "escalation.resolve"
     AUDIT_READ = "audit.read"
     POLICY_MANAGE = "policy.manage"
+    USER_MANAGE = "user.manage"
 
 
 P = Permission
@@ -95,7 +96,7 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
     ),
     Role.ADMIN: frozenset({
         P.SALES_READ, P.ORDERS_READ, P.SUPPORT_READ, P.FINANCE_READ, P.LOGISTICS_SIMULATE,
-        P.ESCALATION_RESOLVE, P.AUDIT_READ, P.POLICY_MANAGE,
+        P.ESCALATION_RESOLVE, P.AUDIT_READ, P.POLICY_MANAGE, P.USER_MANAGE,
     }),
     Role.SYSTEM: frozenset({
         P.ORDERS_READ, P.ORDER_CANCEL, P.REFUND_PROCESS, P.FINANCE_READ, P.INVOICE_GENERATE,
@@ -108,15 +109,19 @@ def has_permission(role: Role, permission: Permission) -> bool:
     return permission in ROLE_PERMISSIONS[role]
 
 
-# --- Development JWTs -------------------------------------------------------------------------
+# --- Access tokens (JWT, HS256) ---------------------------------------------------------------
 
 def create_access_token(*, user_id: int, email: str, role: Role, settings: Settings,
-                        clock: Clock) -> str:
+                        clock: Clock, token_version: int = 0) -> str:
+    """Sign an access token. ``tv`` must equal the user's ``token_version`` when the token is used;
+    bumping that column (password change or reset, sign-out, deactivation) revokes every older
+    token at once."""
     now = clock.now()
     claims: dict[str, Any] = {
         "sub": str(user_id),
         "email": email,
         "role": role.value,          # informational; authorization uses the DB role
+        "tv": token_version,
         "iss": settings.jwt_issuer,
         "iat": int(now.timestamp()),
         "exp": int((now + timedelta(minutes=settings.jwt_ttl_minutes)).timestamp()),
@@ -125,16 +130,17 @@ def create_access_token(*, user_id: int, email: str, role: Role, settings: Setti
                       algorithm=settings.jwt_algorithm)
 
 
-def decode_access_token(token: str, *, settings: Settings) -> int:
-    """Return the user id from a valid token; raise ``UnauthenticatedError`` otherwise."""
+def decode_access_token(token: str, *, settings: Settings) -> tuple[int, int]:
+    """Return ``(user id, token version)`` from a valid token; raise ``UnauthenticatedError``
+    otherwise."""
     try:
         claims = jwt.decode(
             token,
             settings.jwt_secret.get_secret_value(),
             algorithms=[settings.jwt_algorithm],   # explicit list: blocks "alg: none" attacks
             issuer=settings.jwt_issuer,
-            options={"require": ["sub", "exp", "iat", "iss"]},
+            options={"require": ["sub", "exp", "iat", "iss", "tv"]},
         )
-        return int(claims["sub"])
-    except (jwt.PyJWTError, ValueError) as exc:
+        return int(claims["sub"]), int(claims["tv"])
+    except (jwt.PyJWTError, ValueError, TypeError) as exc:
         raise UnauthenticatedError("invalid or expired token") from exc

@@ -23,6 +23,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.security import Role
 from app.database.base import Base
 from app.models.enums import (
     ApprovalStatus,
@@ -53,6 +54,10 @@ def _fm(s: Session) -> int:
 CHECK_CASES: list[Case] = [
     # identity / sales
     ("ck_users_email_lowercase", lambda s: f.make_user(s, email="Mixed@Test.local")),
+    ("ck_users_failed_logins_nonnegative", lambda s: f.make_user(s, failed_logins=-1)),
+    ("ck_users_token_version_nonnegative", lambda s: f.make_user(s, token_version=-1)),
+    ("ck_users_system_has_no_password",
+     lambda s: f.make_user(s, role=Role.SYSTEM, password_hash="scrypt$x")),
     ("ck_companies_domain_lowercase", lambda s: f.make_company(s, domain="UPPER.example")),
     ("ck_contacts_email_lowercase", lambda s: f.make_contact(s, email="Mixed@company.example")),
     ("ck_products_unit_price_positive", lambda s: f.make_product(s, unit_price=D("0"))),

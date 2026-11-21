@@ -16,6 +16,7 @@ from app.api.routes import (
     health,
     metrics,
     reads,
+    users,
     workflow_runs,
 )
 from app.core.config import Settings, get_settings
@@ -46,7 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth.router, prefix=API_PREFIX)
     for router in (actions.router, approvals.router, audit.router, metrics.router,
-                   reads.router, workflow_runs.router):
+                   reads.router, users.router, workflow_runs.router):
         app.include_router(router, prefix=API_PREFIX)
     app.state.registry = default_registry()
     app.state.gateway = SimulatedGateway(get_engine("app", test=settings.env == "test"))

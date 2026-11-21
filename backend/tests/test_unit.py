@@ -160,7 +160,7 @@ def test_token_round_trip_and_expiry(settings: Settings) -> None:
     clock = FrozenClock(dt.datetime.now(dt.UTC))
     token = create_access_token(user_id=42, email="a@b.local", role=Role.ADMIN,
                                 settings=settings, clock=clock)
-    assert decode_access_token(token, settings=settings) == 42
+    assert decode_access_token(token, settings=settings) == (42, 0)
 
     old = FrozenClock(dt.datetime.now(dt.UTC) - dt.timedelta(minutes=settings.jwt_ttl_minutes + 1))
     expired = create_access_token(user_id=42, email="a@b.local", role=Role.ADMIN,

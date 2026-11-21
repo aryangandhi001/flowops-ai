@@ -12,6 +12,7 @@ const NAV: { to: string; label: string; needs?: string }[] = [
   { to: "/escalations", label: "Escalations" },
   { to: "/audit", label: "Audit", needs: "audit.read" },
   { to: "/benchmark", label: "Benchmark" },
+  { to: "/users", label: "Users", needs: "user.manage" },
 ];
 
 export function Layout() {
@@ -29,8 +30,8 @@ export function Layout() {
         <div className="who">
           <div>{user?.display_name}</div>
           <div className="muted">{user?.role.replaceAll("_", " ")}</div>
-          <button className="link" onClick={logout}>Sign out</button>
-          <p className="dev-note">Development sign-in (no passwords). Not production auth.</p>
+          <NavLink to="/account" className="link">Change password</NavLink>{" · "}
+          <button className="link" onClick={() => void logout()}>Sign out</button>
         </div>
       </aside>
       <main>

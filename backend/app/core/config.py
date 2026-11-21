@@ -41,11 +41,13 @@ class Settings(BaseSettings):
     db_app_user: str = "flowops_app"
     db_app_password: SecretStr = SecretStr("")
 
-    # Development authentication
+    # Authentication: access tokens and password sign-in (app/api/routes/auth.py)
     jwt_secret: SecretStr = SecretStr("")
     jwt_ttl_minutes: int = Field(default=480, gt=0, le=24 * 60)
     jwt_algorithm: Literal["HS256"] = "HS256"
     jwt_issuer: str = "flowops-dev"
+    login_max_failures: int = Field(default=5, ge=1, le=100)   # wrong passwords before lockout
+    login_lockout_minutes: int = Field(default=15, ge=1, le=24 * 60)
 
     # LLM (Phase 4)
     llm_provider: Literal["none", "scripted", "openai_compatible", "anthropic"] = "none"
@@ -74,6 +76,22 @@ class Settings(BaseSettings):
     def _empty_means_unset(cls, value: object) -> object:
         # docker compose passes an unset ${FLOWOPS_FROZEN_NOW:-} as an empty string
         return None if value == "" else value
+
+    @model_validator(mode="after")
+    def _prod_refuses_placeholders(self) -> "Settings":
+        """A production start with an example secret is a misconfiguration, not a warning."""
+        if self.env == "prod":
+            placeholders = [
+                name for name, secret in (
+                    ("FLOWOPS_JWT_SECRET", self.jwt_secret),
+                    ("FLOWOPS_DB_OWNER_PASSWORD", self.db_owner_password),
+                    ("FLOWOPS_DB_APP_PASSWORD", self.db_app_password))
+                if not secret.get_secret_value() or "change-me" in secret.get_secret_value()]
+            if placeholders:
+                raise ValueError(f"set real values for {', '.join(placeholders)} in production")
+            if self.llm_provider == "scripted":
+                raise ValueError("FLOWOPS_LLM_PROVIDER=scripted is a test double, not for prod")
+        return self
 
     @model_validator(mode="after")
     def _no_frozen_clock_in_prod(self) -> "Settings":

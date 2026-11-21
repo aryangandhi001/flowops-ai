@@ -304,3 +304,14 @@ def seed_database(session: Session, *, policies_path: Path = DEFAULT_POLICIES_PA
     loader.policies(policies)
     advance_sequences(session)
     return dict(loader.created)
+
+
+def seed_policies(session: Session, *,
+                  policies_path: Path = DEFAULT_POLICIES_PATH) -> dict[str, int]:
+    """Production seed: the ``system`` principal (event handlers act as it, and it owns the
+    policy rows) and the business policies. No demo users, companies or records."""
+    policies = yaml.safe_load(policies_path.read_text(encoding="utf-8"))
+    loader = _Loader(session)
+    loader.users([{"email": SYSTEM_USER_EMAIL, "display_name": "System", "role": "system"}])
+    loader.policies(policies)
+    return dict(loader.created)

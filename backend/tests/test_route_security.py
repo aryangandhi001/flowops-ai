@@ -20,7 +20,8 @@ from app.core.config import get_settings
 from app.core.security import create_access_token
 from app.models import User
 
-PUBLIC = {("GET", "/healthz"), ("GET", "/readyz"), ("POST", "/api/v1/auth/dev-token")}
+PUBLIC = {("GET", "/healthz"), ("GET", "/readyz"), ("POST", "/api/v1/auth/dev-token"),
+          ("GET", "/api/v1/auth/config"), ("POST", "/api/v1/auth/login")}
 ANY_UUID = str(uuid.uuid4())
 
 
@@ -37,6 +38,22 @@ class Rule:
 
 ROUTES: dict[tuple[str, str], Rule] = {
     ("GET", "/api/v1/me"): Rule("/api/v1/me", None, why="own identity"),
+    ("POST", "/api/v1/auth/change-password"): Rule(
+        "/api/v1/auth/change-password", None,
+        {"current_password": "x", "new_password": "a long new passphrase"}, why="own password"),
+    ("POST", "/api/v1/auth/logout"): Rule("/api/v1/auth/logout", None, why="own sessions"),
+    ("GET", "/api/v1/admin/users"): Rule("/api/v1/admin/users", "finance.manager1"),
+    ("POST", "/api/v1/admin/users"): Rule(
+        "/api/v1/admin/users", "finance.manager1",
+        {"email": "rs@acme.example", "display_name": "R S", "role": "sales_rep",
+         "temporary_password": "temporary passphrase 9"}),
+    ("PATCH", "/api/v1/admin/users/{user_id}"): Rule(
+        "/api/v1/admin/users/2", "finance.manager1", {"display_name": "Renamed"}),
+    ("POST", "/api/v1/admin/users/{user_id}/reset-password"): Rule(
+        "/api/v1/admin/users/2/reset-password", "finance.manager1",
+        {"temporary_password": "temporary passphrase 9"}),
+    ("POST", "/api/v1/admin/users/{user_id}/unlock"): Rule(
+        "/api/v1/admin/users/2/unlock", "finance.manager1"),
     ("GET", "/api/v1/workflow-runs"): Rule("/api/v1/workflow-runs", None,
                                            why="filtered to own runs unless audit.read"),
     ("POST", "/api/v1/workflow-runs"): Rule("/api/v1/workflow-runs", None,
@@ -101,7 +118,7 @@ def auth(db: Session, who: str) -> dict[str, str]:
 
 def call(client: TestClient, method: str, rule: Rule, headers: dict[str, str]) -> Any:
     return client.request(method, rule.url, headers=headers,
-                          json=rule.body if method == "POST" else None)
+                          json=rule.body if method in ("POST", "PATCH") else None)
 
 
 def test_every_route_is_classified(client: TestClient) -> None:
