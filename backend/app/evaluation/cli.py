@@ -34,6 +34,7 @@ from app.evaluation.scenario import (
     manifest,
     manifest_hash,
 )
+from app.observability.logging import configure_logging
 
 HELDOUT_LOG = REPORT_DIR / "heldout_log.md"
 HELDOUT_DECLARATIONS = REPORT_DIR / "heldout_declarations.md"
@@ -197,6 +198,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    configure_logging()       # the same JSON lines as the API and worker (run_id on each)
     parser = argparse.ArgumentParser(prog="flowops-bench", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)

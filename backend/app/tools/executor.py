@@ -30,6 +30,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
+import structlog
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError, OperationalError
@@ -122,6 +123,14 @@ class ToolExecutor:
                 run_id: uuid.UUID, policies: PolicySet, plan_step: str = "1",
                 step_id: int | None = None,
                 allowed_tools: frozenset[str] | None = None) -> ToolOutcome:
+        with structlog.contextvars.bound_contextvars(run_id=str(run_id), tool=tool):
+            return self._execute(session, tool=tool, args=args, actor=actor, run_id=run_id,
+                                 policies=policies, plan_step=plan_step, step_id=step_id,
+                                 allowed_tools=allowed_tools)
+
+    def _execute(self, session: Session, *, tool: str, args: Any, actor: User,
+                 run_id: uuid.UUID, policies: PolicySet, plan_step: str,
+                 step_id: int | None, allowed_tools: frozenset[str] | None) -> ToolOutcome:
         # Hashes use the exact arguments; storage uses the redacted ones. Hashing redacted values
         # would make two requests differing only in an email address look identical.
         raw_exact = _exact_json(args)
@@ -362,6 +371,8 @@ class ToolExecutor:
                  approval: ApprovalRequest | None = None,
                  extra: dict[str, Any] | None = None) -> ToolOutcome:
         """Record a stopped call (execution row + ``blocked``/``failed`` audit row) and commit."""
+        if status != S.FAILED:            # failures are logged by _failed, with the exception type
+            log.info("tool_blocked", status=status.value, code=code)
         base = dict(tool=tool, actor=actor, run_id=run_id, step_id=step_id, op_key=op_key,
                     args_json=args_json, args_exact=args_exact)
         execution = self._record(session, base, status, decision=decision, approval=approval,

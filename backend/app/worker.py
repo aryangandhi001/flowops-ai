@@ -14,6 +14,8 @@ import signal
 import time
 from dataclasses import dataclass
 
+import structlog
+
 from app.core.clock import SystemClock
 from app.core.config import get_settings
 from app.database.session import get_engine, make_session_factory
@@ -34,6 +36,7 @@ class Tick:
 
 
 def tick(*, test: bool = False, reconcile: bool = True) -> Tick:
+    structlog.contextvars.clear_contextvars()       # nothing carries over from the last tick
     engine = get_engine("app", test=test)
     clock = SystemClock()
     executor = ToolExecutor(default_registry(), clock=clock, gateway=SimulatedGateway(engine))

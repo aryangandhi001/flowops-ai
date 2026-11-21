@@ -20,6 +20,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+import structlog
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -130,7 +131,9 @@ class OutboxDispatcher:
         """Claim and process up to ``limit`` due events. Returns how many were claimed."""
         ids = self.claim(session, limit)
         for event_id in ids:
-            self._process(session, event_id)
+            # each event's lines carry its id; the child run binds run_id when it is created
+            with structlog.contextvars.bound_contextvars(event_id=event_id):
+                self._process(session, event_id)
         return len(ids)
 
     def _process(self, session: Session, event_id: int) -> None:

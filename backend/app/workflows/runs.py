@@ -14,6 +14,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
+import structlog
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -57,11 +58,13 @@ class RunRecorder:
             status=RunStatus.RECEIVED, started_at=clock.now())
         session.add(run)
         session.commit()
+        structlog.contextvars.bind_contextvars(run_id=str(run.id))
         return cls(session, run, clock)
 
     @classmethod
     def load(cls, session: Session, run_id: uuid.UUID, clock: Clock) -> "RunRecorder":
         run = session.get_one(WorkflowRun, run_id, populate_existing=True)
+        structlog.contextvars.bind_contextvars(run_id=str(run.id))
         return cls(session, run, clock)
 
     def move(self, status: RunStatus) -> None:

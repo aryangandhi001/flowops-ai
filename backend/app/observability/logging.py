@@ -8,8 +8,9 @@ on every caller remembering is not safety.
 
 import logging
 import re
+import sys
 from collections.abc import Mapping, MutableMapping
-from typing import Any
+from typing import Any, TextIO
 
 import structlog
 
@@ -20,6 +21,9 @@ _SENSITIVE_KEY = re.compile(
 # Values masked wherever they appear, even under an innocent key or inside a message.
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _BEARER = re.compile(r"Bearer\s+[A-Za-z0-9._~+/=-]+", re.IGNORECASE)
+# key=value secrets inside a string (a URL's query, a form body): keep the key, mask the value.
+_KV_SECRET = re.compile(r"((?:password|passwd|secret|token|api[_-]?key)=)[^&\s\"']+",
+                        re.IGNORECASE)
 
 
 def redact(value: Any, *, key: str = "") -> Any:
@@ -32,7 +36,8 @@ def redact(value: Any, *, key: str = "") -> Any:
     if isinstance(value, list | tuple):
         return [redact(v) for v in value]
     if isinstance(value, str):
-        return _BEARER.sub(f"Bearer {REDACTED}", _EMAIL.sub(REDACTED, value))
+        masked = _KV_SECRET.sub(rf"\g<1>{REDACTED}", _EMAIL.sub(REDACTED, value))
+        return _BEARER.sub(f"Bearer {REDACTED}", masked)
     return value
 
 
@@ -41,19 +46,62 @@ def _redact_processor(_logger: Any, _method: str,
     return {k: redact(v, key=k) for k, v in event_dict.items()}
 
 
-def configure_logging(*, level: int = logging.INFO) -> None:
+def _shared_processors() -> list[Any]:
+    return [
+        structlog.contextvars.merge_contextvars,   # request_id / run_id / tool bound in context
+        structlog.processors.add_log_level,
+        structlog.processors.TimeStamper(fmt="iso", utc=True),
+        _redact_processor,
+    ]
+
+
+class _JsonHandler(logging.StreamHandler):  # type: ignore[type-arg]
+    """The handler this module installs (so configuring twice never adds a second one). Without
+    an explicit stream it writes to whatever ``sys.stdout`` is *now*, not at setup time."""
+
+    def __init__(self, stream: TextIO | None) -> None:
+        super().__init__(stream or sys.stdout)
+        self._follow_stdout = stream is None
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if self._follow_stdout:
+            self.stream = sys.stdout
+        super().emit(record)
+
+
+def configure_logging(*, level: int = logging.INFO, stream: TextIO | None = None) -> None:
+    """One JSON pipeline for both structlog and the standard library.
+
+    Lines from uvicorn, LangGraph and any ``logging.getLogger`` user go through the same
+    processors (context, level, timestamp, redaction) as ``get_logger`` lines, so every line in
+    the stream can be filtered by ``request_id`` or ``run_id``. uvicorn's own access log is
+    silenced: the API's ``http_request`` event replaces it with structured fields. The root
+    logger's existing handlers are kept (pytest's ``caplog`` relies on them). Loggers are not
+    cached, so configuring again (the CLI, a test) takes effect for module-level loggers too.
+    """
     structlog.configure(
-        processors=[
-            structlog.contextvars.merge_contextvars,   # run_id / trace_id bound per request
-            structlog.processors.add_log_level,
-            structlog.processors.TimeStamper(fmt="iso", utc=True),
-            _redact_processor,
-            structlog.processors.format_exc_info,
-            structlog.processors.JSONRenderer(),
-        ],
+        processors=[*_shared_processors(), structlog.processors.format_exc_info,
+                    structlog.processors.JSONRenderer()],
         wrapper_class=structlog.make_filtering_bound_logger(level),
-        cache_logger_on_first_use=True,
+        logger_factory=structlog.PrintLoggerFactory(file=stream),   # None: sys.stdout at use
+        cache_logger_on_first_use=False,
     )
+    handler = _JsonHandler(stream)
+    handler.setFormatter(structlog.stdlib.ProcessorFormatter(
+        foreign_pre_chain=[structlog.stdlib.add_logger_name, *_shared_processors()],
+        processors=[structlog.stdlib.ProcessorFormatter.remove_processors_meta,
+                    structlog.processors.format_exc_info, structlog.processors.JSONRenderer()]))
+    root = logging.getLogger()
+    root.handlers = [h for h in root.handlers if not isinstance(h, _JsonHandler)] + [handler]
+    root.setLevel(level)
+    for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+        lg = logging.getLogger(name)
+        lg.handlers, lg.propagate = [], True
+    logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
+    # HTTP client libraries log every request URL at INFO (LLM adapters use httpx): noise, and a
+    # URL can carry a key. Their warnings and errors still come through.
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
 
 
 def get_logger(name: str) -> Any:
