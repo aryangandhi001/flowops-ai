@@ -4,7 +4,8 @@
 > **implemented and tested in Phases 2–9**: every module in §2.3 exists, the worker and gateway
 > run, the dashboard reads the API, and the Docker topology (§2.12) is verified in CI. Reviewed in
 > Phase 10 (2026-11-21). What is still not built is named where it matters (retrieved policy text
-> is not yet put into prompts, §2.7; no production deployment, §2.12).
+> is not yet put into prompts, §2.7). The production stack (`deploy/`, Chapter 17 §17.7) is
+> verified in CI but not yet installed on a real server.
 
 ## 2.1 The architecture in one picture
 
@@ -340,8 +341,9 @@ flowchart TB
 
 *Figure 2.8 — Deployment architecture. Top: the local setup (**Implemented**, reproduced from a
 clean clone). Bottom: the Docker Compose topology (**Implemented**, Phase 9; verified end to end in
-CI, not runnable on the development machine, which has no Docker). No production deployment
-exists (Chapter 17 §17.7).*
+CI, not runnable on the development machine, which has no Docker). The production variant
+(`deploy/compose.yaml`: Caddy in front, internal-only database network, backups) is in Chapter 17
+§17.7, also verified in CI.*
 
 The local environment is unusual and documented in ADR-0012 and Chapter 17: no Docker, no root,
 system Python 3.10, and a nearly full `/home`. The toolchain therefore lives on a Windows NTFS

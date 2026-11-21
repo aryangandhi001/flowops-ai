@@ -85,7 +85,8 @@ required (Chapter 12 §12.15–12.16). These are numbers for a small synthetic s
 | ToolExecutor (the single write path), policy engine, approvals, 24 tools | |
 | Hash-chained audit log, transactional outbox, worker, stuck-payout reconciler | |
 | Phase 7: failure matrix, payout crash points, guard sweep, injection corpus (23 attacks), `run_id` logs, `/metrics/summary`, import-linter contracts, latency profile | |
-| Config A: rule parser and playbooks, with workflow runs and approval resume | Production deployment (out of scope; §17.7) |
+| Config A: rule parser and playbooks, with workflow runs and approval resume | Installation on a real server and domain (needs the owner's server; one command, §17.7) |
+| Production stack (`deploy/`): Caddy HTTPS, password sign-in, rate limits, backups + restore drill, installer, runbook; verified in CI with an HTTPS smoke and real-browser tests (§17.7, §14.9) | Single sign-on / MFA; high availability; a real payment provider |
 | Docker images, docker compose, GitHub Actions CI (green on a private repository; Docker path verified in CI) | |
 | React dashboard: 10 views, API types generated from OpenAPI, verified end to end on a fresh seed (§15) | |
 | LLM client: local and hosted adapters, structured calls with retry, repair and fallback, cost records | |
@@ -370,9 +371,10 @@ cited. A bug found during a held-out run was declared before it was fixed. (§12
   held-out runs: C 87.6 %, A 76.9 %, B 23.4 %.
 - Do not say C beats B "with any model". A stronger model would probably narrow the gap; only the
   3B model was measured.
-- Do not call the authentication production-grade. It is development auth with careful token
-  checks.
+- Do not oversell the authentication: email + password (scrypt, lockout, revocation, rate limits),
+  tested, but no MFA or single sign-on.
 - Do not call the audit log tamper-proof. It is tamper-evident.
-- Do not claim production deployment or scaling experience from this project.
+- Do not claim production operation or scaling experience: the production stack is verified in
+  CI, not yet run with real traffic.
 
 Chapter 20 §20.5 is the maintained version of this list.

@@ -1,6 +1,6 @@
-*Generated from the PostgreSQL 16.15 catalogs of the migrated test database (Alembic revision `0002`) by `scripts/handbook/generate_reference.py`. Do not edit by hand.*
+*Generated from the PostgreSQL 16.15 catalogs of the migrated test database (Alembic revision `0004`) by `scripts/handbook/generate_reference.py`. Do not edit by hand.*
 
-**Totals:** 29 tables · 107 CHECK constraints · extensions: `pg_trgm` 1.6, `vector` 0.7.4.
+**Totals:** 30 tables · 111 CHECK constraints · extensions: `pg_trgm` 1.6, `vector` 0.7.4.
 
 Constraint names follow one convention (`backend/app/database/base.py`): `pk_<table>`, `fk_<table>_<column>`, `uq_<table>_<columns>`, `ck_<table>_<rule>`, `ix_<table>_<columns>`. Tests assert these names, so a test can only pass when the *intended* constraint fires.
 
@@ -19,6 +19,13 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 | `is_active` | boolean |  | `true` |
 | `updated_at` | timestamptz |  | `now()` |
 | `created_at` | timestamptz |  | `now()` |
+| `password_hash` | text | yes |  |
+| `failed_logins` | integer |  | `0` |
+| `locked_until` | timestamptz | yes |  |
+| `token_version` | integer |  | `0` |
+| `must_change_password` | boolean |  | `false` |
+| `password_changed_at` | timestamptz | yes |  |
+| `last_login_at` | timestamptz | yes |  |
 
 **Primary key** (1)
 
@@ -28,10 +35,13 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 
 - `uq_users_email`: `(email)`
 
-**CHECK constraints** (2)
+**CHECK constraints** (5)
 
 - `ck_users_email_lowercase`: `email = lower(email)`
+- `ck_users_failed_logins_nonnegative`: `failed_logins >= 0`
 - `ck_users_role`: `role IN ('sales_rep', 'sales_manager', 'support_agent', 'finance_analyst', 'finance_manager', 'admin', 'system')`
+- `ck_users_system_has_no_password`: `(role <> 'system') OR (password_hash IS NULL)`
+- `ck_users_token_version_nonnegative`: `token_version >= 0`
 
 ## Sales tables
 
@@ -1220,6 +1230,25 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 - `ck_workflow_steps_attempt_positive`: `attempt >= 1`
 - `ck_workflow_steps_status`: `status IN ('started', 'succeeded', 'failed', 'skipped', 'interrupted')`
 
+## Other tables
+
+
+### `rate_limit_buckets`
+
+| Column | Type | Null | Default / generation |
+|---|---|:-:|---|
+| `key` | varchar(160) |  |  |
+| `window_start` | timestamptz |  |  |
+| `count` | integer |  |  |
+
+**Primary key** (1)
+
+- `pk_rate_limit_buckets`: `(key)`
+
+**CHECK constraints** (1)
+
+- `ck_rate_limit_buckets_count_positive`: `count >= 1`
+
 ## Sequences
 
 | Sequence | Start | Used by |
@@ -1292,6 +1321,7 @@ BEGIN
 | `products` | ✔ | ✔ | ✔ | — | — |
 | `quote_lines` | ✔ | ✔ | ✔ | — | — |
 | `quotes` | ✔ | ✔ | ✔ | — | — |
+| `rate_limit_buckets` | ✔ | ✔ | ✔ | — | — |
 | `refund_requests` | ✔ | ✔ | ✔ | — | — |
 | `sim_gateway_payouts` | ✔ | ✔ | ✔ | — | — |
 | `support_tickets` | ✔ | ✔ | ✔ | — | — |

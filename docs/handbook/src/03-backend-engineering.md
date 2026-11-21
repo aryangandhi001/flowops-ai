@@ -136,7 +136,8 @@ The full contract is `04` (Appendix A). Its conventions:
 |---|---|---|---|
 | `GET /healthz` | none | `{"status": "ok"}` | Liveness: touches nothing, so a database outage does not look like a dead process |
 | `GET /readyz` | none | `{"status": "ready", "revision": "0001"}` or `503 DEPENDENCY_UNAVAILABLE` | Readiness: database reachable **and** at the Alembic revision this code expects |
-| `POST /api/v1/auth/dev-token` | none | `{access_token, token_type, user}` | Development auth; 404 when `FLOWOPS_ENV=prod` |
+| `POST /api/v1/auth/login` | none (rate-limited per IP) | `{access_token, token_type, expires_in, user}` | Production sign-in: email + password, lockout, audited (Chapter 14 §14.9; added 2026-11-22) |
+| `POST /api/v1/auth/dev-token` | none | `{access_token, token_type, user}` | Development sign-in without a password; 404 when `FLOWOPS_ENV=prod` |
 | `GET /api/v1/me` | Bearer | user, role, sorted permission list | Role read from the database |
 | `GET /docs` | none | Swagger UI | Not served in prod |
 

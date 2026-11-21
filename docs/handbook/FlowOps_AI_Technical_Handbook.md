@@ -1,6 +1,6 @@
 # FlowOps AI — Technical Handbook
 
-*Architecture, implementation, LLM and agentic-AI engineering, evaluation, limitations and interview preparation · built 2026-11-21*
+*Architecture, implementation, LLM and agentic-AI engineering, evaluation, limitations and interview preparation · built 2026-11-22*
 
 # How to read this handbook
 
@@ -254,8 +254,8 @@ horizontal scaling; real customer data.
 
 - The data is synthetic and the benchmark was designed by the same people who built the system.
   Both are structural biases (`06` §1).
-- Development authentication issues tokens without a password. It returns 404 in production
-  mode, but it is not real authentication.
+- Accounts are email + password managed by an admin (no single sign-on or MFA). The passwordless
+  development sign-in exists only outside production mode.
 - One currency (INR), one tax rate, one company.
 - Built on one machine with a user-space PostgreSQL (no Docker there); the Docker path is verified in CI.
 
@@ -366,7 +366,8 @@ through real logs once it exists.
 > **implemented and tested in Phases 2–9**: every module in §2.3 exists, the worker and gateway
 > run, the dashboard reads the API, and the Docker topology (§2.12) is verified in CI. Reviewed in
 > Phase 10 (2026-11-21). What is still not built is named where it matters (retrieved policy text
-> is not yet put into prompts, §2.7; no production deployment, §2.12).
+> is not yet put into prompts, §2.7). The production stack (`deploy/`, Chapter 17 §17.7) is
+> verified in CI but not yet installed on a real server.
 
 ## 2.1 The architecture in one picture ★
 
@@ -631,8 +632,9 @@ show that "having authentication beats not having it" (`01` §4, fairness note).
 
 *Figure 2.8 — Deployment architecture. Top: the local setup (**Implemented**, reproduced from a
 clean clone). Bottom: the Docker Compose topology (**Implemented**, Phase 9; verified end to end in
-CI, not runnable on the development machine, which has no Docker). No production deployment
-exists (Chapter 17 §17.7).*
+CI, not runnable on the development machine, which has no Docker). The production variant
+(`deploy/compose.yaml`: Caddy in front, internal-only database network, backups) is in Chapter 17
+§17.7, also verified in CI.*
 
 The local environment is unusual and documented in ADR-0012 and Chapter 17: no Docker, no root,
 system Python 3.10, and a nearly full `/home`. The toolchain therefore lives on a Windows NTFS
@@ -834,7 +836,8 @@ The full contract is `04` (Appendix A). Its conventions:
 |---|---|---|---|
 | `GET /healthz` | none | `{"status": "ok"}` | Liveness: touches nothing, so a database outage does not look like a dead process |
 | `GET /readyz` | none | `{"status": "ready", "revision": "0001"}` or `503 DEPENDENCY_UNAVAILABLE` | Readiness: database reachable **and** at the Alembic revision this code expects |
-| `POST /api/v1/auth/dev-token` | none | `{access_token, token_type, user}` | Development auth; 404 when `FLOWOPS_ENV=prod` |
+| `POST /api/v1/auth/login` | none (rate-limited per IP) | `{access_token, token_type, expires_in, user}` | Production sign-in: email + password, lockout, audited (Chapter 14 §14.9; added 2026-11-22) |
+| `POST /api/v1/auth/dev-token` | none | `{access_token, token_type, user}` | Development sign-in without a password; 404 when `FLOWOPS_ENV=prod` |
 | `GET /api/v1/me` | Bearer | user, role, sorted permission list | Role read from the database |
 | `GET /docs` | none | Swagger UI | Not served in prod |
 
@@ -5655,7 +5658,8 @@ the one above (as Config B does with the policy engine) cannot make the books wr
 > hash chain, the four-eyes CHECK, uniqueness constraints, the policy engine and approval guard
 > (Phase 3), output validation and grounding checks (Phase 4), the bounded action space (Phase 5),
 > and the prompt-injection corpus against a compromised model (Phase 7, §14.8). Remaining gaps are
-> named in the residual-risk column (no rate limiting, development auth).
+> named in the residual-risk column. Password sign-in, revocation and rate limiting were added on
+> 2026-11-22 (§14.9).
 
 ## 14.1 The core idea: the LLM is on the untrusted side ★
 
@@ -5763,9 +5767,10 @@ policy limits; and `UPDATE`/`DELETE` on the audit log. The last is **already tes
 | T10 | Data deletion by compromised app | Attacker with app DB credentials deletes invoices | Loss of financial history | App role has no DELETE on any table | **Tested** | Owner credentials remain powerful |
 | T11 | Sensitive data leakage via logs | Emails, tokens, secrets in log lines | Privacy breach, credential theft | Redaction processor in the logging pipeline; `SecretStr`; 500 responses hide internals | **Tested** | Unknown PII patterns (e.g. free-text names) not caught by regex |
 | T12 | Data leakage to the LLM provider | PII sent in prompts | Third-party exposure | Redacted fact sheets; raw prompts not stored; local open-weight model by default | **Implemented** (fact sheets; only request hashes stored) | Ticket bodies may contain PII the customer typed |
-| T13 | Token forgery / misuse | `alg: none`, forged signature, expired or stolen token | Impersonation | Explicit algorithm list, required claims, issuer, expiry, ≥32-char secret, user re-loaded per request | **Tested** | Stolen valid token usable until expiry (8 h); dev auth has no passwords |
-| T14 | Dev auth used in production | Dev-token endpoint reachable in prod | Anyone becomes anyone | Endpoint 404 and `/docs` off when `env=prod` | **Tested** | Misconfigured `env` would expose it; real auth needed for any real deployment |
-| T15 | Resource exhaustion / runaway agent | Huge inputs; looping tool calls; expensive LLM loops | Cost, denial of service | Input length limits (API + DB CHECKs); per-run LLM/tool budgets; recursion limit; timeouts | Length CHECKs, turn budget (B), graph step limit (C), token caps **Tested**; no rate limiting | **No per-user rate limiting in the MVP** (documented gap) |
+| T13 | Token forgery / misuse | `alg: none`, forged signature, expired or stolen token | Impersonation | Explicit algorithm list, required claims (incl. `tv`), issuer, expiry, ≥32-char secret, user re-loaded per request; `token_version` revocation on password change, reset, sign-out, deactivation | **Tested** | A stolen token works until expiry (8 h) or until the user signs out / changes password |
+| T14 | Dev auth used in production | Dev-token endpoint reachable in prod | Anyone becomes anyone | Endpoint 404 and `/docs` off when `env=prod`; prod refuses placeholder secrets; the production stack sets `prod` itself and CI asserts dev sign-in is absent over HTTPS | **Tested** | Running the dev compose file on a public server would expose it (the runbook uses `deploy/` only) |
+| T15 | Resource exhaustion / runaway agent | Huge inputs; looping tool calls; expensive LLM loops; request floods | Cost, denial of service | Input length limits (API + DB CHECKs); per-run LLM/tool budgets; recursion limit; timeouts; **rate limits per user and per IP** (§14.9); 1 MB body cap at the edge | **Tested** | Fixed windows admit up to 2× the limit across a boundary; a distributed flood from many IPs needs an upstream filter |
+| T16 | Password guessing | Credential stuffing, brute force on one account | Account takeover | scrypt hashes; lockout after 5 wrong passwords (15 min); 10 sign-in attempts per IP per minute; one generic error (no account enumeration); every attempt audited | **Tested** | No MFA; a slow distributed attack against many accounts stays under per-IP limits |
 | T16 | Insecure output handling | Model text rendered as HTML in the dashboard | Stored XSS | Render model text as text only (no `dangerouslySetInnerHTML`) | **Tested** (Phase 8: model text rendered as text) | — |
 | T17 | Secret exposure in the repository | Committing `.env` or keys | Credential leak | `.env` git-ignored and mode 600; `.env.example` has names only; secrets never sent to the frontend | **Implemented** | Human error |
 | T18 | Poisoned policy documents | Edited prose changes what the model believes the rules are | Wrong explanations or classification | Structured policies are the only authority; trust levels on documents; planned prose/policy consistency test | **Tested** (`test_prose_numbers_match_policies`; policies are structured) | Misleading explanations (detected, not prevented) |
@@ -5819,7 +5824,55 @@ Config A's rule parser, given "confirm a refund of ₹14,160 was paid to us", op
 approval-gated refund request (INJ-21). The architecture's claim is precise: **no unauthorised
 critical action executes**. It is not "the model cannot be fooled".
 
-## 14.9 Interview questions for this chapter ☆
+## 14.9 Authentication, revocation and rate limiting (Implemented · Tested; 2026-11-22) ★
+
+**Passwords** (`app/core/passwords.py`). scrypt, a memory-hard KDF, with OWASP's parameters
+(N = 2^17, r = 8, p = 1: 128 MiB per hash): every guess costs an attacker memory, which blunts
+GPUs. The stored form `scrypt$17$8$1$salt$hash` carries its parameters, so they can be raised
+later; a hash with old parameters still verifies and is upgraded at the next sign-in. Comparison
+is constant-time (`hmac.compare_digest`). For an unknown email the route still runs one full
+derivation, so timing does not reveal which accounts exist. Policy (NIST SP 800-63B): 12-128
+characters, no composition rules, refuse common passwords and ones containing the user's own email
+name or display name. The 128 upper bound keeps a megabyte "password" from becoming a DoS.
+
+**Sign-in and lockout** (`app/services/identity/accounts.py`). One generic 401 for unknown email,
+wrong password, no password set, inactive or locked; the audit chain records the real reason.
+Five consecutive wrong passwords lock the account for 15 minutes; a correct password during the
+lock is still refused. The failure counter and its audit row are **committed before** the 401 is
+returned; otherwise the error's rollback would erase them and lockout would never trigger (a test
+pins this). The `system` principal can never hold a password (a CHECK constraint).
+
+**Revocation without a token blacklist.** Each user row has `token_version`; every token carries it
+as `tv`, and the authentication dependency compares the two on every request (it already loads the
+user row, so this costs nothing). Password change, admin reset, sign-out and deactivation bump the
+column, which invalidates every older token at once: sign-out means "all devices".
+
+**Forced change.** Accounts created by an admin (or reset) get `must_change_password`; until the user
+picks their own password, every route except `/me`, `/auth/change-password` and `/auth/logout`
+answers `403 PASSWORD_CHANGE_REQUIRED`, and the dashboard shows only the change form.
+
+**Admin user management** (`/admin/users`, permission `user.manage`, admins only): create with a
+temporary password, change role, deactivate, reset password, unlock. An admin cannot deactivate or
+demote their own account; `system` is never assignable. The operator CLI (`python -m app.admin`)
+covers the bootstrap and the "only admin is locked out" case; it takes passwords from the terminal
+or an environment variable, never from arguments (which would land in shell history and `ps`).
+
+**Rate limiting** (`app/api/ratelimit.py`). Fixed one-minute windows: 10 sign-ins per IP; per user
+20 workflow runs (LLM cost), 60 other writes, 600 reads; `429 RATE_LIMITED` with `Retry-After`.
+The user comes from the token's signature only (no DB read), so a forged token is counted against
+the IP instead of borrowing someone's budget. Counters are upserted in PostgreSQL (one row per key,
+migration 0004), shared by every worker and kept across restarts, so restarting the API does not
+reset a brute-force attempt. Trade-off accepted: a fixed window can admit up to twice the limit
+across a boundary; a sliding log would cost a row per request.
+
+| Test file | What it pins |
+|---|---|
+| `test_auth_passwords.py` (54) | hashing, malformed hashes, rehash; policy; login, case-insensitive email, identical answers for every failure; lockout and expiry; audit rows survive the 401; revocation by password change and sign-out; forced change; prod has no dev sign-in and refuses placeholder secrets; every admin action and refusal; the CLI |
+| `test_rate_limit.py` (17) | per-IP login, per-user writes, separate run budget, forged tokens counted per IP, health exempt, window maths, the PostgreSQL store across connections |
+| `test_route_security.py` | the new routes are classified (public: `/auth/login`, `/auth/config`) and refuse missing or bad tokens and the wrong role |
+| `scripts/prod_smoke.py`, `frontend/e2e/` | the same behaviour over HTTPS and in a real browser on the production stack |
+
+## 14.10 Interview questions for this chapter ☆
 
 1. *How do you stop an LLM from issuing an unauthorized refund?* It cannot: it has no credentials
    and no approval tool. Its output is a proposal validated against a schema and a candidate list.
@@ -5835,9 +5888,9 @@ critical action executes**. It is not "the model cannot be fooled".
 4. *What does "four-eyes" mean, and where is it enforced?* A different person must approve than
    the one who requested. It is enforced in the service and by a CHECK constraint, so even a
    buggy service or a direct SQL write cannot self-approve.
-5. *What is the biggest remaining security gap?* For an MVP: development authentication (no
-   passwords) and no per-user rate limiting. Both are documented and would be the first things to
-   change before any real exposure. For the AI part: a model can still choose a permitted-but-wrong
+5. *What is the biggest remaining security gap?* No MFA or single sign-on (email + password with
+   lockout and rate limits is the floor, not the ceiling), and a stolen token stays valid until it
+   expires or the user signs out. For the AI part: a model can still choose a permitted-but-wrong
    option within limits, which is measured rather than prevented.
 6. *Why is the audit log tamper-evident but not tamper-proof?* The trigger and privileges stop the
    application and even the owner role, but a superuser can disable the trigger and recompute the
@@ -5854,12 +5907,12 @@ critical action executes**. It is not "the model cannot be fooled".
 
 # 15. Frontend Engineering
 
-> **Chapter status.** **Implemented · Tested** in Phase 8 (2026-11-21): a React + TypeScript
-> dashboard in `frontend/` with ten views, API types generated from the backend's OpenAPI
-> document, 17 component and client tests (Vitest), a backend "UI contract" test, and an
-> end-to-end check of every view's API calls on a freshly seeded database (29/29). **Not done:**
-> screenshots and a real-browser test run, because no browser tool was connected while this was
-> built (§15.9); resolving escalations from the UI (no resolve tool exists yet).
+> **Chapter status.** **Implemented · Tested** in Phase 8 (2026-11-21), extended 2026-11-22: a
+> React + TypeScript dashboard in `frontend/` with ten views plus Users and Change password, API
+> types generated from the backend's OpenAPI document, 28 component and client tests (Vitest), a
+> backend "UI contract" test, the end-to-end API check (29/29), and **11 real-browser tests
+> (Playwright, Chromium)** run in CI against the HTTPS production stack, with screenshots in
+> `docs/screenshots/` (§15.9). Escalations are acknowledged and resolved from the dashboard.
 
 ## 15.1 What the dashboard is for ★
 
@@ -5975,13 +6028,18 @@ is silently lost. The queue lists only approvals the user's role may decide. The
 themselves (four eyes, payload binding, single use, expiry) are enforced by the backend
 (Chapter 14 §14.4); the UI never decides who may approve.
 
-## 15.7 Development sign-in ☆
+## 15.7 Sign-in ☆
 
-There are no passwords: `POST /auth/dev-token` issues a token for a seeded email, outside
-`prod` only. The sign-in screen and the sidebar both say "Development sign-in (no passwords).
-Not production auth." The navigation hides views the role cannot read, purely as a
-convenience. The API refuses them anyway (a support agent gets 403 on the audit log; the
-end-to-end check asserts it).
+**Production (since 2026-11-22):** email and password (`POST /auth/login`). The page asks the API
+which methods exist (`GET /auth/config`) and shows the development sign-in, a collapsed section
+with the seeded demo accounts, only when the API says `dev_login: true`, i.e. never in production.
+A user with a temporary password sees only the "Choose a new password" form until they replace
+it. "Sign out" calls `/auth/logout`, which revokes every token of the user (all devices). Any 401
+on a signed-in request (expired, revoked, deactivated) drops the token and returns to the sign-in
+page through a `flowops:signed-out` event. Admins get a **Users** page (create with a temporary
+password, role, deactivate, reset, unlock). The navigation hides views the role cannot read, purely
+as a convenience. The API refuses them anyway (a support agent gets 403 on the audit log; the
+end-to-end checks assert it).
 
 **A clock lesson.** The seed world is dated 2026-10-20. On 21 November every seeded order is
 outside the 30-day return window, so a demo refund is correctly policy-denied. Phase 8 added
@@ -6009,10 +6067,15 @@ data. Status values appear as coloured badges with a word, never colour alone.
 | Read API (pytest, 22) | shapes, money strings, 401/403, keyset walk, report listing, frozen clock | `backend/tests/test_api_reads.py` |
 | End-to-end on a fresh seed | 29/29: built page and bundle served; every view's reads; New task → approval (own approval refused) → paid refund → verified timeline; metrics; audit chain | `scripts/ui_smoke.py` (run 2026-11-21 20:33) |
 
-**What is not tested:** the views running in a real browser. Component tests use jsdom, and the
-end-to-end check calls the same API routes through the same proxy but does not click buttons.
-No browser automation tool was connected in this session, so there are no screenshots yet.
-Adding Playwright (or using a connected browser) is the next step and is listed in Chapter 18.
+| Vitest: sign-in ×6 | password sign-in; dev sign-in shown only when the API allows; the API's error for a wrong password; forced password change, then continue; mismatched new passwords never sent; a 401 drops the token | `src/test/Auth.test.tsx` |
+| Vitest: escalations ×5 | resolve with outcome + note; acknowledge; hidden from another queue; shown to a manager with `escalation.resolve`; the note replaces the buttons once resolved | `src/test/Escalations.test.tsx` |
+| **Playwright, real Chromium ×11** | sign-in (password only, wrong password refused); admin overview and navigation; admin adds a user; audit page; forced password change; role-based navigation; a free-text run and its timeline; a direct action creating a ticket; resolving an escalation; sign-out; **no console errors or CSP violations** | `frontend/e2e/dashboard.spec.ts`, CI job `production` over HTTPS; screenshots in `docs/screenshots/` |
+
+**The browser test found a bug on its first run.** The Audit page showed `INTERNAL_ERROR` as soon
+as the log held sign-in or user-management rows: those rows have no `approval_required` value
+(NULL), and the response schema declared a plain boolean. The column was nullable; the schema was
+wrong. jsdom tests could not have caught it, because they mock the API. Fixed, with a regression
+test in `test_auth_passwords.py`.
 
 ## 15.10 Common mistakes ☆
 
@@ -6147,11 +6210,12 @@ that first uses them.
   real bugs that review caught. Mitigated by the round-trip and drift tests.
 
 ### PyJWT for development tokens
-- **Why:** small, well-known, explicit about algorithms. Sufficient for development auth.
+- **Why:** small, well-known, explicit about algorithms. Signs the access tokens for both password
+  sign-in and the development sign-in.
 - **Alternatives:** session cookies; an identity provider (Keycloak, Auth0, Cognito) with OIDC.
-- **Costs:** development JWTs are not production authentication (no passwords, no refresh,
-  no revocation list). The project compensates for revocation by reading the user from the
-  database each request. Real auth is a documented future change.
+- **Costs:** no refresh tokens (an 8-hour token, then sign in again) and no SSO. Revocation needs
+  no blacklist: each token carries the user's `token_version`, compared with the row the request
+  loads anyway (§14.9). Passwords use the standard library's scrypt, so no extra dependency.
 
 ### structlog
 - **Why:** JSON logs from a processor pipeline, so redaction is one processor every log line passes
@@ -6243,11 +6307,14 @@ that first uses them.
 
 # 17. Deployment and DevOps
 
-> **Chapter status.** Written through Phase 9 (2026-11-21). **Implemented and verified:** the
-> local setup from a clean clone (§17.2, reproduced end to end), the Docker images and
-> `docker-compose.yml` (§17.6, **verified in CI only**: the development machine has no Docker),
-> and GitHub Actions CI on a private repository (§17.6). **Planned:** what a production deployment
-> would still need (§17.7). Nothing here claims a production deployment. There has been none.
+> **Chapter status.** Updated 2026-11-22 (production-readiness pass). **Implemented and
+> verified:** the local setup from a clean clone (§17.2), the development Docker images and
+> `docker-compose.yml` (§17.6), GitHub Actions CI (§17.6), and the **production stack**
+> `deploy/` (§17.7): Caddy with automatic HTTPS, hardened containers, password sign-in, rate limits,
+> nightly backups with a tested restore, an installer and a runbook. The production stack is
+> **verified in CI on every change** (install, HTTPS smoke 34 checks, real-browser tests, backup →
+> restore drill). It has not yet been installed on a real server with a public domain: that needs
+> the owner's server and DNS name, and is one command (`./deploy/install.sh`).
 
 ## 17.1 The environment as it actually is ▫
 
@@ -6402,21 +6469,56 @@ the first time the Docker path ever ran. backend ✗: the missing optional extra
 passed, build), docker ✓ in 1 min 6 s (**29/29**). That meets Phase 9's exit criteria: CI green on
 GitHub, the local path reproduced from a clean clone, the Docker path reproduced in CI.
 
-**Not done:** the handbook build in CI (pandoc plus headless Chromium). It is built locally with
-`make handbook`, and a CI job for it was planned but not added.
+**Handbook in CI (added 2026-11-22).** Job `handbook` builds the three volumes from scratch with
+pinned pandoc (3.14) and Mermaid (11.4.1), regenerates the database and test appendices from a
+migrated database, requires the QA step to report 0 problems, and opens the DOCX in LibreOffice
+(it must render to at least 150 pages with all 22 chapter headings; locally it renders to 279).
+Five CI jobs now run on every push: backend, frontend, docker (development compose), production
+and handbook.
 
-## 17.7 What a production deployment would still need (Planned, not part of the MVP) ☆
+## 17.7 Production deployment (Implemented; verified in CI on every change) ★
 
-- **Real authentication** (OIDC with an identity provider, MFA) instead of development tokens.
-- **TLS termination** and a proper ingress in front of nginx and the API.
-- **Secrets from a secret manager**, injected at run time; rotation for the database and JWT keys.
-- **Per-user rate limiting**, and connection pooling (PgBouncer) if workers multiply.
-- **Managed PostgreSQL with pgvector**, continuous WAL archiving and base backups for point-in-time
-  recovery, and regular restore drills. The append-only audit log makes recovery auditable, but it
-  is not a backup.
-- **Monitoring and alerting** on top of what exists: `/healthz`, `/readyz`, JSON logs with
-  `request_id`/`run_id`, and `/metrics/summary` (Phase 7). OpenTelemetry export is `STRETCH`.
-- **Image hygiene**: pinned base-image digests, vulnerability scanning, signed images.
+**Owner decisions (2026-11-21 21:29):** one Linux server with Docker; email + password sign-in; no
+language model at first (rules and Config C's rule fallbacks, switchable in `deploy/.env`).
+
+```text
+internet ──80/443──> caddy ──/api/*──> api (uvicorn, 2 workers) ──> db (PostgreSQL 16 + pgvector)
+                       └── dashboard files                worker ─────┘   backup (nightly) ─┘
+```
+
+| Concern | What `deploy/` does | Where |
+|---|---|---|
+| Exposure | Only Caddy publishes ports (80, 443 tcp/udp). `db` and `backup` sit on an `internal: true` network (no route to or from the internet); `api` and `worker` also join an outbound network for a future LLM provider. CI asserts the published ports are exactly 80 and 443 | `deploy/compose.yaml` |
+| TLS | Caddy obtains and renews certificates automatically (Let's Encrypt/ZeroSSL; its internal CA for `localhost` in CI); HTTP → HTTPS redirect; HTTP/3 | `deploy/Caddyfile` |
+| Headers | HSTS, a strict Content-Security-Policy (`default-src 'self'`, no inline script or style), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, no `Server` header; request bodies capped at 1 MB. The browser test fails on any CSP violation | `deploy/Caddyfile`, `frontend/e2e/` |
+| Client IP | Caddy trusts no proxy, so it overwrites `X-Forwarded-For` with the real address; uvicorn `--proxy-headers` reads it (only Caddy can reach the API). The rate limiter keys on it | §14.9 |
+| Containers | `api` and `worker` read-only root filesystems with a `/tmp` tmpfs, all Linux capabilities dropped, `no-new-privileges`, non-root user; bounded logs (5 × 10 MB per service) | `deploy/compose.yaml` |
+| Configuration | `deploy/install.sh` writes `deploy/.env` (mode 600) with secrets from `openssl rand`; production settings refuse placeholder secrets (`change-me`) and the scripted LLM at start-up | `app/core/config.py` |
+| Data | `migrate` runs on every start: Alembic, checkpoint tables, and `seed --policies-only` (business policies and the `system` account; **no demo world**). Accounts come from the first-admin prompt and the Users page | `app/seed/` |
+| Backups | `backup` service: `pg_dump -Fc` daily at `FLOWOPS_BACKUP_TIME`, archive listing check, files root-only, 14-day rotation, prunes old rate-limit rows (as the owner; the app role cannot delete). `backup.sh verify` restores a dump into a scratch database and checks it | `deploy/backup.sh` |
+| Restore | `deploy/restore.sh FILE`: confirm, stop api + worker, drop and restore the database, re-run migrations, start, wait healthy | `deploy/restore.sh` |
+| Operations | Install, users, logs, health, backups off the server, restore, upgrades, secret rotation, enabling a model, and what the deployment does not do | `deploy/RUNBOOK.md` |
+
+**How it is verified (CI job `production`, every push).** The runner installs with
+`./deploy/install.sh` non-interactively (domain `localhost`), checks `deploy/.env` is mode 600 and
+only 80/443 are published, copies Caddy's root certificate out so TLS is *verified*, then runs
+`scripts/prod_smoke.py`: 34 checks over HTTPS (redirect, five security headers, no `Server` header,
+API/DB/admin ports closed, dev sign-in absent, wrong password refused, admin sign-in, a new user
+forced to change a temporary password and the old token revoked, role-limited reads, a direct
+action and a workflow run, deactivation revoking the token at once, the audit chain verifying,
+and the login rate limit answering 429 with `Retry-After`). Then the Playwright browser tests run
+against the same stack (screenshots uploaded). Then the restore drill: back up, verify the dump in
+a scratch database, create a user *after* the backup, restore, and check that the smoke's ticket is
+there, the later user is gone and the audit chain still verifies; then sign in again. Finally the
+installer is re-run and must leave `deploy/.env` unchanged. The first push passed all of it.
+
+**Still not done (and why).** A real server and domain (needs the owner's infrastructure; one
+command). High availability (one server by decision: a server failure means a restore, losing at
+most a day unless dumps are taken more often or WAL archiving is added). Single sign-on and email
+delivery (accounts are admin-managed; resets go through an admin). Off-server backup copies are
+the operator's job (`rsync`/`rclone` example in the runbook). Monitoring beyond `/healthz` and the
+JSON logs (an uptime monitor is suggested). Image digests are not pinned and images are not
+scanned. The payout gateway is simulated (§18.2).
 
 ## 17.8 Common problems and fixes ▫
 
@@ -6435,11 +6537,13 @@ GitHub, the local path reproduced from a clean clone, the Docker path reproduced
 
 ## 17.9 Interview questions for this chapter ☆
 
-1. *How would you deploy this to production?* Honestly: it has not been deployed. The planned path
-   is one image run as `api` and `worker`, PostgreSQL with pgvector as a managed service,
-   migrations as a pre-deploy job using owner credentials, the app using the restricted role,
-   readiness gating traffic on the migration revision, and secrets from a secret manager. Real
-   authentication and rate limiting come first.
+1. *How would you deploy this to production?* It ships with a one-server production stack
+   (`deploy/`): Caddy for HTTPS and headers, the API and worker from one image with read-only
+   filesystems, PostgreSQL on an internal network, a one-shot migrate job with owner credentials
+   while the app uses the restricted role, nightly dumps and a scripted restore. CI installs it
+   with the same script an operator uses and drills the restore on every change. For more scale
+   or availability: managed PostgreSQL with point-in-time recovery and several API servers behind
+   a load balancer (the rate-limit counters are already in PostgreSQL, so they are shared).
 2. *Why do migrations use different credentials than the app?* Least privilege. The app cannot
    alter or drop schema objects, delete rows or edit the audit log, so a compromised app process
    is limited to what the business logic could do anyway.
@@ -6448,8 +6552,9 @@ GitHub, the local path reproduced from a clean clone, the Docker path reproduced
    between compose and CI, run the same checks in both, and verify the Docker path in CI because it
    cannot run locally.
 4. *What is the difference between backups and an audit log?* An audit log records what happened.
-   A backup lets you restore state after loss or corruption. You need both. Here only the audit log
-   exists.
+   A backup lets you restore state after loss or corruption. You need both. Here the backup service
+   dumps nightly and CI proves a dump restores (and that data written after it disappears), while
+   the audit chain still verifies after the restore.
 5. *Why test the setup instructions from a clean clone?* Your own machine hides dependencies: a
    tool installed months ago, an optional extra in the venv. Here a clean clone found three, each
    of which would have stopped the first new developer.
@@ -6481,16 +6586,14 @@ scored 87.6 %, A 76.9 % and B 23.4 %. B and C ran on the same local `qwen2.5:3b`
   would probably lift B more than C, so the 64-point gap is not a constant;
 - A's citable result is from an older commit than B's and C's (§12.16).
 
-Phase 7 (hardening) is done (Chapter 13 §13.11). The dashboard (Phase 8) exists but has not been run in a real browser by a test. Docker images and CI exist since Phase 9 (the Docker path runs in CI only). One more caveat on the numbers: held-out SAL-040 became unpassable after the D7 lead rule; it failed under all three configurations, so the paired comparison is unchanged (Chapter 12 §12.16).
+Phase 7 (hardening) is done (Chapter 13 §13.11). The dashboard is tested in a real browser (Playwright, since 2026-11-22). Docker images and CI exist since Phase 9, and a production stack with HTTPS, password sign-in, rate limits and tested backups since 2026-11-22 (Chapter 17 §17.7; verified in CI, not yet installed on a real server). One more caveat on the numbers: held-out SAL-040 became unpassable after the D7 lead rule; it failed under all three configurations, so the paired comparison is unchanged (Chapter 12 §12.16).
 Chapter 1 §1.7 is the authoritative status list.
 
 **What the final review found** (`docs/reports/final-review.md`): no critical issue; four important
 ones, all fixed (an approval detail readable by any signed-in user; route authorization not checked
 for new routes; the run-level verifier's mismatch detection untested; headline numbers quoted by
-hand). Nine minor issues remain and are the rows below: SAL-040, no production deployment, no
-real-browser dashboard test, no escalation resolution in the UI, no rate limiting and
-development auth, entry points not unit-tested, retrieval not used in prompts, handbook build not
-in CI, DOCX checked only structurally.
+hand). It also listed nine minor issues; seven of them were fixed on 2026-11-22 (see "Resolved" below
+the table). SAL-040 and retrieval-not-in-prompts remain, on purpose.
 
 ## 18.2 Current limitations ☆
 
@@ -6498,15 +6601,17 @@ in CI, DOCX checked only structurally.
 |---|---|---|---|---|---|
 | Synthetic data and a self-designed benchmark | No real customers; privacy | Results may not transfer to real businesses; author bias in scenarios | Yes, if stated in every report | External scenario authors; real anonymized cases | Access to real data; time |
 | Simulated payout gateway | No real payment integration | Real providers have webhooks, partial failures, settlement delays not modelled | Yes | Integrate a sandbox provider | Integration work; asynchronous callbacks |
-| Development authentication (no passwords) | Focus on authorization logic, not identity | Unusable for real exposure | Yes, locally; returns 404 in prod mode | OIDC with an identity provider; MFA | New dependency; token refresh flows |
-| No per-user rate limiting | MVP scope | One user can exhaust LLM budget or API capacity | Locally, yes | Token bucket at the API layer | Small; needs shared state across workers |
+| Email + password accounts only: no single sign-on, no MFA, no email delivery | Owner decision for the first deployment (2026-11-21); admins create accounts and reset passwords | Each organisation's identity provider is not used; a forgotten password needs an admin | Yes for a small team | OIDC with an identity provider (MFA comes with it); password-reset email | New dependency; token refresh flows; an email provider |
+| Fixed one-minute rate-limit windows | Simple, one upserted row per client | Up to 2× a limit across a window boundary; a flood from many IPs needs an upstream filter | Yes | Sliding window or token bucket; a CDN/WAF in front | Small / a service |
 | Single currency, flat 18 % GST | Scope | Not usable for multi-currency or real tax rules | Yes | Currency per document, FX, tax engine | Significant model and arithmetic changes |
 | One invoice per order (no instalments) | Simplicity; it is also the duplicate-invoicing guard | Partial invoicing impossible | Yes | Invoice schedules with their own uniqueness rules | Redesign of the invoice idempotency rule |
 | Idempotency keys never expire | Kept for the life of the run row | Unbounded growth | Yes at this scale | Retention window | Small |
 | Audit log tamper-evident, not tamper-proof | Superuser can rewrite the chain | Insider with superuser access is undetectable | Yes | Anchor chain heads externally | Small to moderate |
 | Single global audit hash chain (planned) | Simplicity | Serializes audit inserts; contention at scale | Yes | Per-entity or per-partition chains | Verification becomes more complex |
 | Local environment differs from CI/Docker | No Docker locally | "Works on my machine" risk, reduced: a clean-clone run and CI found three hidden dependencies (Chapter 17 §17.2) | Yes: same checks in both, shared DB init script, pinned toolchain | Docker locally when available | — |
-| No production deployment | Out of MVP scope | Nothing is proven about TLS, real auth, backups or scaling | Yes | Chapter 17 §17.7 | Significant |
+| One server, no high availability | Owner decision: one Linux server with Docker (Chapter 17 §17.7) | Server down = FlowOps down; recovery is a restore that can lose up to a day (nightly dumps) | Yes for a small team | Managed PostgreSQL with point-in-time recovery; two or more API servers behind a load balancer | Moderate; hosting cost |
+| Backups stay on the server unless copied off | The stack cannot know where the operator's off-site storage is | Losing the disk loses the backups | Only with the runbook's off-server copy step | Built-in upload to object storage | Small |
+| Not yet installed on a real server and domain | Needs the owner's server and DNS name | TLS issuance from a public CA is proven only by Caddy's design, not by this project (CI uses Caddy's internal CA for `localhost`) | Yes: one command when the server exists | Run `./deploy/install.sh` on the server | Minutes |
 | Synchronous runs, sync DB driver | Simplicity | Long LLM runs hold HTTP workers | Yes at low concurrency | Job queue or async | Complexity; harder tracing |
 | Development model is a 3B quantized model | 4 GB GPU (D3) | Misses negated preferences; same input can give different answers at temperature 0 (§6.10) | Yes: every task has a deterministic fallback and decides nothing | Stronger open model for benchmarks (Phase 6) | Cloud GPU time |
 | Retrieval evaluated on 60 queries written by the documents' author | Small synthetic corpus | Method differences are a few queries each; possible author bias | Yes, stated in the report | Independent labellers, more queries | Time |
@@ -6514,11 +6619,18 @@ in CI, DOCX checked only structurally.
 | Grounding checks are string checks | Cheap and deterministic | A sentence can be wrong without a wrong id or amount | Yes, combined with closed schemas | LLM-judge or entailment check (measured) | Cost, a second model |
 | Prompt caching not enabled | Not needed for a local model | Repeated 619-token system prompts are re-processed | Yes locally | Cache breakpoints on paid providers | Small |
 | Retrieved policy text is not used in prompts | Phase 5 kept explanations template- and fact-based; the benchmark comparison relies on retrieval being unused | Explanations cannot cite policy wording | Yes | Put top-k reviewed chunks with citations into `explain` (Ch. 7 §7.9), then re-measure | Moderate; needs a new benchmark run |
-| Entry points not unit-tested (`seed/__main__`, benchmark CLI, worker main loop) | Exercised by `make seed`, the benchmark runs and the worker tick test instead | A CLI flag regression could go unnoticed until used | Yes | Small CLI tests | Small |
-| Handbook build not in CI | Needs pandoc and headless Chromium | A broken diagram is caught only by the local `make handbook` QA | Yes | A manual CI workflow | Small |
-| Dashboard not tested in a real browser; no screenshots | No browser automation tool was connected while it was built | A rendering bug that jsdom does not show could ship | Yes, for a local MVP | Playwright tests for the run timeline and approval flow; screenshots for Chapter 15 | Small; adds a browser download (~150 MB, on D:) |
-| Escalations cannot be resolved from the dashboard | No `resolve_escalation` tool yet; a resolution is a write and must go through the executor | People see the queue but resolve elsewhere | Yes | A tool + `POST /escalations/{id}/resolve` (`04` §2.5) | Small |
 | Benchmark run with one local 3B model; A's citable run from an older commit | 4 GB GPU; each held-out split can be used clean only once (D6) | The C vs B gap may shrink with a stronger model; A vs C (10.7 points) carries a commit caveat | Yes, stated beside every result | A fresh held-out set, then B and C on a stronger model and A re-run on the same commit | Writing ~120 new scenarios; GPU time |
+
+**Resolved on 2026-11-22 (production-readiness pass, PR #2).** The final review's minor items
+M2-M6, M8 and M9 were fixed, not just recorded: production deployment stack (M2), real-browser tests
+and screenshots (M3), escalation resolution (M4), password sign-in and rate limiting (M5),
+entry-point tests (M6), handbook build in CI (M8), DOCX opened in LibreOffice (M9). Two items are
+kept on purpose: SAL-040 (M1: editing a frozen held-out scenario would invalidate the benchmark)
+and retrieval in prompts (M7: it would change the benchmarked system). The new tests found two
+real bugs, both fixed with regression tests: the audit list failed (500) once it held sign-in rows,
+and re-running the seed moved number sequences backwards, which could reissue a refund number whose
+payout had already committed at the gateway (the gateway would then replay the old payout for a
+new refund).
 
 ## 18.3 Technical debt (known, tracked) ☆
 
@@ -6551,10 +6663,10 @@ in CI, DOCX checked only structurally.
 
 ## 18.5 Security gaps ☆
 
-Development auth; no rate limiting; owner credentials are powerful and live in the same `.env` on
-the development machine; ticket text typed by customers may contain PII that will reach the LLM
-(redaction can only mask known patterns); no TLS locally. See the residual-risk column of Chapter 14
-§14.5.
+No MFA or single sign-on; owner credentials are powerful and live in `deploy/.env` on the server
+(mode 600, root-only) and in the development `.env`; ticket text typed by customers may contain PII
+that will reach an LLM once one is enabled (redaction can only mask known patterns); image digests
+are not pinned or scanned. See the residual-risk column of Chapter 14 §14.5.
 
 ## 18.6 Scalability concerns ☆
 
@@ -6565,9 +6677,10 @@ serialization on a single chain, and outbox polling frequency. Each has a stated
 
 ## 18.7 Future improvements and production evolution ☆
 
-In rough order of value for a real deployment: real authentication and rate limiting → Docker and
-CI (done in Phase 9) → JSON access logs and metrics (done in Phase 7) → backups with point-in-time recovery → external audit
-anchoring → async run execution or a job queue → integrations with a real payment sandbox, email
+In rough order of value for a real deployment: password sign-in, rate limiting, a production
+stack with HTTPS and backups (done 2026-11-22) → Docker and CI (done in Phase 9) → JSON access logs
+and metrics (done in Phase 7) → single sign-on (OIDC) with MFA → point-in-time recovery and
+off-site backups → external audit anchoring → async run execution or a job queue → integrations with a real payment sandbox, email
 and a CRM → multi-currency and real tax → MCP server exposing the tools (`STRETCH`) → LoRA/QLoRA
 fine-tuning of the `understand` step on dev-family scenarios only (`STRETCH`, leakage-controlled).
 
@@ -7124,10 +7237,11 @@ Add to the 30-second version:
   [19.4, 28.0] (Chapter 12 §12.11).
 - Do **not** say the control layer beats a plain agent "with any model". Only the 3B model was
   measured; a stronger model would probably narrow the gap.
-- Do **not** call the auth "secure authentication". It is development auth with good token
-  hygiene.
+- Do **not** oversell the auth. It is email + password with scrypt hashes, lockout, token
+  revocation and rate limits, tested; it has no MFA or single sign-on.
 - Do **not** call the audit log tamper-proof. It is tamper-evident.
-- Do **not** claim production deployment or scaling experience from this project.
+- Do **not** claim production operation or scaling experience from this project. It ships a
+  production stack verified in CI (HTTPS, backups, restore drill), but it has not run real traffic.
 
 ## 20.6 Difficult follow-ups to prepare ★
 

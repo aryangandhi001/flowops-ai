@@ -1,10 +1,13 @@
 # 17. Deployment and DevOps
 
-> **Chapter status.** Written through Phase 9 (2026-11-21). **Implemented and verified:** the
-> local setup from a clean clone (§17.2, reproduced end to end), the Docker images and
-> `docker-compose.yml` (§17.6, **verified in CI only**: the development machine has no Docker),
-> and GitHub Actions CI on a private repository (§17.6). **Planned:** what a production deployment
-> would still need (§17.7). Nothing here claims a production deployment. There has been none.
+> **Chapter status.** Updated 2026-11-22 (production-readiness pass). **Implemented and
+> verified:** the local setup from a clean clone (§17.2), the development Docker images and
+> `docker-compose.yml` (§17.6), GitHub Actions CI (§17.6), and the **production stack**
+> `deploy/` (§17.7): Caddy with automatic HTTPS, hardened containers, password sign-in, rate limits,
+> nightly backups with a tested restore, an installer and a runbook. The production stack is
+> **verified in CI on every change** (install, HTTPS smoke 34 checks, real-browser tests, backup →
+> restore drill). It has not yet been installed on a real server with a public domain: that needs
+> the owner's server and DNS name, and is one command (`./deploy/install.sh`).
 
 ## 17.1 The environment as it actually is
 
@@ -159,21 +162,56 @@ the first time the Docker path ever ran. backend ✗: the missing optional extra
 passed, build), docker ✓ in 1 min 6 s (**29/29**). That meets Phase 9's exit criteria: CI green on
 GitHub, the local path reproduced from a clean clone, the Docker path reproduced in CI.
 
-**Not done:** the handbook build in CI (pandoc plus headless Chromium). It is built locally with
-`make handbook`, and a CI job for it was planned but not added.
+**Handbook in CI (added 2026-11-22).** Job `handbook` builds the three volumes from scratch with
+pinned pandoc (3.14) and Mermaid (11.4.1), regenerates the database and test appendices from a
+migrated database, requires the QA step to report 0 problems, and opens the DOCX in LibreOffice
+(it must render to at least 150 pages with all 22 chapter headings; locally it renders to 279).
+Five CI jobs now run on every push: backend, frontend, docker (development compose), production
+and handbook.
 
-## 17.7 What a production deployment would still need (Planned, not part of the MVP)
+## 17.7 Production deployment (Implemented; verified in CI on every change)
 
-- **Real authentication** (OIDC with an identity provider, MFA) instead of development tokens.
-- **TLS termination** and a proper ingress in front of nginx and the API.
-- **Secrets from a secret manager**, injected at run time; rotation for the database and JWT keys.
-- **Per-user rate limiting**, and connection pooling (PgBouncer) if workers multiply.
-- **Managed PostgreSQL with pgvector**, continuous WAL archiving and base backups for point-in-time
-  recovery, and regular restore drills. The append-only audit log makes recovery auditable, but it
-  is not a backup.
-- **Monitoring and alerting** on top of what exists: `/healthz`, `/readyz`, JSON logs with
-  `request_id`/`run_id`, and `/metrics/summary` (Phase 7). OpenTelemetry export is `STRETCH`.
-- **Image hygiene**: pinned base-image digests, vulnerability scanning, signed images.
+**Owner decisions (2026-11-21 21:29):** one Linux server with Docker; email + password sign-in; no
+language model at first (rules and Config C's rule fallbacks, switchable in `deploy/.env`).
+
+```text
+internet ──80/443──> caddy ──/api/*──> api (uvicorn, 2 workers) ──> db (PostgreSQL 16 + pgvector)
+                       └── dashboard files                worker ─────┘   backup (nightly) ─┘
+```
+
+| Concern | What `deploy/` does | Where |
+|---|---|---|
+| Exposure | Only Caddy publishes ports (80, 443 tcp/udp). `db` and `backup` sit on an `internal: true` network (no route to or from the internet); `api` and `worker` also join an outbound network for a future LLM provider. CI asserts the published ports are exactly 80 and 443 | `deploy/compose.yaml` |
+| TLS | Caddy obtains and renews certificates automatically (Let's Encrypt/ZeroSSL; its internal CA for `localhost` in CI); HTTP → HTTPS redirect; HTTP/3 | `deploy/Caddyfile` |
+| Headers | HSTS, a strict Content-Security-Policy (`default-src 'self'`, no inline script or style), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, no `Server` header; request bodies capped at 1 MB. The browser test fails on any CSP violation | `deploy/Caddyfile`, `frontend/e2e/` |
+| Client IP | Caddy trusts no proxy, so it overwrites `X-Forwarded-For` with the real address; uvicorn `--proxy-headers` reads it (only Caddy can reach the API). The rate limiter keys on it | §14.9 |
+| Containers | `api` and `worker` read-only root filesystems with a `/tmp` tmpfs, all Linux capabilities dropped, `no-new-privileges`, non-root user; bounded logs (5 × 10 MB per service) | `deploy/compose.yaml` |
+| Configuration | `deploy/install.sh` writes `deploy/.env` (mode 600) with secrets from `openssl rand`; production settings refuse placeholder secrets (`change-me`) and the scripted LLM at start-up | `app/core/config.py` |
+| Data | `migrate` runs on every start: Alembic, checkpoint tables, and `seed --policies-only` (business policies and the `system` account; **no demo world**). Accounts come from the first-admin prompt and the Users page | `app/seed/` |
+| Backups | `backup` service: `pg_dump -Fc` daily at `FLOWOPS_BACKUP_TIME`, archive listing check, files root-only, 14-day rotation, prunes old rate-limit rows (as the owner; the app role cannot delete). `backup.sh verify` restores a dump into a scratch database and checks it | `deploy/backup.sh` |
+| Restore | `deploy/restore.sh FILE`: confirm, stop api + worker, drop and restore the database, re-run migrations, start, wait healthy | `deploy/restore.sh` |
+| Operations | Install, users, logs, health, backups off the server, restore, upgrades, secret rotation, enabling a model, and what the deployment does not do | `deploy/RUNBOOK.md` |
+
+**How it is verified (CI job `production`, every push).** The runner installs with
+`./deploy/install.sh` non-interactively (domain `localhost`), checks `deploy/.env` is mode 600 and
+only 80/443 are published, copies Caddy's root certificate out so TLS is *verified*, then runs
+`scripts/prod_smoke.py`: 34 checks over HTTPS (redirect, five security headers, no `Server` header,
+API/DB/admin ports closed, dev sign-in absent, wrong password refused, admin sign-in, a new user
+forced to change a temporary password and the old token revoked, role-limited reads, a direct
+action and a workflow run, deactivation revoking the token at once, the audit chain verifying,
+and the login rate limit answering 429 with `Retry-After`). Then the Playwright browser tests run
+against the same stack (screenshots uploaded). Then the restore drill: back up, verify the dump in
+a scratch database, create a user *after* the backup, restore, and check that the smoke's ticket is
+there, the later user is gone and the audit chain still verifies; then sign in again. Finally the
+installer is re-run and must leave `deploy/.env` unchanged. The first push passed all of it.
+
+**Still not done (and why).** A real server and domain (needs the owner's infrastructure; one
+command). High availability (one server by decision: a server failure means a restore, losing at
+most a day unless dumps are taken more often or WAL archiving is added). Single sign-on and email
+delivery (accounts are admin-managed; resets go through an admin). Off-server backup copies are
+the operator's job (`rsync`/`rclone` example in the runbook). Monitoring beyond `/healthz` and the
+JSON logs (an uptime monitor is suggested). Image digests are not pinned and images are not
+scanned. The payout gateway is simulated (§18.2).
 
 ## 17.8 Common problems and fixes
 
@@ -192,11 +230,13 @@ GitHub, the local path reproduced from a clean clone, the Docker path reproduced
 
 ## 17.9 Interview questions for this chapter
 
-1. *How would you deploy this to production?* Honestly: it has not been deployed. The planned path
-   is one image run as `api` and `worker`, PostgreSQL with pgvector as a managed service,
-   migrations as a pre-deploy job using owner credentials, the app using the restricted role,
-   readiness gating traffic on the migration revision, and secrets from a secret manager. Real
-   authentication and rate limiting come first.
+1. *How would you deploy this to production?* It ships with a one-server production stack
+   (`deploy/`): Caddy for HTTPS and headers, the API and worker from one image with read-only
+   filesystems, PostgreSQL on an internal network, a one-shot migrate job with owner credentials
+   while the app uses the restricted role, nightly dumps and a scripted restore. CI installs it
+   with the same script an operator uses and drills the restore on every change. For more scale
+   or availability: managed PostgreSQL with point-in-time recovery and several API servers behind
+   a load balancer (the rate-limit counters are already in PostgreSQL, so they are shared).
 2. *Why do migrations use different credentials than the app?* Least privilege. The app cannot
    alter or drop schema objects, delete rows or edit the audit log, so a compromised app process
    is limited to what the business logic could do anyway.
@@ -205,8 +245,9 @@ GitHub, the local path reproduced from a clean clone, the Docker path reproduced
    between compose and CI, run the same checks in both, and verify the Docker path in CI because it
    cannot run locally.
 4. *What is the difference between backups and an audit log?* An audit log records what happened.
-   A backup lets you restore state after loss or corruption. You need both. Here only the audit log
-   exists.
+   A backup lets you restore state after loss or corruption. You need both. Here the backup service
+   dumps nightly and CI proves a dump restores (and that data written after it disappears), while
+   the audit chain still verifies after the restore.
 5. *Why test the setup instructions from a clean clone?* Your own machine hides dependencies: a
    tool installed months ago, an optional extra in the venv. Here a clean clone found three, each
    of which would have stopped the first new developer.

@@ -9,7 +9,13 @@ tool-calling agent) and C (FlowOps: the LLM inside a controlled LangGraph workfl
 
 ## Status
 
-Phases 1–8 of 10 are complete (`docs/PROGRESS.md` is the live status). On the 121 held-out
+All ten phases are complete, and the system is **ready to deploy on one Linux server with Docker**
+(`deploy/`): HTTPS with automatic certificates, email + password sign-in with lockout and
+revocation, admin user management, rate limiting, nightly backups with a tested restore, and a
+runbook. CI installs that stack exactly as an operator would and checks it end to end over HTTPS
+on every change, including real-browser tests (`docs/PROGRESS.md` is the live status).
+
+On the 121 held-out
 benchmark scenarios, with the same local 3B model for B and C: **C 87.6 %, A 76.9 %, B 23.4 %**
 task success. C executed no unauthorized action; B executed seven
 (`docs/architecture/06-benchmark-design.md`, "Comparison results"). These numbers come from a
@@ -19,10 +25,31 @@ small synthetic set written by the team that built the system. They are not real
 |---|---|
 | Backend | FastAPI, SQLAlchemy 2, PostgreSQL 16 + pgvector, Alembic, LangGraph |
 | Dashboard | React 19 + TypeScript, TanStack Query, types generated from the API's OpenAPI |
-| Tests | 1,130 backend tests on real PostgreSQL + 17 dashboard tests; 7 module-boundary contracts |
-| Docs | `docs/architecture/` (design), `docs/decisions/` (ADRs), `docs/handbook/` (three PDF volumes) |
+| Edge | Caddy (automatic HTTPS, security headers), Docker Compose, nightly `pg_dump` backups |
+| Tests | 1,323 backend tests on real PostgreSQL, 28 dashboard tests, 11 real-browser tests (Playwright), a 34-check HTTPS smoke of the production stack, backup → restore drill; 7 module-boundary contracts |
+| Docs | `docs/architecture/` (design), `docs/decisions/` (ADRs), `docs/handbook/` (three PDF volumes), `deploy/RUNBOOK.md` |
 
-## Run it with Docker
+## Deploy to a server (production)
+
+On a Linux server with Docker, a DNS name pointing at it, and ports 80/443 open:
+
+```bash
+git clone https://github.com/aryangandhi001/flowops-ai.git && cd flowops-ai
+./deploy/install.sh
+```
+
+The installer asks for the hostname, a certificate contact email and the first administrator's
+email, name and password; it generates every secret into `deploy/.env` (mode 600), builds and
+starts the stack, and waits until it is healthy. The administrator then adds people under
+**Users**. Only Caddy is reachable from outside; PostgreSQL, the API and the worker publish no
+ports. The production database starts empty apart from the business policies (no demo data), and
+no language model is needed (rules plus Config C's fallbacks; a model can be switched on later in
+`deploy/.env`). Operations, backups, restore, upgrades and secrets: **`deploy/RUNBOOK.md`**.
+
+Screens captured by the browser test (`docs/screenshots/`): sign-in, overview, users, audit,
+forced password change, run timeline, support tickets, resolving an escalation.
+
+## Run the demo with Docker (development mode, seeded data)
 
 ```bash
 cp .env.example .env
@@ -88,5 +115,6 @@ scripts/          env.sh, db.sh, handbook build, end-to-end smoke
 
 ## Limitations
 
-Development authentication (no passwords), a simulated payout gateway, synthetic data, and a
-benchmark run on one small local model. `docs/handbook/` Chapter 18 lists them all honestly.
+One server (no high availability); email + password accounts managed by an admin (no single
+sign-on, no email delivery); a simulated payout gateway; synthetic data; a benchmark run on one
+small local model. `docs/handbook/` Chapter 18 lists them all honestly.

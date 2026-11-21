@@ -31,6 +31,10 @@ CONFIG = {"startOnLoad": False, "theme": "neutral", "securityLevel": "strict",
 
 
 def browser() -> str:
+    # FLOWOPS_BROWSER overrides the search (CI: the runner's /usr/bin/chromium is a snap wrapper
+    # that aborts when headless, so CI points this at google-chrome).
+    if chosen := os.environ.get("FLOWOPS_BROWSER"):
+        return chosen
     for candidate in ("brave-browser", "chromium", "chromium-browser", "google-chrome"):
         if path := shutil.which(candidate):
             return path

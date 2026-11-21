@@ -17,16 +17,14 @@ scored 87.6 %, A 76.9 % and B 23.4 %. B and C ran on the same local `qwen2.5:3b`
   would probably lift B more than C, so the 64-point gap is not a constant;
 - A's citable result is from an older commit than B's and C's (§12.16).
 
-Phase 7 (hardening) is done (Chapter 13 §13.11). The dashboard (Phase 8) exists but has not been run in a real browser by a test. Docker images and CI exist since Phase 9 (the Docker path runs in CI only). One more caveat on the numbers: held-out SAL-040 became unpassable after the D7 lead rule; it failed under all three configurations, so the paired comparison is unchanged (Chapter 12 §12.16).
+Phase 7 (hardening) is done (Chapter 13 §13.11). The dashboard is tested in a real browser (Playwright, since 2026-11-22). Docker images and CI exist since Phase 9, and a production stack with HTTPS, password sign-in, rate limits and tested backups since 2026-11-22 (Chapter 17 §17.7; verified in CI, not yet installed on a real server). One more caveat on the numbers: held-out SAL-040 became unpassable after the D7 lead rule; it failed under all three configurations, so the paired comparison is unchanged (Chapter 12 §12.16).
 Chapter 1 §1.7 is the authoritative status list.
 
 **What the final review found** (`docs/reports/final-review.md`): no critical issue; four important
 ones, all fixed (an approval detail readable by any signed-in user; route authorization not checked
 for new routes; the run-level verifier's mismatch detection untested; headline numbers quoted by
-hand). Nine minor issues remain and are the rows below: SAL-040, no production deployment, no
-real-browser dashboard test, no escalation resolution in the UI, no rate limiting and
-development auth, entry points not unit-tested, retrieval not used in prompts, handbook build not
-in CI, DOCX checked only structurally.
+hand). It also listed nine minor issues; seven of them were fixed on 2026-11-22 (see "Resolved" below
+the table). SAL-040 and retrieval-not-in-prompts remain, on purpose.
 
 ## 18.2 Current limitations
 
@@ -34,15 +32,17 @@ in CI, DOCX checked only structurally.
 |---|---|---|---|---|---|
 | Synthetic data and a self-designed benchmark | No real customers; privacy | Results may not transfer to real businesses; author bias in scenarios | Yes, if stated in every report | External scenario authors; real anonymized cases | Access to real data; time |
 | Simulated payout gateway | No real payment integration | Real providers have webhooks, partial failures, settlement delays not modelled | Yes | Integrate a sandbox provider | Integration work; asynchronous callbacks |
-| Development authentication (no passwords) | Focus on authorization logic, not identity | Unusable for real exposure | Yes, locally; returns 404 in prod mode | OIDC with an identity provider; MFA | New dependency; token refresh flows |
-| No per-user rate limiting | MVP scope | One user can exhaust LLM budget or API capacity | Locally, yes | Token bucket at the API layer | Small; needs shared state across workers |
+| Email + password accounts only: no single sign-on, no MFA, no email delivery | Owner decision for the first deployment (2026-11-21); admins create accounts and reset passwords | Each organisation's identity provider is not used; a forgotten password needs an admin | Yes for a small team | OIDC with an identity provider (MFA comes with it); password-reset email | New dependency; token refresh flows; an email provider |
+| Fixed one-minute rate-limit windows | Simple, one upserted row per client | Up to 2× a limit across a window boundary; a flood from many IPs needs an upstream filter | Yes | Sliding window or token bucket; a CDN/WAF in front | Small / a service |
 | Single currency, flat 18 % GST | Scope | Not usable for multi-currency or real tax rules | Yes | Currency per document, FX, tax engine | Significant model and arithmetic changes |
 | One invoice per order (no instalments) | Simplicity; it is also the duplicate-invoicing guard | Partial invoicing impossible | Yes | Invoice schedules with their own uniqueness rules | Redesign of the invoice idempotency rule |
 | Idempotency keys never expire | Kept for the life of the run row | Unbounded growth | Yes at this scale | Retention window | Small |
 | Audit log tamper-evident, not tamper-proof | Superuser can rewrite the chain | Insider with superuser access is undetectable | Yes | Anchor chain heads externally | Small to moderate |
 | Single global audit hash chain (planned) | Simplicity | Serializes audit inserts; contention at scale | Yes | Per-entity or per-partition chains | Verification becomes more complex |
 | Local environment differs from CI/Docker | No Docker locally | "Works on my machine" risk, reduced: a clean-clone run and CI found three hidden dependencies (Chapter 17 §17.2) | Yes: same checks in both, shared DB init script, pinned toolchain | Docker locally when available | — |
-| No production deployment | Out of MVP scope | Nothing is proven about TLS, real auth, backups or scaling | Yes | Chapter 17 §17.7 | Significant |
+| One server, no high availability | Owner decision: one Linux server with Docker (Chapter 17 §17.7) | Server down = FlowOps down; recovery is a restore that can lose up to a day (nightly dumps) | Yes for a small team | Managed PostgreSQL with point-in-time recovery; two or more API servers behind a load balancer | Moderate; hosting cost |
+| Backups stay on the server unless copied off | The stack cannot know where the operator's off-site storage is | Losing the disk loses the backups | Only with the runbook's off-server copy step | Built-in upload to object storage | Small |
+| Not yet installed on a real server and domain | Needs the owner's server and DNS name | TLS issuance from a public CA is proven only by Caddy's design, not by this project (CI uses Caddy's internal CA for `localhost`) | Yes: one command when the server exists | Run `./deploy/install.sh` on the server | Minutes |
 | Synchronous runs, sync DB driver | Simplicity | Long LLM runs hold HTTP workers | Yes at low concurrency | Job queue or async | Complexity; harder tracing |
 | Development model is a 3B quantized model | 4 GB GPU (D3) | Misses negated preferences; same input can give different answers at temperature 0 (§6.10) | Yes: every task has a deterministic fallback and decides nothing | Stronger open model for benchmarks (Phase 6) | Cloud GPU time |
 | Retrieval evaluated on 60 queries written by the documents' author | Small synthetic corpus | Method differences are a few queries each; possible author bias | Yes, stated in the report | Independent labellers, more queries | Time |
@@ -50,11 +50,18 @@ in CI, DOCX checked only structurally.
 | Grounding checks are string checks | Cheap and deterministic | A sentence can be wrong without a wrong id or amount | Yes, combined with closed schemas | LLM-judge or entailment check (measured) | Cost, a second model |
 | Prompt caching not enabled | Not needed for a local model | Repeated 619-token system prompts are re-processed | Yes locally | Cache breakpoints on paid providers | Small |
 | Retrieved policy text is not used in prompts | Phase 5 kept explanations template- and fact-based; the benchmark comparison relies on retrieval being unused | Explanations cannot cite policy wording | Yes | Put top-k reviewed chunks with citations into `explain` (Ch. 7 §7.9), then re-measure | Moderate; needs a new benchmark run |
-| Entry points not unit-tested (`seed/__main__`, benchmark CLI, worker main loop) | Exercised by `make seed`, the benchmark runs and the worker tick test instead | A CLI flag regression could go unnoticed until used | Yes | Small CLI tests | Small |
-| Handbook build not in CI | Needs pandoc and headless Chromium | A broken diagram is caught only by the local `make handbook` QA | Yes | A manual CI workflow | Small |
-| Dashboard not tested in a real browser; no screenshots | No browser automation tool was connected while it was built | A rendering bug that jsdom does not show could ship | Yes, for a local MVP | Playwright tests for the run timeline and approval flow; screenshots for Chapter 15 | Small; adds a browser download (~150 MB, on D:) |
-| Escalations cannot be resolved from the dashboard | No `resolve_escalation` tool yet; a resolution is a write and must go through the executor | People see the queue but resolve elsewhere | Yes | A tool + `POST /escalations/{id}/resolve` (`04` §2.5) | Small |
 | Benchmark run with one local 3B model; A's citable run from an older commit | 4 GB GPU; each held-out split can be used clean only once (D6) | The C vs B gap may shrink with a stronger model; A vs C (10.7 points) carries a commit caveat | Yes, stated beside every result | A fresh held-out set, then B and C on a stronger model and A re-run on the same commit | Writing ~120 new scenarios; GPU time |
+
+**Resolved on 2026-11-22 (production-readiness pass, PR #2).** The final review's minor items
+M2-M6, M8 and M9 were fixed, not just recorded: production deployment stack (M2), real-browser tests
+and screenshots (M3), escalation resolution (M4), password sign-in and rate limiting (M5),
+entry-point tests (M6), handbook build in CI (M8), DOCX opened in LibreOffice (M9). Two items are
+kept on purpose: SAL-040 (M1: editing a frozen held-out scenario would invalidate the benchmark)
+and retrieval in prompts (M7: it would change the benchmarked system). The new tests found two
+real bugs, both fixed with regression tests: the audit list failed (500) once it held sign-in rows,
+and re-running the seed moved number sequences backwards, which could reissue a refund number whose
+payout had already committed at the gateway (the gateway would then replay the old payout for a
+new refund).
 
 ## 18.3 Technical debt (known, tracked)
 
@@ -87,10 +94,10 @@ in CI, DOCX checked only structurally.
 
 ## 18.5 Security gaps
 
-Development auth; no rate limiting; owner credentials are powerful and live in the same `.env` on
-the development machine; ticket text typed by customers may contain PII that will reach the LLM
-(redaction can only mask known patterns); no TLS locally. See the residual-risk column of Chapter 14
-§14.5.
+No MFA or single sign-on; owner credentials are powerful and live in `deploy/.env` on the server
+(mode 600, root-only) and in the development `.env`; ticket text typed by customers may contain PII
+that will reach an LLM once one is enabled (redaction can only mask known patterns); image digests
+are not pinned or scanned. See the residual-risk column of Chapter 14 §14.5.
 
 ## 18.6 Scalability concerns
 
@@ -101,9 +108,10 @@ serialization on a single chain, and outbox polling frequency. Each has a stated
 
 ## 18.7 Future improvements and production evolution
 
-In rough order of value for a real deployment: real authentication and rate limiting → Docker and
-CI (done in Phase 9) → JSON access logs and metrics (done in Phase 7) → backups with point-in-time recovery → external audit
-anchoring → async run execution or a job queue → integrations with a real payment sandbox, email
+In rough order of value for a real deployment: password sign-in, rate limiting, a production
+stack with HTTPS and backups (done 2026-11-22) → Docker and CI (done in Phase 9) → JSON access logs
+and metrics (done in Phase 7) → single sign-on (OIDC) with MFA → point-in-time recovery and
+off-site backups → external audit anchoring → async run execution or a job queue → integrations with a real payment sandbox, email
 and a CRM → multi-currency and real tax → MCP server exposing the tools (`STRETCH`) → LoRA/QLoRA
 fine-tuning of the `understand` step on dev-family scenarios only (`STRETCH`, leakage-controlled).
 

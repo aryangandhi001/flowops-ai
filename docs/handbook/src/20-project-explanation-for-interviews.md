@@ -110,10 +110,11 @@ Add to the 30-second version:
   [19.4, 28.0] (Chapter 12 §12.11).
 - Do **not** say the control layer beats a plain agent "with any model". Only the 3B model was
   measured; a stronger model would probably narrow the gap.
-- Do **not** call the auth "secure authentication". It is development auth with good token
-  hygiene.
+- Do **not** oversell the auth. It is email + password with scrypt hashes, lockout, token
+  revocation and rate limits, tested; it has no MFA or single sign-on.
 - Do **not** call the audit log tamper-proof. It is tamper-evident.
-- Do **not** claim production deployment or scaling experience from this project.
+- Do **not** claim production operation or scaling experience from this project. It ships a
+  production stack verified in CI (HTTPS, backups, restore drill), but it has not run real traffic.
 
 ## 20.6 Difficult follow-ups to prepare
 

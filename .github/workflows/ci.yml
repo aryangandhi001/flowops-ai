@@ -231,6 +231,7 @@ jobs:
       FLOWOPS_STORE: ${{ github.workspace }}/.store
       PANDOC_VERSION: "3.14"
       MERMAID_VERSION: "11.4.1"
+      FLOWOPS_BROWSER: google-chrome   # preinstalled on the runner; /usr/bin/chromium is a snap stub
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -264,6 +265,7 @@ jobs:
           mkdir -p "$FLOWOPS_STORE/cache/mermaid"
           curl -fsSL -o "$FLOWOPS_STORE/cache/mermaid/mermaid.min.js" "https://cdn.jsdelivr.net/npm/mermaid@${MERMAID_VERSION}/dist/mermaid.min.js"
           pandoc --version | head -1
+          google-chrome --version
       - name: Build the handbook (generated appendices, diagrams, PDF/DOCX/MD) and require QA 0
         run: |
           uv run python scripts/handbook/generate_reference.py

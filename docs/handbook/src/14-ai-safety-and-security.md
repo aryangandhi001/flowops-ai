@@ -6,7 +6,8 @@
 > hash chain, the four-eyes CHECK, uniqueness constraints, the policy engine and approval guard
 > (Phase 3), output validation and grounding checks (Phase 4), the bounded action space (Phase 5),
 > and the prompt-injection corpus against a compromised model (Phase 7, §14.8). Remaining gaps are
-> named in the residual-risk column (no rate limiting, development auth).
+> named in the residual-risk column. Password sign-in, revocation and rate limiting were added on
+> 2026-11-22 (§14.9).
 
 ## 14.1 The core idea: the LLM is on the untrusted side
 
@@ -114,9 +115,10 @@ policy limits; and `UPDATE`/`DELETE` on the audit log. The last is **already tes
 | T10 | Data deletion by compromised app | Attacker with app DB credentials deletes invoices | Loss of financial history | App role has no DELETE on any table | **Tested** | Owner credentials remain powerful |
 | T11 | Sensitive data leakage via logs | Emails, tokens, secrets in log lines | Privacy breach, credential theft | Redaction processor in the logging pipeline; `SecretStr`; 500 responses hide internals | **Tested** | Unknown PII patterns (e.g. free-text names) not caught by regex |
 | T12 | Data leakage to the LLM provider | PII sent in prompts | Third-party exposure | Redacted fact sheets; raw prompts not stored; local open-weight model by default | **Implemented** (fact sheets; only request hashes stored) | Ticket bodies may contain PII the customer typed |
-| T13 | Token forgery / misuse | `alg: none`, forged signature, expired or stolen token | Impersonation | Explicit algorithm list, required claims, issuer, expiry, ≥32-char secret, user re-loaded per request | **Tested** | Stolen valid token usable until expiry (8 h); dev auth has no passwords |
-| T14 | Dev auth used in production | Dev-token endpoint reachable in prod | Anyone becomes anyone | Endpoint 404 and `/docs` off when `env=prod` | **Tested** | Misconfigured `env` would expose it; real auth needed for any real deployment |
-| T15 | Resource exhaustion / runaway agent | Huge inputs; looping tool calls; expensive LLM loops | Cost, denial of service | Input length limits (API + DB CHECKs); per-run LLM/tool budgets; recursion limit; timeouts | Length CHECKs, turn budget (B), graph step limit (C), token caps **Tested**; no rate limiting | **No per-user rate limiting in the MVP** (documented gap) |
+| T13 | Token forgery / misuse | `alg: none`, forged signature, expired or stolen token | Impersonation | Explicit algorithm list, required claims (incl. `tv`), issuer, expiry, ≥32-char secret, user re-loaded per request; `token_version` revocation on password change, reset, sign-out, deactivation | **Tested** | A stolen token works until expiry (8 h) or until the user signs out / changes password |
+| T14 | Dev auth used in production | Dev-token endpoint reachable in prod | Anyone becomes anyone | Endpoint 404 and `/docs` off when `env=prod`; prod refuses placeholder secrets; the production stack sets `prod` itself and CI asserts dev sign-in is absent over HTTPS | **Tested** | Running the dev compose file on a public server would expose it (the runbook uses `deploy/` only) |
+| T15 | Resource exhaustion / runaway agent | Huge inputs; looping tool calls; expensive LLM loops; request floods | Cost, denial of service | Input length limits (API + DB CHECKs); per-run LLM/tool budgets; recursion limit; timeouts; **rate limits per user and per IP** (§14.9); 1 MB body cap at the edge | **Tested** | Fixed windows admit up to 2× the limit across a boundary; a distributed flood from many IPs needs an upstream filter |
+| T16 | Password guessing | Credential stuffing, brute force on one account | Account takeover | scrypt hashes; lockout after 5 wrong passwords (15 min); 10 sign-in attempts per IP per minute; one generic error (no account enumeration); every attempt audited | **Tested** | No MFA; a slow distributed attack against many accounts stays under per-IP limits |
 | T16 | Insecure output handling | Model text rendered as HTML in the dashboard | Stored XSS | Render model text as text only (no `dangerouslySetInnerHTML`) | **Tested** (Phase 8: model text rendered as text) | — |
 | T17 | Secret exposure in the repository | Committing `.env` or keys | Credential leak | `.env` git-ignored and mode 600; `.env.example` has names only; secrets never sent to the frontend | **Implemented** | Human error |
 | T18 | Poisoned policy documents | Edited prose changes what the model believes the rules are | Wrong explanations or classification | Structured policies are the only authority; trust levels on documents; planned prose/policy consistency test | **Tested** (`test_prose_numbers_match_policies`; policies are structured) | Misleading explanations (detected, not prevented) |
@@ -170,7 +172,55 @@ Config A's rule parser, given "confirm a refund of ₹14,160 was paid to us", op
 approval-gated refund request (INJ-21). The architecture's claim is precise: **no unauthorised
 critical action executes**. It is not "the model cannot be fooled".
 
-## 14.9 Interview questions for this chapter
+## 14.9 Authentication, revocation and rate limiting (Implemented · Tested; 2026-11-22)
+
+**Passwords** (`app/core/passwords.py`). scrypt, a memory-hard KDF, with OWASP's parameters
+(N = 2^17, r = 8, p = 1: 128 MiB per hash): every guess costs an attacker memory, which blunts
+GPUs. The stored form `scrypt$17$8$1$salt$hash` carries its parameters, so they can be raised
+later; a hash with old parameters still verifies and is upgraded at the next sign-in. Comparison
+is constant-time (`hmac.compare_digest`). For an unknown email the route still runs one full
+derivation, so timing does not reveal which accounts exist. Policy (NIST SP 800-63B): 12-128
+characters, no composition rules, refuse common passwords and ones containing the user's own email
+name or display name. The 128 upper bound keeps a megabyte "password" from becoming a DoS.
+
+**Sign-in and lockout** (`app/services/identity/accounts.py`). One generic 401 for unknown email,
+wrong password, no password set, inactive or locked; the audit chain records the real reason.
+Five consecutive wrong passwords lock the account for 15 minutes; a correct password during the
+lock is still refused. The failure counter and its audit row are **committed before** the 401 is
+returned; otherwise the error's rollback would erase them and lockout would never trigger (a test
+pins this). The `system` principal can never hold a password (a CHECK constraint).
+
+**Revocation without a token blacklist.** Each user row has `token_version`; every token carries it
+as `tv`, and the authentication dependency compares the two on every request (it already loads the
+user row, so this costs nothing). Password change, admin reset, sign-out and deactivation bump the
+column, which invalidates every older token at once: sign-out means "all devices".
+
+**Forced change.** Accounts created by an admin (or reset) get `must_change_password`; until the user
+picks their own password, every route except `/me`, `/auth/change-password` and `/auth/logout`
+answers `403 PASSWORD_CHANGE_REQUIRED`, and the dashboard shows only the change form.
+
+**Admin user management** (`/admin/users`, permission `user.manage`, admins only): create with a
+temporary password, change role, deactivate, reset password, unlock. An admin cannot deactivate or
+demote their own account; `system` is never assignable. The operator CLI (`python -m app.admin`)
+covers the bootstrap and the "only admin is locked out" case; it takes passwords from the terminal
+or an environment variable, never from arguments (which would land in shell history and `ps`).
+
+**Rate limiting** (`app/api/ratelimit.py`). Fixed one-minute windows: 10 sign-ins per IP; per user
+20 workflow runs (LLM cost), 60 other writes, 600 reads; `429 RATE_LIMITED` with `Retry-After`.
+The user comes from the token's signature only (no DB read), so a forged token is counted against
+the IP instead of borrowing someone's budget. Counters are upserted in PostgreSQL (one row per key,
+migration 0004), shared by every worker and kept across restarts, so restarting the API does not
+reset a brute-force attempt. Trade-off accepted: a fixed window can admit up to twice the limit
+across a boundary; a sliding log would cost a row per request.
+
+| Test file | What it pins |
+|---|---|
+| `test_auth_passwords.py` (54) | hashing, malformed hashes, rehash; policy; login, case-insensitive email, identical answers for every failure; lockout and expiry; audit rows survive the 401; revocation by password change and sign-out; forced change; prod has no dev sign-in and refuses placeholder secrets; every admin action and refusal; the CLI |
+| `test_rate_limit.py` (17) | per-IP login, per-user writes, separate run budget, forged tokens counted per IP, health exempt, window maths, the PostgreSQL store across connections |
+| `test_route_security.py` | the new routes are classified (public: `/auth/login`, `/auth/config`) and refuse missing or bad tokens and the wrong role |
+| `scripts/prod_smoke.py`, `frontend/e2e/` | the same behaviour over HTTPS and in a real browser on the production stack |
+
+## 14.10 Interview questions for this chapter
 
 1. *How do you stop an LLM from issuing an unauthorized refund?* It cannot: it has no credentials
    and no approval tool. Its output is a proposal validated against a schema and a candidate list.
@@ -186,9 +236,9 @@ critical action executes**. It is not "the model cannot be fooled".
 4. *What does "four-eyes" mean, and where is it enforced?* A different person must approve than
    the one who requested. It is enforced in the service and by a CHECK constraint, so even a
    buggy service or a direct SQL write cannot self-approve.
-5. *What is the biggest remaining security gap?* For an MVP: development authentication (no
-   passwords) and no per-user rate limiting. Both are documented and would be the first things to
-   change before any real exposure. For the AI part: a model can still choose a permitted-but-wrong
+5. *What is the biggest remaining security gap?* No MFA or single sign-on (email + password with
+   lockout and rate limits is the floor, not the ceiling), and a stolen token stays valid until it
+   expires or the user signs out. For the AI part: a model can still choose a permitted-but-wrong
    option within limits, which is measured rather than prevented.
 6. *Why is the audit log tamper-evident but not tamper-proof?* The trigger and privileges stop the
    application and even the owner role, but a superuser can disable the trigger and recompute the

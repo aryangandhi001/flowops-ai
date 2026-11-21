@@ -28,7 +28,7 @@ authentication and authorization.
 | POST | `/auth/login` | `{email, password}` → `{access_token, expires_in, user}` | Public. One generic 401 for unknown email, wrong password, no password, inactive or locked (no account enumeration); the audit log records the real reason. |
 | POST | `/auth/change-password` | `{current_password, new_password}` → new token | Wrong current password → 400 (stays signed in). Policy: 12-128 characters, not common, not the user's own name. Older tokens stop working. |
 | POST | `/auth/logout` | → 204 | Revokes every token of the user (all devices). |
-| POST | `/auth/dev-token` | `{email}` → `{access_token, user}` | Development auth. Returns 404 when `FLOWOPS_ENV=prod` (available in `dev` and `test`). |
+| POST | `/auth/dev-token` | `{email}` → `{access_token, user}` | Development sign-in (no password). Returns 404 when `FLOWOPS_ENV=prod` (available in `dev` and `test`). |
 | GET | `/me` | Current user, role, permissions, `must_change_password` | While `must_change_password` is true, every other route answers `403 PASSWORD_CHANGE_REQUIRED`. |
 
 ### 2.1a Admin: users (`user.manage`, admins only)

@@ -93,11 +93,12 @@ that first uses them.
   real bugs that review caught. Mitigated by the round-trip and drift tests.
 
 ### PyJWT for development tokens
-- **Why:** small, well-known, explicit about algorithms. Sufficient for development auth.
+- **Why:** small, well-known, explicit about algorithms. Signs the access tokens for both password
+  sign-in and the development sign-in.
 - **Alternatives:** session cookies; an identity provider (Keycloak, Auth0, Cognito) with OIDC.
-- **Costs:** development JWTs are not production authentication (no passwords, no refresh,
-  no revocation list). The project compensates for revocation by reading the user from the
-  database each request. Real auth is a documented future change.
+- **Costs:** no refresh tokens (an 8-hour token, then sign in again) and no SSO. Revocation needs
+  no blacklist: each token carries the user's `token_version`, compared with the row the request
+  loads anyway (§14.9). Passwords use the standard library's scrypt, so no extra dependency.
 
 ### structlog
 - **Why:** JSON logs from a processor pipeline, so redaction is one processor every log line passes

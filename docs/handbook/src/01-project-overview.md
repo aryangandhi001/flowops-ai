@@ -170,8 +170,8 @@ horizontal scaling; real customer data.
 
 - The data is synthetic and the benchmark was designed by the same people who built the system.
   Both are structural biases (`06` §1).
-- Development authentication issues tokens without a password. It returns 404 in production
-  mode, but it is not real authentication.
+- Accounts are email + password managed by an admin (no single sign-on or MFA). The passwordless
+  development sign-in exists only outside production mode.
 - One currency (INR), one tax rate, one company.
 - Built on one machine with a user-space PostgreSQL (no Docker there); the Docker path is verified in CI.
 

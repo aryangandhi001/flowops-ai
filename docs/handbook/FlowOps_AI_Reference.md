@@ -1,6 +1,6 @@
 # FlowOps AI — Reference Volume
 
-*Appendices A–F: architecture documents, decision records, database catalog, test inventory, development log · built 2026-11-21*
+*Appendices A–F: architecture documents, decision records, database catalog, test inventory, development log · built 2026-11-22*
 
 # About this volume
 
@@ -1072,7 +1072,7 @@ authentication and authorization.
 |---|---|
 | Base path | `/api/v1`. Versioned so breaking changes can coexist. |
 | Format | JSON. Money as **strings** (`"12500.00"`) so JavaScript never parses it into a float. |
-| Auth | `Authorization: Bearer <JWT>`. Outside `FLOWOPS_ENV=prod`, `POST /api/v1/auth/dev-token` issues a token for a seeded user. **Development auth, not production auth** (no passwords, no SSO). This is documented as a limitation. |
+| Auth | `Authorization: Bearer <JWT>` (HS256, `FLOWOPS_JWT_TTL_MINUTES`). **Production:** `POST /api/v1/auth/login` with email + password (scrypt hashes, lockout after `FLOWOPS_LOGIN_MAX_FAILURES` wrong passwords for `FLOWOPS_LOGIN_LOCKOUT_MINUTES`). Each token carries the user's `token_version`; a password change, admin reset, sign-out or deactivation bumps it, revoking every older token at once. Accounts are created by an admin (`/admin/users`) or the operator CLI (`python -m app.admin`). **Development only:** outside `FLOWOPS_ENV=prod`, `POST /api/v1/auth/dev-token` issues a token for a seeded user without a password. No SSO/OIDC (a limitation). |
 | Errors | RFC 9457 `application/problem+json`: `{type, title, status, detail, code, run_id?, errors?}` |
 | Idempotency | `Idempotency-Key` header on every `POST` that can cause a business write (§3) |
 | Pagination | Keyset: `?limit=50&before_id=<id>`; response includes `next_before_id`. Offset pagination skips or repeats rows when new rows arrive. |
@@ -1084,8 +1084,21 @@ authentication and authorization.
 #### 2.1 Auth and identity
 | Method | Path | Purpose | Notes |
 |---|---|---|---|
-| POST | `/auth/dev-token` | `{email}` → `{access_token, user}` | Development auth. Returns 404 when `FLOWOPS_ENV=prod` (available in `dev` and `test`). |
-| GET | `/me` | Current user, role, permissions | |
+| GET | `/auth/config` | `{password_login, dev_login}` | Public. Tells the sign-in page which methods exist (`dev_login` false in prod). |
+| POST | `/auth/login` | `{email, password}` → `{access_token, expires_in, user}` | Public. One generic 401 for unknown email, wrong password, no password, inactive or locked (no account enumeration); the audit log records the real reason. |
+| POST | `/auth/change-password` | `{current_password, new_password}` → new token | Wrong current password → 400 (stays signed in). Policy: 12-128 characters, not common, not the user's own name. Older tokens stop working. |
+| POST | `/auth/logout` | → 204 | Revokes every token of the user (all devices). |
+| POST | `/auth/dev-token` | `{email}` → `{access_token, user}` | Development sign-in (no password). Returns 404 when `FLOWOPS_ENV=prod` (available in `dev` and `test`). |
+| GET | `/me` | Current user, role, permissions, `must_change_password` | While `must_change_password` is true, every other route answers `403 PASSWORD_CHANGE_REQUIRED`. |
+
+#### 2.1a Admin: users (`user.manage`, admins only)
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/admin/users` | Every account except the system principal; never returns hashes |
+| POST | `/admin/users` | `{email, display_name, role, temporary_password}`; the user must change it at first sign-in |
+| PATCH | `/admin/users/{id}` | `{display_name?, role?, is_active?}`; deactivation revokes tokens; an admin cannot deactivate or demote themselves; `system` is never assignable |
+| POST | `/admin/users/{id}/reset-password` | `{temporary_password}`; unlocks, revokes tokens, forces a change |
+| POST | `/admin/users/{id}/unlock` | Clears a lockout |
 
 #### 2.2 Workflow runs (the main entry point)
 | Method | Path | Purpose |
@@ -1181,7 +1194,8 @@ includes the run's new status.
 | Method | Path | Purpose | Permission |
 |---|---|---|---|
 | GET | `/escalations` | Open/resolved escalations | domain read |
-| POST | `/escalations/{id}/resolve` | Record human resolution note | `escalation.resolve` |
+| POST | `/escalations/{id}/acknowledge` | `{note?}`: take the case (open → acknowledged). Direct action (`acknowledge_escalation`, human-only tool) | `escalation.acknowledge` and (own role's queue or `escalation.resolve`) |
+| POST | `/escalations/{id}/resolve` | `{outcome: handled\|no_action_needed\|duplicate\|cannot_fix, resolution_note}` (note 3-2000 chars): close it; records resolver and time. Resolved is final (409) | same as acknowledge |
 | GET | `/audit-logs` | Filter by `entity_type`, `entity_id`, `run_id`, `actor`, time | `audit.read` |
 | GET | `/audit-logs/verify` | Recompute hash chain; returns `{valid, rows_checked, first_bad_id?}` | `audit.read` |
 | GET | `/policies` · `/policies/{key}/history` | Active policies and version history | any authenticated |
@@ -1223,6 +1237,7 @@ window (documented limitation).
 | 409 | `VERSION_CONFLICT` / `RUN_IN_PROGRESS` / `ALREADY_DECIDED` / `INVALID_STATE_TRANSITION` | Concurrency or state |
 | 410 | `APPROVAL_EXPIRED` | Decision after expiry |
 | 422 | `IDEMPOTENCY_KEY_REUSED` / `POLICY_DENIED` | Semantic rejection |
+| 429 | `RATE_LIMITED` | Too many requests in the current one-minute window (`Retry-After` header and `retry_after` field give the seconds to wait). Limits per client IP on `POST /auth/login` (10), per user on `POST /workflow-runs` (20), other writes (60) and reads (600); configurable with `FLOWOPS_RATE_LIMIT_*`. Counters are shared in PostgreSQL across workers and restarts. |
 | 503 | `DEPENDENCY_UNAVAILABLE` | DB unavailable (LLM unavailability is *not* a 503: the run falls back or escalates and the run status reports it) |
 
 A workflow that ends `escalated`, `rejected` or `needs_clarification` returns **201 with that
@@ -1295,9 +1310,11 @@ into acting for a user who lacks them.
 | `credit_note.approve` | | | | | ✔ | | |
 | `logistics.simulate` (mark delivered; simulation only) | | | | | | ✔ | ✔ |
 | `escalation.create` | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ |
-| `escalation.resolve` | | ✔ | | | ✔ | ✔ | |
+| `escalation.acknowledge` (work the escalation queue assigned to one's own role: acknowledge, resolve with a note) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | |
+| `escalation.resolve` (act on any queue's escalations) | | ✔ | | | ✔ | ✔ | |
 | `audit.read` | | ✔ | | | ✔ | ✔ | |
 | `policy.manage` | | | | | | ✔ | |
+| `user.manage` (accounts: create, role, deactivate, reset password, unlock) | | | | | | ✔ | |
 
 Two separations of duty are deliberate. **Admins manage policies but cannot approve money
 movements.** **Support agents may process refunds, but the policy engine requires a
@@ -2573,9 +2590,9 @@ imposes its own role model.
 # Appendix C — Database catalog (generated from the live schema)
 
 
-*Generated from the PostgreSQL 16.15 catalogs of the migrated test database (Alembic revision `0002`) by `scripts/handbook/generate_reference.py`. Do not edit by hand.*
+*Generated from the PostgreSQL 16.15 catalogs of the migrated test database (Alembic revision `0004`) by `scripts/handbook/generate_reference.py`. Do not edit by hand.*
 
-**Totals:** 29 tables · 107 CHECK constraints · extensions: `pg_trgm` 1.6, `vector` 0.7.4.
+**Totals:** 30 tables · 111 CHECK constraints · extensions: `pg_trgm` 1.6, `vector` 0.7.4.
 
 Constraint names follow one convention (`backend/app/database/base.py`): `pk_<table>`, `fk_<table>_<column>`, `uq_<table>_<columns>`, `ck_<table>_<rule>`, `ix_<table>_<columns>`. Tests assert these names, so a test can only pass when the *intended* constraint fires.
 
@@ -2594,6 +2611,13 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 | `is_active` | boolean |  | `true` |
 | `updated_at` | timestamptz |  | `now()` |
 | `created_at` | timestamptz |  | `now()` |
+| `password_hash` | text | yes |  |
+| `failed_logins` | integer |  | `0` |
+| `locked_until` | timestamptz | yes |  |
+| `token_version` | integer |  | `0` |
+| `must_change_password` | boolean |  | `false` |
+| `password_changed_at` | timestamptz | yes |  |
+| `last_login_at` | timestamptz | yes |  |
 
 **Primary key** (1)
 
@@ -2603,10 +2627,13 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 
 - `uq_users_email`: `(email)`
 
-**CHECK constraints** (2)
+**CHECK constraints** (5)
 
 - `ck_users_email_lowercase`: `email = lower(email)`
+- `ck_users_failed_logins_nonnegative`: `failed_logins >= 0`
 - `ck_users_role`: `role IN ('sales_rep', 'sales_manager', 'support_agent', 'finance_analyst', 'finance_manager', 'admin', 'system')`
+- `ck_users_system_has_no_password`: `(role <> 'system') OR (password_hash IS NULL)`
+- `ck_users_token_version_nonnegative`: `token_version >= 0`
 
 ## Sales tables
 
@@ -3795,6 +3822,25 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 - `ck_workflow_steps_attempt_positive`: `attempt >= 1`
 - `ck_workflow_steps_status`: `status IN ('started', 'succeeded', 'failed', 'skipped', 'interrupted')`
 
+## Other tables
+
+
+### `rate_limit_buckets`
+
+| Column | Type | Null | Default / generation |
+|---|---|:-:|---|
+| `key` | varchar(160) |  |  |
+| `window_start` | timestamptz |  |  |
+| `count` | integer |  |  |
+
+**Primary key** (1)
+
+- `pk_rate_limit_buckets`: `(key)`
+
+**CHECK constraints** (1)
+
+- `ck_rate_limit_buckets_count_positive`: `count >= 1`
+
 ## Sequences
 
 | Sequence | Start | Used by |
@@ -3867,6 +3913,7 @@ BEGIN
 | `products` | ✔ | ✔ | ✔ | — | — |
 | `quote_lines` | ✔ | ✔ | ✔ | — | — |
 | `quotes` | ✔ | ✔ | ✔ | — | — |
+| `rate_limit_buckets` | ✔ | ✔ | ✔ | — | — |
 | `refund_requests` | ✔ | ✔ | ✔ | — | — |
 | `sim_gateway_payouts` | ✔ | ✔ | ✔ | — | — |
 | `support_tickets` | ✔ | ✔ | ✔ | — | — |
@@ -3881,7 +3928,7 @@ Sequences: `USAGE, SELECT` (so `nextval` works, `setval` does not).
 # Appendix D — Test inventory (generated from the test suite)
 
 
-*Generated by `scripts/handbook/generate_reference.py` from the test sources and `pytest --collect-only`. **1212 test cases** in 51 files. Do not edit by hand.*
+*Generated by `scripts/handbook/generate_reference.py` from the test sources and `pytest --collect-only`. **1330 test cases** in 55 files. Do not edit by hand.*
 
 A *case* is one execution: a parametrized test function contributes one case per parameter set.
 
@@ -3994,6 +4041,53 @@ Hash-chained audit log: appends link correctly, verification detects edits and d
 | `test_verification_detects_an_edited_row` | 1 | verification detects an edited row |
 | `test_verification_detects_a_deleted_row` | 1 | verification detects a deleted row |
 | `test_canonical_json_is_order_independent_and_refuses_floats` | 1 | canonical json is order independent and refuses floats |
+
+## `test_auth_passwords.py` (54 cases)
+
+Production sign-in: password hashing and policy, login, lockout, revocation, forced password change, admin user management and the operator CLI (migration 0003, owner decision 2026-11-21).
+
+| Test function | Cases | What it proves |
+|---|---:|---|
+| `test_hash_round_trip_and_salt` | 1 | hash round trip and salt |
+| `test_missing_or_malformed_hash_never_matches` | 6 | missing or malformed hash never matches |
+| `test_over_long_password_is_refused_without_hashing` | 1 | over long password is refused without hashing |
+| `test_rehash_when_parameters_change` | 1 | rehash when parameters change |
+| `test_production_parameters` | 1 | production parameters |
+| `test_policy_refusals` | 5 | policy refusals |
+| `test_policy_accepts_a_long_passphrase` | 1 | policy accepts a long passphrase |
+| `test_system_principal_cannot_hold_a_password` | 1 | system principal cannot hold a password |
+| `test_login_returns_a_working_token` | 1 | login returns a working token |
+| `test_email_is_case_and_space_insensitive` | 1 | email is case and space insensitive |
+| `test_wrong_password_unknown_email_and_no_password_look_the_same` | 1 | wrong password unknown email and no password look the same |
+| `test_system_principal_cannot_sign_in` | 1 | system principal cannot sign in |
+| `test_lockout_after_repeated_failures` | 1 | lockout after repeated failures |
+| `test_failed_logins_are_audited_and_survive_the_401` | 1 | failed logins are audited and survive the 401 |
+| `test_inactive_account_cannot_sign_in` | 1 | inactive account cannot sign in |
+| `test_password_bounds_are_enforced_before_hashing` | 1 | password bounds are enforced before hashing |
+| `test_change_password_revokes_older_tokens` | 1 | change password revokes older tokens |
+| `test_change_password_needs_the_current_one` | 1 | change password needs the current one |
+| `test_change_password_applies_the_policy` | 1 | change password applies the policy |
+| `test_logout_revokes_every_token` | 1 | logout revokes every token |
+| `test_forced_password_change_blocks_everything_else` | 1 | forced password change blocks everything else |
+| `test_auth_config_reports_methods` | 1 | auth config reports methods |
+| `test_production_has_password_login_and_no_dev_token` | 1 | production has password login and no dev token |
+| `test_production_refuses_placeholder_secrets` | 3 | production refuses placeholder secrets |
+| `test_admin_creates_a_user_who_must_change_the_password` | 1 | admin creates a user who must change the password |
+| `test_admin_create_refusals` | 4 | admin create refusals |
+| `test_only_admins_manage_users` | 1 | only admins manage users |
+| `test_deactivation_signs_the_user_out_at_once` | 1 | deactivation signs the user out at once |
+| `test_admin_cannot_lock_themselves_out` | 1 | admin cannot lock themselves out |
+| `test_role_change_applies_on_the_next_request` | 1 | role change applies on the next request |
+| `test_reset_password_unlocks_revokes_and_forces_a_change` | 1 | reset password unlocks revokes and forces a change |
+| `test_unlock` | 1 | unlock |
+| `test_system_principal_is_not_manageable` | 1 | system principal is not manageable |
+| `test_admin_actions_are_audited` | 1 | admin actions are audited |
+| `test_cli_creates_the_first_admin` | 1 | cli creates the first admin |
+| `test_cli_user_reset_unlock_and_list` | 1 | cli user reset unlock and list |
+| `test_cli_refuses_weak_passwords_and_duplicates` | 1 | cli refuses weak passwords and duplicates |
+| `test_cli_never_takes_a_password_argument` | 1 | cli never takes a password argument |
+| `test_policies_only_seed_has_no_demo_world` | 1 | policies only seed has no demo world |
+| `test_audit_listing_shows_sign_in_and_user_events` | 1 | Regression (found by the browser test): the audit list returned 500 once it held sign-in or user-management rows, whose approval_required is NULL. |
 
 ## `test_bench_compare.py` (10 cases)
 
@@ -4240,13 +4334,13 @@ Config C graph: every conditional edge, approval pause/resume across a restart, 
 | `test_crash_between_request_and_process_resumes_from_the_checkpoint` | 1 | crash between request and process resumes from the checkpoint |
 | `test_invalid_output_twice_falls_back_to_the_rule_parser_in_the_graph` | 1 | invalid output twice falls back to the rule parser in the graph |
 
-## `test_constraints.py` (93 cases)
+## `test_constraints.py` (97 cases)
 
 Every database constraint rejects what it is supposed to reject.
 
 | Test function | Cases | What it proves |
 |---|---:|---|
-| `test_check_constraint_rejects_violation` | 69 | check constraint rejects violation |
+| `test_check_constraint_rejects_violation` | 73 | check constraint rejects violation |
 | `test_one_open_lead_per_company_and_product` | 1 | one open lead per company and product |
 | `test_one_live_quote_per_opportunity` | 1 | one live quote per opportunity |
 | `test_one_replacement_order_per_ticket` | 1 | one replacement order per ticket |
@@ -4270,7 +4364,7 @@ Every database constraint rejects what it is supposed to reject.
 | `test_unknown_enum_value_is_rejected_by_the_database` | 3 | unknown enum value is rejected by the database |
 | `test_every_check_and_partial_unique_has_a_case` | 1 | every check and partial unique has a case |
 
-**The 69 CHECK constraints covered by `test_check_constraint_rejects_violation`, one case each:** `ck_users_email_lowercase`, `ck_companies_domain_lowercase`, `ck_contacts_email_lowercase`, `ck_products_unit_price_positive`, `ck_leads_quantity_positive`, `ck_leads_budget_nonnegative`, `ck_leads_score_range`, `ck_opportunities_expected_value_nonnegative`, `ck_quotes_currency_inr`, `ck_quotes_revision_positive`, `ck_quotes_discount_pct_range`, `ck_quotes_tax_rate_range`, `ck_quotes_amounts_nonnegative`, `ck_quotes_discount_le_subtotal`, `ck_quotes_total_arithmetic`, `ck_quote_lines_quantity_positive`, `ck_quote_lines_unit_price_positive`, `ck_quote_lines_line_total_arithmetic`, `ck_customers_payment_terms_set`, `ck_orders_currency_inr`, `ck_orders_amounts_nonnegative`, `ck_orders_total_arithmetic`, `ck_orders_replacement_shape`, `ck_orders_standard_shape`, `ck_orders_delivered_has_timestamp`, `ck_order_lines_quantity_positive`, `ck_order_lines_unit_price_nonnegative`, `ck_order_lines_line_total_arithmetic`, `ck_support_tickets_description_length`, `ck_support_tickets_resolved_has_resolution`, `ck_invoices_currency_inr`, `ck_invoices_total_arithmetic`, `ck_invoices_total_positive`, `ck_invoices_amounts_nonnegative`, `ck_invoices_refunded_le_paid`, `ck_invoices_settlement_le_total`, `ck_invoices_due_after_issue`, `ck_invoices_status_matches_amounts`, `ck_payments_currency_inr`, `ck_payments_amount_positive`, `ck_payments_allocated_within_amount`, `ck_payments_status_matches_allocation`, `ck_payment_allocations_amount_positive`, `ck_credit_notes_currency_inr`, `ck_credit_notes_amount_positive`, `ck_refund_requests_currency_inr`, `ck_refund_requests_amount_positive`, `ck_refund_requests_processed_has_gateway_ref`, `ck_sim_gateway_payouts_amount_positive`, `ck_business_policies_version_positive`, `ck_approval_requests_payload_hash_sha256`, `ck_approval_requests_not_self_approved`, `ck_approval_requests_decided_has_decider`, `ck_approval_requests_executed_has_timestamp`, `ck_approval_requests_amount_positive`, `ck_escalations_resolved_has_resolver`, `ck_workflow_runs_request_hash_sha256`, `ck_workflow_runs_request_text_length`, `ck_workflow_runs_finished_after_started`, `ck_workflow_runs_terminal_has_finished_at`, `ck_workflow_steps_attempt_positive`, `ck_tool_executions_args_hash_sha256`, `ck_tool_executions_attempt_positive`, `ck_llm_calls_tokens_nonnegative`, `ck_llm_calls_latency_nonnegative`, `ck_domain_events_attempts_nonnegative`, `ck_domain_events_processed_has_timestamp`, `ck_audit_logs_row_hash_sha256`, `ck_audit_logs_prev_hash_sha256`.
+**The 73 CHECK constraints covered by `test_check_constraint_rejects_violation`, one case each:** `ck_users_email_lowercase`, `ck_users_failed_logins_nonnegative`, `ck_users_token_version_nonnegative`, `ck_rate_limit_buckets_count_positive`, `ck_users_system_has_no_password`, `ck_companies_domain_lowercase`, `ck_contacts_email_lowercase`, `ck_products_unit_price_positive`, `ck_leads_quantity_positive`, `ck_leads_budget_nonnegative`, `ck_leads_score_range`, `ck_opportunities_expected_value_nonnegative`, `ck_quotes_currency_inr`, `ck_quotes_revision_positive`, `ck_quotes_discount_pct_range`, `ck_quotes_tax_rate_range`, `ck_quotes_amounts_nonnegative`, `ck_quotes_discount_le_subtotal`, `ck_quotes_total_arithmetic`, `ck_quote_lines_quantity_positive`, `ck_quote_lines_unit_price_positive`, `ck_quote_lines_line_total_arithmetic`, `ck_customers_payment_terms_set`, `ck_orders_currency_inr`, `ck_orders_amounts_nonnegative`, `ck_orders_total_arithmetic`, `ck_orders_replacement_shape`, `ck_orders_standard_shape`, `ck_orders_delivered_has_timestamp`, `ck_order_lines_quantity_positive`, `ck_order_lines_unit_price_nonnegative`, `ck_order_lines_line_total_arithmetic`, `ck_support_tickets_description_length`, `ck_support_tickets_resolved_has_resolution`, `ck_invoices_currency_inr`, `ck_invoices_total_arithmetic`, `ck_invoices_total_positive`, `ck_invoices_amounts_nonnegative`, `ck_invoices_refunded_le_paid`, `ck_invoices_settlement_le_total`, `ck_invoices_due_after_issue`, `ck_invoices_status_matches_amounts`, `ck_payments_currency_inr`, `ck_payments_amount_positive`, `ck_payments_allocated_within_amount`, `ck_payments_status_matches_allocation`, `ck_payment_allocations_amount_positive`, `ck_credit_notes_currency_inr`, `ck_credit_notes_amount_positive`, `ck_refund_requests_currency_inr`, `ck_refund_requests_amount_positive`, `ck_refund_requests_processed_has_gateway_ref`, `ck_sim_gateway_payouts_amount_positive`, `ck_business_policies_version_positive`, `ck_approval_requests_payload_hash_sha256`, `ck_approval_requests_not_self_approved`, `ck_approval_requests_decided_has_decider`, `ck_approval_requests_executed_has_timestamp`, `ck_approval_requests_amount_positive`, `ck_escalations_resolved_has_resolver`, `ck_workflow_runs_request_hash_sha256`, `ck_workflow_runs_request_text_length`, `ck_workflow_runs_finished_after_started`, `ck_workflow_runs_terminal_has_finished_at`, `ck_workflow_steps_attempt_positive`, `ck_tool_executions_args_hash_sha256`, `ck_tool_executions_attempt_positive`, `ck_llm_calls_tokens_nonnegative`, `ck_llm_calls_latency_nonnegative`, `ck_domain_events_attempts_nonnegative`, `ck_domain_events_processed_has_timestamp`, `ck_audit_logs_row_hash_sha256`, `ck_audit_logs_prev_hash_sha256`.
 
 ## `test_cross_workflow.py` (1 cases)
 
@@ -4279,6 +4373,40 @@ Cross-workflow consistency (Phase 3 required test #10): Sales → Finance → Su
 | Test function | Cases | What it proves |
 |---|---:|---|
 | `test_quote_to_cash_to_refund_keeps_every_invariant` | 1 | quote to cash to refund keeps every invariant |
+
+## `test_entry_points.py` (15 cases)
+
+Every command-line entry point runs as a real process (final review, minor M6).
+
+| Test function | Cases | What it proves |
+|---|---:|---|
+| `test_seed_is_idempotent_on_a_seeded_database` | 1 | seed is idempotent on a seeded database |
+| `test_production_seed_loads_policies_only_and_is_idempotent` | 1 | production seed loads policies only and is idempotent |
+| `test_checkpoint_setup_is_idempotent` | 1 | checkpoint setup is idempotent |
+| `test_worker_runs_one_tick_and_exits` | 1 | worker runs one tick and exits |
+| `test_benchmark_manifest_check_passes` | 1 | benchmark manifest check passes |
+| `test_benchmark_validate_one_scenario` | 1 | benchmark validate one scenario |
+| `test_help_works` | 6 | help works |
+| `test_admin_list_users_reads_the_database` | 1 | admin list users reads the database |
+| `test_admin_without_a_terminal_or_password_refuses` | 1 | admin without a terminal or password refuses |
+| `test_api_app_factory_imports_in_production_mode` | 1 | api app factory imports in production mode |
+
+## `test_escalation_resolution.py` (13 cases)
+
+Working the escalation queue from the API: acknowledge, resolve with an outcome and a note.
+
+| Test function | Cases | What it proves |
+|---|---:|---|
+| `test_queue_member_acknowledges_then_resolves` | 1 | queue member acknowledges then resolves |
+| `test_resolving_straight_from_open_is_allowed` | 1 | resolving straight from open is allowed |
+| `test_another_queue_is_refused` | 1 | another queue is refused |
+| `test_a_manager_with_escalation_resolve_may_act_on_any_queue` | 1 | a manager with escalation resolve may act on any queue |
+| `test_resolved_is_final` | 1 | resolved is final |
+| `test_resolution_needs_a_valid_outcome_and_a_note` | 4 | resolution needs a valid outcome and a note |
+| `test_unknown_escalation` | 1 | unknown escalation |
+| `test_replay_with_the_same_key_does_not_act_twice` | 1 | replay with the same key does not act twice |
+| `test_resolution_is_audited` | 1 | resolution is audited |
+| `test_the_tools_are_human_only` | 1 | the tools are human only |
 
 ## `test_executor_refunds.py` (21 cases)
 
@@ -4552,6 +4680,23 @@ Database privileges: what the application role may not do, and what nobody may d
 | `test_trigger_blocks_even_the_owner` | 3 | trigger blocks even the owner |
 | `test_app_role_cannot_advance_sequences_arbitrarily` | 1 | setval needs UPDATE on the sequence; the app gets only USAGE (nextval) and SELECT. |
 
+## `test_rate_limit.py` (17 cases)
+
+Rate limiting: per IP on login, per user on writes and runs, 429 + Retry-After (owner decision 2026-11-21). The suite runs with limits off (conftest); these tests switch them on.
+
+| Test function | Cases | What it proves |
+|---|---:|---|
+| `test_login_is_limited_per_ip_with_retry_after` | 1 | login is limited per ip with retry after |
+| `test_writes_are_limited_per_user_not_globally` | 1 | writes are limited per user not globally |
+| `test_runs_have_their_own_tighter_budget` | 1 | runs have their own tighter budget |
+| `test_forged_tokens_count_against_the_ip` | 1 | forged tokens count against the ip |
+| `test_health_probes_are_never_limited` | 1 | health probes are never limited |
+| `test_limits_are_off_when_disabled` | 1 | limits are off when disabled |
+| `test_classification` | 8 | classification |
+| `test_memory_store_resets_each_window` | 1 | memory store resets each window |
+| `test_postgres_store_counts_across_connections_and_windows` | 1 | postgres store counts across connections and windows |
+| `test_limit_window_maths` | 1 | limit window maths |
+
 ## `test_rbac_parity.py` (3 cases)
 
 The permission matrix in the security document and the one in code are the same matrix.
@@ -4602,15 +4747,15 @@ Policy prose retrieval: chunking, ingestion, search modes, metrics, prose/policy
 | `test_inr_formatting` | 1 | inr formatting |
 | `test_prose_numbers_match_policies` | 1 | Every number the prose states must equal the active structured policy value. |
 
-## `test_route_security.py` (48 cases)
+## `test_route_security.py` (62 cases)
 
 Phase 10 audit: every API route's authentication and authorization, checked against a table.
 
 | Test function | Cases | What it proves |
 |---|---:|---|
 | `test_every_route_is_classified` | 1 | every route is classified |
-| `test_no_token_or_a_bad_token_is_refused` | 28 | no token or a bad token is refused |
-| `test_a_role_without_the_permission_is_refused` | 13 | a role without the permission is refused |
+| `test_no_token_or_a_bad_token_is_refused` | 37 | no token or a bad token is refused |
+| `test_a_role_without_the_permission_is_refused` | 18 | a role without the permission is refused |
 | `test_an_approval_is_visible_only_to_requester_decider_or_auditor` | 5 | an approval is visible only to requester decider or auditor |
 | `test_a_run_is_visible_only_to_its_requester_or_an_auditor` | 1 | a run is visible only to its requester or an auditor |
 
@@ -4626,7 +4771,7 @@ Sales pipeline: lead → qualify → opportunity → quote → issue (discount a
 | `test_weak_lead_is_disqualified_and_cannot_convert` | 1 | weak lead is disqualified and cannot convert |
 | `test_new_revision_supersedes_the_draft` | 1 | new revision supersedes the draft |
 
-## `test_seed.py` (5 cases)
+## `test_seed.py` (6 cases)
 
 The seed loader loads the whole base world, is idempotent, and leaves sequences usable.
 
@@ -4634,8 +4779,9 @@ The seed loader loads the whole base world, is idempotent, and leaves sequences 
 |---|---:|---|
 | `test_every_fixture_row_was_loaded` | 1 | every fixture row was loaded |
 | `test_second_run_changes_nothing` | 1 | second run changes nothing |
-| `test_next_generated_numbers_follow_the_seeded_ones` | 1 | next generated numbers follow the seeded ones |
+| `test_next_generated_numbers_follow_the_seeded_ones` | 1 | The next generated number follows both the seeded rows and every number issued before. (On a fresh database that is exactly seeded max + 1: ORD-1007, INV-1009; the benchmark sandbox tests pin that. The shared test database has issued more already.) |
 | `test_unseeded_sequences_start_at_1001` | 1 | unseeded sequences start at 1001 |
+| `test_reseeding_never_moves_a_number_sequence_backwards` | 1 | Regression (2026-11-22, found by the entry-point tests): re-running the seed reset each sequence to the table's maximum, so numbers drawn by rolled-back transactions were issued again. A refund number is the gateway payout's idempotency key, and a payout can commit at the gateway while our transaction rolls back; reissuing the number made the gateway replay that old payout for a different refund. |
 | `test_derived_values_are_computed_not_copied` | 1 | derived values are computed not copied |
 
 ## `test_state_machines.py` (425 cases)
@@ -5881,6 +6027,15 @@ B held-out started 11:51:51.
 **21:05:24 Plan approved** (branch `phase-10-review` from `main` `2981d99`; PR #1 merged on GitHub at 15:33:48Z). Audit to `docs/reports/final-review.md` by category (spec compliance, security, correctness/tests with a coverage run, dead code, metrics honesty, documentation), each finding rated critical/important/minor; fix the critical and cheap important ones; finish the handbook; declare MVP complete with evidence. Peers: lookout released cores 10-11 at 20:58 (only core 9 now, until ~00:30); ORION's clean room g is still on 4-7. Our jobs use cores 0-3 and 10-11, nice 19.
 - **21:03-21:15:20 Audit, first pass (security, correctness, dead code, metrics).** (1) **Routes:** `test_route_security.py` classifies all 31 OpenAPI operations (3 public + 28 protected) and fails on an unclassified route. Every protected route refuses no token and a garbage token (401); every role lacking a permission gets 403 on an otherwise valid request. **Finding (important, fixed):** `GET /approvals/{id}` returned any approval, frozen payload included, to any signed-in user (the list filters by role, the detail did not; ids are unguessable UUIDs). Now the requester, a role that may decide it, or an auditor/admin. (2) **SQL from f-strings:** 4 sites, all harness/seed code with allowlisted or validated identifiers, not reachable from the API: safe. (3) **Dependencies:** `npm audit` 0 (runtime and dev); `pip-audit` 0 known vulnerabilities across 211 runtime packages. (4) **Coverage (one-off, temporary env):** 88 % lines+branches overall. **Finding (important, fixed):** the run-level verifier `workflows/verify.py` was at 54 %, with its mismatch-detection branches untested. `test_verify.py` (20): 15 contradicting states, each reported; matching states verify; write-free decisions verify trivially. No verifier bug found. (5) **Broad excepts:** 7, all intentional and documented. **Dead code:** vulture finds none at 80 %; at 60 % only decorator-registered handlers (false positives). (6) **Metrics honesty:** `test_headline_numbers.py` recomputes every headline number (TSRs, UCA, approval recall, McNemar 0.0072, Δ −10.7 [−18.2, −4.1], B vs C 64.2, SAL-040 sensitivity) from the report JSONs and finds each as written in README, Start-here, Ch. 12 and 06. All match. The UI-contract test also caught a stale `openapi.json` after the approval route's docstring changed (regenerated). `make check` 21:13:52-21:15:07: 1205 passed + 17.
 - **21:15-21:22:41 Docs and handbook finished.** Architecture status lines (01-05, 08) updated; ~60 handbook "Planned" markers re-checked and fixed (Ch. 1, 2, 3, 5, 6, 7, 11, 13, 14, 19). Two claims corrected as never built: Ch. 13's 120 s run budget, and automatic cancelling of a replacement after failed verification. Retrieval-in-prompts and a stronger-model benchmark labelled "not built". Ch. 1 §1.7 re-checked (3 rows updated, 2 added); Ch. 2 Fig. 2.2 redrawn for today's system; Ch. 18 final with the review's findings and 3 new rows; Ch. 19 Q71-Q80 (Phases 6-10), duplicated coverage rows fixed, **230 questions in all**; Ch. 20 final (pitch, evidence 1,205 + 17, four new decisions); Ch. 21 six new experiments; Ch. 22 eleven new glossary terms (65); Start-here final edition. DOCX checked structurally (23 H1, 252 H2, 96 tables, 29 images, TOC). `docs/reports/final-review.md` written: no critical finding; 4 important (all fixed); 9 minor (known issues M1-M9). **MVP declared complete** in PROGRESS and 08.
+- **21:27:10 Owner: "fix properly, why all this even exist within your monitoring".** PR #2 pushed (https://github.com/aryangandhi001/flowops-ai/pull/2) but **not to be merged** until the fixable known issues are actually fixed, not just recorded: escalation resolution (tool + API + UI), real-browser tests and screenshots (Playwright), per-user rate limiting, entry-point tests, handbook build in CI, DOCX check. Kept as known issues, with the reason: SAL-040 (editing a frozen held-out scenario would invalidate the benchmark), production deployment and OIDC auth (no infrastructure), retrieval in prompts (would change the benchmarked system).
+- **21:29:01 Owner: "I was thinking you will give me direct deployment ready project".** Owner decisions (asked): **one Linux server with Docker** (compose + Caddy automatic HTTPS), **email + password login**, **no LLM at first** (Config A + C fallbacks; switchable by env). Production-readiness work, in order, each tested and committed: (1) escalation resolution (tool, API, UI); (2) real auth: scrypt password hashes (stdlib), lockout, `/auth/login`, change password, admin user management, first-admin CLI, password login page; (3) rate limiting (per user on writes, per IP on login, 429 + Retry-After); (4) `deploy/` production stack: Caddy (TLS, security headers, static dashboard, API proxy), db and api not exposed, policies-only seed, nightly backups + tested restore, runbook; (5) CI job running the production stack with password login + smoke; (6) docs + handbook; then one merge of PR #2.
+- **01:03:08 ORION (security-of-drones-39): clean room g ended 00:41 (passed); cores 4-7 free; host free from its side.** Acknowledged; it will ask before any long run. Earlier: lookout held core 9 until ~00:30.
+- **01:05-01:16:54 Production readiness step 1 of 6 done: password sign-in** (`3e915b2`). The owner wanted the deploy blockers first, so the order changed: auth, rate limiting, deploy stack, then escalation resolution, browser tests and CI. Delivered: migration 0003 (scrypt hash, lockout, token_version revocation, forced change), /auth/login|change-password|logout|config, /admin/users (user.manage, admin only), `python -m app.admin` CLI, seed --policies-only, prod refuses placeholder secrets. Dashboard: password sign-in, dev sign-in only when the API allows, forced change, Users view. Tests: 53 backend + 6 dashboard. `make check`: 1273 passed + 23. Dev DB migrated to 0003.
+- **01:17:50 ORION: clean room h (final submission package) on cores 4-7 from 01:17, ~4-6 h, nice 19.** Our jobs moved to cores 0-3 at nice 19 (short suites ~1 min, builds); no model/GPU runs until it ends. Acknowledged.
+- **01:22:01 Step 2 of 6 done: rate limiting** (`4ecdb04`): login 10/min per IP, runs 20, writes 60, reads 600 per user; counters in PostgreSQL (migration 0004); 429 + Retry-After; 17 tests; `make check` 1291 + 23. Next: production deploy stack.
+- **01:34:02 Step 3 of 6 done: production deploy stack, verified in CI** (`6bab804`; CI run 44943737345 all green on the first push). The `production` job: `deploy/install.sh` non-interactive, only 80/443 published, TLS verified with Caddy's root, `scripts/prod_smoke.py` **34/34** over HTTPS, backup → verify → change → restore → the change is gone, ticket kept, audit chain valid; installer re-run keeps `.env`. Dev compose smoke 29/29; backend 1291 passed in CI.
+- **01:34:02 Step 4 done: escalation resolution** (`da49d50`): human-only tools in a separate direct-action registry (workflow registry and Config B's prompt unchanged), queue rule, outcome + note, dashboard buttons. 13 + 5 tests; `make check` 1306 + 28.
+- **01:56:06 Step 5 done (review items M3, M6, M8, M9) and two bugs fixed** (`1fffe8d`): Playwright e2e 11/11 locally against a prod-mode build (screens in docs/screenshots/), in CI against the HTTPS stack; entry-point tests (15); CI job `handbook` (pinned pandoc 3.14 + Mermaid 11.4.1, QA 0 required, DOCX opened in LibreOffice: 279 pages locally, all 22 chapters). **Bugs found by the new tests:** (1) `GET /audit-logs` 500 once sign-in/user rows exist (AuditRow.approval_required NULL); (2) re-seeding moved number sequences backwards, so a refund number from a rolled-back transaction could be reissued and the gateway would replay the old payout for the new refund; `advance_sequences` is now monotonic, fresh DBs (benchmark sandbox) number exactly as before. `make check` 1323 passed + 28. CI run 44946246571 started.
 
 
 # Appendix F — Handbook plan: phase-to-chapter map

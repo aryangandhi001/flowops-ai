@@ -209,7 +209,8 @@
 14.6 G
 14.7 G
 14.8 M  injection corpus, compromised model
-14.9 G
+14.9 M  passwords, revocation, rate limits
+14.10 G
 
 15.1 M  what the dashboard is for
 15.2 M  architecture, server vs UI state
@@ -236,7 +237,7 @@
 17.4 G
 17.5 G
 17.6 M  containers and CI, verified in CI
-17.7 G  what production would still need
+17.7 M  the production stack and how CI verifies it
 17.8 R
 17.9 G
 

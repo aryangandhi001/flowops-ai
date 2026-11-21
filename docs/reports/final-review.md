@@ -81,3 +81,30 @@ M1 SAL-040 (above). M2 no production deployment. M3 the dashboard is not tested 
 and has no screenshots. M4 escalations cannot be resolved from the dashboard (no resolve tool).
 M5 no rate limiting; development auth. M6 entry points not unit-tested. M7 retrieval not used in
 prompts. M8 handbook build not in CI. M9 DOCX checked structurally only (headings, tables, images, TOC), not opened in an office suite. All are listed in handbook Chapter 18.
+
+## Addendum, 2026-11-22: production-readiness pass
+
+The owner's response to this review (2026-11-21 21:27): fix the fixable minor items instead of
+recording them, and make the project deployable. Decisions: one Linux server with Docker, email +
+password sign-in, no language model at first. Status of each item now:
+
+| Item | Status | Evidence |
+|---|---|---|
+| M1 SAL-040 | **Kept** (disclosed): editing a frozen held-out scenario would invalidate the benchmark | 06, Ch. 12 §12.16, Ch. 18 |
+| M2 no production deployment | **Fixed**: `deploy/` (Caddy HTTPS, hardened compose, backups, restore, installer, runbook). Verified in CI on every change; installing on a real server needs the owner's server and domain | CI job `production`; Ch. 17 §17.7 |
+| M3 no real-browser test or screenshots | **Fixed**: Playwright ×11 (Chromium) in CI against the HTTPS stack; `docs/screenshots/` | `frontend/e2e/`; Ch. 15 §15.9 |
+| M4 escalations not resolvable from the UI | **Fixed**: human-only tools `acknowledge_escalation` / `resolve_escalation` through the executor (workflow registry and Config B's prompt unchanged) | `test_escalation_resolution.py`; dashboard |
+| M5 no rate limiting; development auth | **Fixed**: password sign-in (scrypt, lockout, `token_version` revocation, forced change, admin user management, operator CLI); rate limits per IP and per user in PostgreSQL | `test_auth_passwords.py`, `test_rate_limit.py`; Ch. 14 §14.9 |
+| M6 entry points not unit-tested | **Fixed**: 15 tests run every CLI as a real process | `test_entry_points.py` |
+| M7 retrieval not in prompts | **Kept**: it would change the benchmarked system | Ch. 7 §7.9 |
+| M8 handbook build not in CI | **Fixed**: CI job `handbook` (pinned pandoc and Mermaid, QA 0 required) | `.github/workflows/ci.yml` |
+| M9 DOCX checked structurally only | **Fixed**: opened in LibreOffice in CI and locally (279 pages, all 22 chapters) | CI job `handbook` |
+
+**Two bugs found by the new tests, both fixed with regression tests.** (1) `GET /audit-logs` returned
+500 once the log held sign-in or user-management rows (`approval_required` is NULL there; the
+response schema said boolean). Found by the browser test. (2) Re-running the seed moved the
+business-number sequences backwards, so a number taken by a rolled-back transaction could be
+issued again; for refunds that number is the gateway payout's idempotency key, so the gateway
+would have replayed an old payout for a new refund. Found by the entry-point tests. The fix keeps
+fresh databases (the benchmark sandbox) numbering exactly as before; the benchmark test suite and
+a one-scenario `validate` pass.

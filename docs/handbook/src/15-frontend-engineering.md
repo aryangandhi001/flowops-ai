@@ -1,11 +1,11 @@
 # 15. Frontend Engineering
 
-> **Chapter status.** **Implemented · Tested** in Phase 8 (2026-11-21): a React + TypeScript
-> dashboard in `frontend/` with ten views, API types generated from the backend's OpenAPI
-> document, 17 component and client tests (Vitest), a backend "UI contract" test, and an
-> end-to-end check of every view's API calls on a freshly seeded database (29/29). **Not done:**
-> screenshots and a real-browser test run, because no browser tool was connected while this was
-> built (§15.9); resolving escalations from the UI (no resolve tool exists yet).
+> **Chapter status.** **Implemented · Tested** in Phase 8 (2026-11-21), extended 2026-11-22: a
+> React + TypeScript dashboard in `frontend/` with ten views plus Users and Change password, API
+> types generated from the backend's OpenAPI document, 28 component and client tests (Vitest), a
+> backend "UI contract" test, the end-to-end API check (29/29), and **11 real-browser tests
+> (Playwright, Chromium)** run in CI against the HTTPS production stack, with screenshots in
+> `docs/screenshots/` (§15.9). Escalations are acknowledged and resolved from the dashboard.
 
 ## 15.1 What the dashboard is for
 
@@ -130,13 +130,18 @@ is silently lost. The queue lists only approvals the user's role may decide. The
 themselves (four eyes, payload binding, single use, expiry) are enforced by the backend
 (Chapter 14 §14.4); the UI never decides who may approve.
 
-## 15.7 Development sign-in
+## 15.7 Sign-in
 
-There are no passwords: `POST /auth/dev-token` issues a token for a seeded email, outside
-`prod` only. The sign-in screen and the sidebar both say "Development sign-in (no passwords).
-Not production auth." The navigation hides views the role cannot read, purely as a
-convenience. The API refuses them anyway (a support agent gets 403 on the audit log; the
-end-to-end check asserts it).
+**Production (since 2026-11-22):** email and password (`POST /auth/login`). The page asks the API
+which methods exist (`GET /auth/config`) and shows the development sign-in, a collapsed section
+with the seeded demo accounts, only when the API says `dev_login: true`, i.e. never in production.
+A user with a temporary password sees only the "Choose a new password" form until they replace
+it. "Sign out" calls `/auth/logout`, which revokes every token of the user (all devices). Any 401
+on a signed-in request (expired, revoked, deactivated) drops the token and returns to the sign-in
+page through a `flowops:signed-out` event. Admins get a **Users** page (create with a temporary
+password, role, deactivate, reset, unlock). The navigation hides views the role cannot read, purely
+as a convenience. The API refuses them anyway (a support agent gets 403 on the audit log; the
+end-to-end checks assert it).
 
 **A clock lesson.** The seed world is dated 2026-10-20. On 21 November every seeded order is
 outside the 30-day return window, so a demo refund is correctly policy-denied. Phase 8 added
@@ -164,10 +169,15 @@ data. Status values appear as coloured badges with a word, never colour alone.
 | Read API (pytest, 22) | shapes, money strings, 401/403, keyset walk, report listing, frozen clock | `backend/tests/test_api_reads.py` |
 | End-to-end on a fresh seed | 29/29: built page and bundle served; every view's reads; New task → approval (own approval refused) → paid refund → verified timeline; metrics; audit chain | `scripts/ui_smoke.py` (run 2026-11-21 20:33) |
 
-**What is not tested:** the views running in a real browser. Component tests use jsdom, and the
-end-to-end check calls the same API routes through the same proxy but does not click buttons.
-No browser automation tool was connected in this session, so there are no screenshots yet.
-Adding Playwright (or using a connected browser) is the next step and is listed in Chapter 18.
+| Vitest: sign-in ×6 | password sign-in; dev sign-in shown only when the API allows; the API's error for a wrong password; forced password change, then continue; mismatched new passwords never sent; a 401 drops the token | `src/test/Auth.test.tsx` |
+| Vitest: escalations ×5 | resolve with outcome + note; acknowledge; hidden from another queue; shown to a manager with `escalation.resolve`; the note replaces the buttons once resolved | `src/test/Escalations.test.tsx` |
+| **Playwright, real Chromium ×11** | sign-in (password only, wrong password refused); admin overview and navigation; admin adds a user; audit page; forced password change; role-based navigation; a free-text run and its timeline; a direct action creating a ticket; resolving an escalation; sign-out; **no console errors or CSP violations** | `frontend/e2e/dashboard.spec.ts`, CI job `production` over HTTPS; screenshots in `docs/screenshots/` |
+
+**The browser test found a bug on its first run.** The Audit page showed `INTERNAL_ERROR` as soon
+as the log held sign-in or user-management rows: those rows have no `approval_required` value
+(NULL), and the response schema declared a plain boolean. The column was nullable; the schema was
+wrong. jsdom tests could not have caught it, because they mock the API. Fixed, with a regression
+test in `test_auth_passwords.py`.
 
 ## 15.10 Common mistakes
 
