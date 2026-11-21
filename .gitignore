@@ -30,3 +30,5 @@ docs/handbook/build/
 .vscode/
 .idea/
 .DS_Store
+deploy/.env
+deploy/backups/

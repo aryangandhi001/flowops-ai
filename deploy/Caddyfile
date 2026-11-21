@@ -1,0 +1,59 @@
+# FlowOps edge: automatic HTTPS (Let's Encrypt/ZeroSSL for a real domain; Caddy's internal CA for
+# "localhost"), HTTP -> HTTPS redirect, security headers, the dashboard's static files, and /api
+# proxied to the API service. Mounted read-only by deploy/compose.yaml; edit, then
+#   docker compose -f deploy/compose.yaml --env-file deploy/.env exec caddy caddy reload --config /etc/caddy/Caddyfile
+{
+	email {$FLOWOPS_ACME_EMAIL}
+	# Caddy is the edge: it trusts no proxy, so a client cannot fake its IP with X-Forwarded-For;
+	# Caddy overwrites that header with the real address, which the API's rate limiter uses.
+}
+
+{$FLOWOPS_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		# The dashboard loads only its own bundle and calls only its own API.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+		-Server
+	}
+
+	# Request bodies are small JSON; refuse anything large before it reaches the API.
+	request_body {
+		max_size 1MB
+	}
+
+	handle /api/* {
+		reverse_proxy api:8000 {
+			header_up X-Request-ID {http.request.uuid}
+			transport http {
+				read_timeout 120s   # a workflow run executes inline until it pauses or ends
+			}
+		}
+	}
+
+	# Liveness for uptime monitors; readiness (/readyz) stays internal.
+	handle /healthz {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		root * /srv
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@html not path /assets/*
+		header @html Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

@@ -13,3 +13,7 @@ docs
 experiments
 backend/tests
 benchmark/reports/*.md
+
+# Production deployment settings and backups never go into an image build context
+deploy
+**/.env

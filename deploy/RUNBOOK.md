@@ -1,0 +1,158 @@
+# FlowOps production runbook
+
+One Linux server with Docker, everything in `deploy/compose.yaml`. This page is for the person who
+installs and runs it. Every command runs from the repository root on the server.
+
+```text
+internet ──80/443──> caddy (HTTPS, headers, dashboard files) ──> api (2 workers) ──> db (PostgreSQL 16)
+                                                                worker (outbox, reconciler) ──┘
+                                                                backup (nightly pg_dump) ──────┘
+```
+
+Only Caddy publishes ports. The database and the backup job are on an internal-only network.
+
+## 1. Requirements
+
+* A Linux server (Ubuntu 24.04 LTS tested in CI), 2 vCPU, 4 GB RAM, 20 GB disk is enough to start.
+* Docker Engine with the compose plugin (`docker compose version`), `git`, `openssl`.
+* A DNS name (`A`/`AAAA` record) pointing at the server **before** the first start, so Caddy can get
+  a certificate. Ports 80 and 443 open to the internet (both: 80 answers the certificate challenge
+  and redirects to HTTPS).
+* Firewall: allow only SSH, 80 and 443. With ufw:
+  `ufw allow OpenSSH && ufw allow 80/tcp && ufw allow 443/tcp && ufw allow 443/udp && ufw enable`.
+  Docker publishes ports through iptables directly; nothing else is published, so nothing else is
+  reachable.
+
+## 2. Install
+
+```bash
+git clone https://github.com/aryangandhi001/flowops-ai.git && cd flowops-ai
+./deploy/install.sh
+```
+
+It asks for the hostname, a contact email for certificates, and the first administrator's email,
+name and password (12+ characters; typed twice, never echoed). It generates every secret into
+`deploy/.env` (mode 600), builds the images, starts the stack, waits until all services are
+healthy and prints the URL. Re-running it is safe.
+
+**Copy `deploy/.env` somewhere safe** (a password manager). The database passwords in it are needed
+to use the backups on a new server.
+
+The production database starts **empty** apart from the business policies (refund limits,
+discount approvals...) and the internal `system` account. There are no demo users or records.
+
+## 3. Users
+
+* Sign in as the administrator, open **Users**, add people with a role and a temporary password.
+  Give them the temporary password directly; they must choose their own at first sign-in.
+* Roles: `sales_rep`, `sales_manager`, `support_agent`, `finance_analyst`, `finance_manager`,
+  `admin` (permission matrix: `docs/architecture/05-security-approvals.md` §2). Admins manage
+  users and policies but cannot approve money movements.
+* Leaver: **Deactivate**. Their sessions end immediately.
+* Forgotten password: **Reset password** (gives a new temporary one; also unlocks the account).
+* Locked out after 5 wrong passwords: the lock lifts after 15 minutes, or **Unlock**.
+* Without the dashboard (e.g. the only admin is locked out):
+
+  ```bash
+  DC="docker compose -f deploy/compose.yaml --env-file deploy/.env"
+  $DC exec api python -m app.admin list-users
+  $DC exec api python -m app.admin unlock --email you@company.com
+  $DC exec api python -m app.admin reset-password --email you@company.com
+  $DC exec api python -m app.admin create-admin --email second@company.com --name "Second Admin"
+  ```
+
+## 4. Everyday operation
+
+```bash
+DC="docker compose -f deploy/compose.yaml --env-file deploy/.env"
+$DC ps                       # every service "running" / "healthy"
+$DC logs -f api              # JSON lines; each request has a request_id (also in X-Request-ID)
+$DC logs --since 1h worker
+$DC restart api worker
+```
+
+* Health: `https://<domain>/healthz` answers `{"status":"ok"}`; point an uptime monitor at it.
+* Logs are capped at 5 × 10 MB per service (Docker json-file rotation).
+* Rate limits (per minute): 10 sign-in attempts per IP; per user 20 workflow runs, 60 other writes,
+  600 reads. Over the limit: HTTP 429 with `Retry-After`. Tune in `deploy/.env`
+  (`FLOWOPS_RATE_LIMIT_*`) and `$DC up -d`.
+* Audit trail: the **Audit** page (or `GET /api/v1/audit-logs/verify`) re-checks the hash chain.
+  Sign-ins (including failures and lockouts) and every user-management change are in it.
+
+## 5. Backups
+
+* The `backup` service writes `deploy/backups/flowops-YYYYMMDD-HHMMSS.dump` every day at
+  `FLOWOPS_BACKUP_TIME` (default 02:30, `FLOWOPS_TIMEZONE`), checks each archive is readable, and
+  deletes dumps older than `FLOWOPS_BACKUP_KEEP_DAYS` (default 14). Files are root-only: they hold
+  business data and password hashes.
+* **Copy them off the server.** A backup on the same disk does not survive losing the disk. For
+  example, a nightly root cron job after the backup time:
+  `rsync -a /path/to/flowops-ai/deploy/backups/ backup-host:/srv/flowops-backups/`
+  (or `rclone copy` to object storage with server-side encryption).
+* Backup now (before an upgrade): `./deploy/backup-now.sh`
+* Check a backup without touching live data (restores it into a scratch database and checks it):
+  `$DC exec backup /bin/sh /opt/flowops/backup.sh verify /backups/flowops-....dump`
+* Watch for failures: `$DC logs backup | grep -i failed`.
+
+## 6. Restore
+
+```bash
+./deploy/backup-now.sh                                   # keep the current state, just in case
+./deploy/restore.sh deploy/backups/flowops-20261122-023000.dump
+```
+
+It asks for confirmation, stops the API and worker, replaces the database with the dump, re-runs
+migrations and starts everything. Everything written after the dump was taken is gone. CI runs
+this exact sequence on every change (backup, change data, restore, check the change is gone and the
+audit chain still verifies).
+
+**New server from scratch:** install Docker, clone the repository, put the saved `deploy/.env` in
+place, copy the dump into `deploy/backups/`, run `./deploy/install.sh` (it keeps the `.env`; skip
+the admin prompt with Ctrl-C if it appears, the restore brings the accounts back), then
+`./deploy/restore.sh deploy/backups/<file>`.
+
+## 7. Upgrades
+
+```bash
+./deploy/backup-now.sh
+git pull
+docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build --wait
+```
+
+The `migrate` job applies new database migrations before the API starts; if it fails, the API
+does not start and the old containers are already stopped: read `$DC logs migrate`, fix, or restore
+the backup and check out the previous version (`git checkout <previous tag>`).
+
+## 8. Secrets
+
+* **JWT secret:** a new value in `deploy/.env` + `$DC up -d` signs everyone out (use after a
+  suspected leak).
+* **Database passwords** are fixed when the database is first created. To change one: set it in
+  PostgreSQL first, then in `deploy/.env`, then `$DC up -d`:
+  `$DC exec db psql -U flowops -c "ALTER ROLE flowops_app PASSWORD 'new-value'"`.
+* Never put real secrets in the repository; `deploy/.env` and `deploy/backups/` are git-ignored
+  and excluded from image builds.
+
+## 9. Turning on a language model
+
+The system runs without a model: deterministic rules (Config A) and Config C's rule fallbacks. To
+use one, set in `deploy/.env`, then `$DC up -d`:
+
+```text
+FLOWOPS_LLM_PROVIDER=anthropic
+FLOWOPS_LLM_MODEL=claude-sonnet-5-5
+FLOWOPS_LLM_API_KEY=<key>
+```
+
+(or `openai_compatible` with `FLOWOPS_LLM_BASE_URL`). Model output never writes directly: every
+change still goes through the same tools, permission checks, policies and approvals. The benchmark
+figures in the README were measured with a local 3B model; a hosted model has not been benchmarked.
+
+## 10. What this deployment does not do
+
+* One server: no high availability. If the server is down, FlowOps is down; recovery is a restore
+  (section 6). For more, run PostgreSQL as a managed service and several API servers behind a
+  load balancer (the rate-limit counters already live in PostgreSQL, so they are shared).
+* No single sign-on (OIDC/SAML); accounts are email + password managed by an admin.
+* No email delivery: password resets go through an admin.
+* Payments use the simulated gateway; connecting a real payment provider is development work.

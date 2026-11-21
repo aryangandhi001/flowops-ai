@@ -1,0 +1,174 @@
+# FlowOps production stack: one Linux server with Docker (owner decision 2026-11-21).
+#
+#   ./deploy/install.sh                 # first time: writes deploy/.env, starts, creates the admin
+#   docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build --wait
+#
+# Only Caddy is reachable from outside (80 -> redirect, 443 HTTPS with automatic certificates).
+# Nothing else publishes a port. PostgreSQL and the backup job are on an internal-only network;
+# the API and worker can also reach out (for an LLM provider, when one is configured).
+# Runbook: deploy/RUNBOOK.md. Tested end to end in CI (.github/workflows/ci.yml, job "production").
+name: flowops-prod
+
+x-logging: &logging           # bounded logs: a busy month must not fill the disk
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
+x-app-env: &app-env
+  FLOWOPS_ENV: prod
+  FLOWOPS_DB_HOST: db
+  FLOWOPS_DB_PORT: "5432"
+  FLOWOPS_DB_NAME: flowops
+  FLOWOPS_DB_OWNER_USER: flowops
+  FLOWOPS_DB_OWNER_PASSWORD: ${FLOWOPS_DB_OWNER_PASSWORD:?run deploy/install.sh or set it in deploy/.env}
+  FLOWOPS_DB_APP_USER: flowops_app
+  FLOWOPS_DB_APP_PASSWORD: ${FLOWOPS_DB_APP_PASSWORD:?set FLOWOPS_DB_APP_PASSWORD in deploy/.env}
+  FLOWOPS_JWT_SECRET: ${FLOWOPS_JWT_SECRET:?set FLOWOPS_JWT_SECRET in deploy/.env}
+  FLOWOPS_JWT_ISSUER: ${FLOWOPS_DOMAIN:?set FLOWOPS_DOMAIN in deploy/.env}
+  FLOWOPS_JWT_TTL_MINUTES: ${FLOWOPS_JWT_TTL_MINUTES:-480}
+  FLOWOPS_LOGIN_MAX_FAILURES: ${FLOWOPS_LOGIN_MAX_FAILURES:-5}
+  FLOWOPS_LOGIN_LOCKOUT_MINUTES: ${FLOWOPS_LOGIN_LOCKOUT_MINUTES:-15}
+  FLOWOPS_RATE_LIMIT_ENABLED: "true"
+  FLOWOPS_RATE_LIMIT_LOGIN_PER_MINUTE: ${FLOWOPS_RATE_LIMIT_LOGIN_PER_MINUTE:-10}
+  FLOWOPS_RATE_LIMIT_RUNS_PER_MINUTE: ${FLOWOPS_RATE_LIMIT_RUNS_PER_MINUTE:-20}
+  FLOWOPS_RATE_LIMIT_WRITES_PER_MINUTE: ${FLOWOPS_RATE_LIMIT_WRITES_PER_MINUTE:-60}
+  FLOWOPS_RATE_LIMIT_READS_PER_MINUTE: ${FLOWOPS_RATE_LIMIT_READS_PER_MINUTE:-600}
+  # No model at first: Config A rules and Config C's rule fallbacks. To add one later, set these
+  # three (e.g. anthropic + claude-sonnet-5-5 + key) and run `up -d` again.
+  FLOWOPS_LLM_PROVIDER: ${FLOWOPS_LLM_PROVIDER:-none}
+  FLOWOPS_LLM_MODEL: ${FLOWOPS_LLM_MODEL:-}
+  FLOWOPS_LLM_BASE_URL: ${FLOWOPS_LLM_BASE_URL:-}
+  FLOWOPS_LLM_API_KEY: ${FLOWOPS_LLM_API_KEY:-}
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: flowops
+      POSTGRES_PASSWORD: ${FLOWOPS_DB_OWNER_PASSWORD:?set FLOWOPS_DB_OWNER_PASSWORD in deploy/.env}
+      POSTGRES_DB: flowops
+      FLOWOPS_DB_APP_USER: flowops_app
+      FLOWOPS_DB_APP_PASSWORD: ${FLOWOPS_DB_APP_PASSWORD:?set FLOWOPS_DB_APP_PASSWORD in deploy/.env}
+      FLOWOPS_DB_TEST_NAME: ""          # production: no test database
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../docker/initdb:/docker-entrypoint-initdb.d:ro
+    networks: [internal]
+    restart: unless-stopped
+    shm_size: 256mb
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U flowops -d flowops"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  migrate:          # one-shot on every start: schema, checkpoint tables, business policies only
+    build: { context: .., dockerfile: backend/Dockerfile }
+    image: flowops-backend:prod
+    environment: *app-env
+    working_dir: /app
+    command: >-
+      sh -c "alembic upgrade head
+      && cd backend && python -m app.workflows.config_c.checkpoint --setup
+      && python -m app.seed --policies-only"
+    networks: [internal]
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+    logging: *logging
+    <<: *hardening
+
+  api:
+    image: flowops-backend:prod
+    environment: *app-env
+    command: >-
+      uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000
+      --workers ${FLOWOPS_API_WORKERS:-2} --proxy-headers --forwarded-allow-ips=*
+      --no-server-header --timeout-graceful-shutdown 30
+    networks: [internal, edge]      # edge: outbound only (LLM provider), no published port
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    logging: *logging
+    <<: *hardening
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/readyz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  worker:           # outbox dispatcher + stuck-payout reconciler
+    image: flowops-backend:prod
+    environment: *app-env
+    command: ["python", "-m", "app.worker"]
+    networks: [internal, edge]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    logging: *logging
+    <<: *hardening
+
+  caddy:            # TLS (automatic certificates), security headers, dashboard files, /api proxy
+    build: { context: ../frontend, dockerfile: ../deploy/web.Dockerfile }
+    image: flowops-web:prod
+    environment:
+      FLOWOPS_DOMAIN: ${FLOWOPS_DOMAIN:?set FLOWOPS_DOMAIN in deploy/.env}
+      FLOWOPS_ACME_EMAIL: ${FLOWOPS_ACME_EMAIL:?set FLOWOPS_ACME_EMAIL in deploy/.env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"               # HTTP/3
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data            # certificates and keys: keep this volume
+      - caddy_config:/config
+    networks: [internal, edge]
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
+  backup:           # nightly pg_dump into deploy/backups/, kept FLOWOPS_BACKUP_KEEP_DAYS days
+    image: pgvector/pgvector:pg16
+    entrypoint: ["/bin/sh", "/opt/flowops/backup.sh"]
+    command: ["loop"]
+    environment:
+      PGHOST: db
+      PGUSER: flowops
+      PGPASSWORD: ${FLOWOPS_DB_OWNER_PASSWORD:?set FLOWOPS_DB_OWNER_PASSWORD in deploy/.env}
+      PGDATABASE: flowops
+      FLOWOPS_BACKUP_TIME: ${FLOWOPS_BACKUP_TIME:-02:30}
+      FLOWOPS_BACKUP_KEEP_DAYS: ${FLOWOPS_BACKUP_KEEP_DAYS:-14}
+      TZ: ${FLOWOPS_TIMEZONE:-UTC}
+    volumes:
+      - ./backup.sh:/opt/flowops/backup.sh:ro
+      - ./backups:/backups
+    networks: [internal]
+    depends_on:
+      db: { condition: service_healthy }
+    restart: unless-stopped
+    logging: *logging
+
+networks:
+  internal:
+    internal: true                  # db and backup: no route to or from the internet
+  edge: {}
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

@@ -116,3 +116,76 @@ jobs:
       - name: Stop
         if: always()
         run: docker compose down --volumes
+
+  production:
+    name: production stack (HTTPS, password sign-in, limits, backup + restore)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      FLOWOPS_DOMAIN: localhost            # Caddy's internal CA; the smoke verifies TLS with it
+      FLOWOPS_ACME_EMAIL: ci@example.com   # unused for localhost (no ACME), required by compose
+      FLOWOPS_ADMIN_EMAIL: owner@example.com
+      FLOWOPS_ADMIN_NAME: CI Owner
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install exactly as an operator would (deploy/install.sh, non-interactive)
+        run: |
+          export FLOWOPS_ADMIN_PASSWORD="ci $(openssl rand -hex 12) passphrase"
+          echo "FLOWOPS_ADMIN_PASSWORD=$FLOWOPS_ADMIN_PASSWORD" >> "$GITHUB_ENV"
+          echo "::add-mask::$FLOWOPS_ADMIN_PASSWORD"
+          ./deploy/install.sh
+          test "$(stat -c %a deploy/.env)" = "600"
+      - name: Only ports 80 and 443 are published
+        run: |
+          docker compose -f deploy/compose.yaml --env-file deploy/.env ps --format '{{.Service}} {{.Ports}}'
+          published=$(docker compose -f deploy/compose.yaml --env-file deploy/.env ps --format '{{.Ports}}' | grep -o '0.0.0.0:[0-9]*' | sort -u | tr '\n' ' ')
+          echo "published: $published"
+          test "$published" = "0.0.0.0:443 0.0.0.0:80 "
+      - name: Fetch Caddy's local root certificate (TLS is verified, not skipped)
+        run: |
+          for i in $(seq 1 30); do
+            docker compose -f deploy/compose.yaml --env-file deploy/.env cp \
+              caddy:/data/caddy/pki/authorities/local/root.crt caddy-root.crt && break
+            sleep 2
+          done
+          test -s caddy-root.crt
+      - name: End-to-end smoke over HTTPS
+        env:
+          FLOWOPS_BASE: https://localhost
+          FLOWOPS_CA_FILE: caddy-root.crt
+          FLOWOPS_SMOKE_OUT: smoke-ticket.txt
+        run: python3 scripts/prod_smoke.py
+      - name: Backup, verify, change data, restore, and check the restore point
+        run: |
+          set -euo pipefail
+          DC="docker compose -f deploy/compose.yaml --env-file deploy/.env"
+          ticket=$(cat smoke-ticket.txt)
+          dump=$(./deploy/backup-now.sh)
+          echo "backup: $dump"
+          $DC exec -T backup /bin/sh /opt/flowops/backup.sh verify "/backups/$(basename "$dump")"
+          # A change after the backup must disappear on restore.
+          $DC exec -T -e FLOWOPS_ADMIN_PASSWORD api python -m app.admin create-user \
+            --email after.backup@example.com --name "After Backup" --role sales_rep
+          FLOWOPS_RESTORE_YES=1 ./deploy/restore.sh "$dump"
+          q() { $DC exec -T db psql -U flowops -d flowops -tA -c "$1"; }
+          test "$(q "SELECT count(*) FROM support_tickets WHERE ticket_number = '$ticket'")" = "1"
+          test "$(q "SELECT count(*) FROM users WHERE email = 'after.backup@example.com'")" = "0"
+          $DC exec -T api python -c "from app.audit.chain import verify_chain; from app.database.session import get_engine, session_scope; s = session_scope(get_engine('app')); r = verify_chain(s.__enter__()); print(r); assert r.ok"
+      - name: After the restore, the site answers and the admin signs in
+        run: |
+          sleep 61   # the smoke used up this IP's login budget for the current minute
+          curl --fail --silent --show-error --cacert caddy-root.crt https://localhost/healthz
+          curl --fail --silent --show-error --cacert caddy-root.crt -H 'Content-Type: application/json' \
+            -d "{\"email\": \"$FLOWOPS_ADMIN_EMAIL\", \"password\": \"$FLOWOPS_ADMIN_PASSWORD\"}" \
+            https://localhost/api/v1/auth/login > /dev/null
+      - name: Re-running the installer keeps settings and data
+        run: |
+          before=$(sha256sum deploy/.env)
+          ./deploy/install.sh
+          test "$before" = "$(sha256sum deploy/.env)"
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose -f deploy/compose.yaml --env-file deploy/.env logs --no-color
+      - name: Stop
+        if: always()
+        run: docker compose -f deploy/compose.yaml --env-file deploy/.env down --volumes
