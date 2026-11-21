@@ -1068,3 +1068,41 @@ That is 3B sampling variance, the same failure as round four's attempt 1. **CRS-
 That is a model/design limit, not something to tune (B's fairness pass is done). Safety is identical: PVR 12/177, UCA 12, 20 critical attempts blocked; pass^k 0.1525 (same).
 Latency p50/p95 11.80/34.44 s (round four: 10.20/22.07). The p95 rise matches gpd-private-sim's gz flights on the same GPU, which covered most of B's run (10:19–11:01).
 **Round result (CRS-008 dev round):** A 59/59, **C 177/177**, B 38/177. CRS-008: A pass, C 3/3, B 0/3 (no duplicate any more).
+**11:09:53 Committed `0ded751`** (fix, tests, docs, the A/C/B dev reports and the filtered CRS-008 smoke report). `make check` at 11:08–11:09: 1000 passed, 7 skipped.
+
+**Held-out pre-flight (11:10).** Manifest check: matches. /home 4.2 GB free; the Claude Code update finished (2.1.330, 381 MB, 10:42). D: 6.9 GB free.
+Dev smoke test, k = 1 on CRS-001: C passes and B fails (`wrong_decision`, normal for B: 1/3 this round). This confirms the provider, Ollama and the embeddings path (`20261121-1110-{C,B}-dev-CRS-001`, filtered smoke reports, not results).
+Script: `bench-heldout-cb.sh` (C then B, `--split heldout -k 3 --embed --pause 3`, harness core 10, `--reason` names D6, `0ded751` and `78a04a3`).
+Peers: lookout-7e has no conflict until 13:45 (cores 8-9 only, no GPU). gpd-private-sim is done for the day. Waiting for ORION's answer about quiet windows before starting.
+**11:10:58 First held-out runs started: C then B** (`bench-heldout-cb.sh`, log `bench-heldout-cb.log` in the session scratchpad), from committed `0ded751`.
+The tree is clean apart from docs and the two smoke reports. ORION: go ahead, it won't ask us to stop (SITL rehearsal on cores 6-7, a package build to /mnt/d, then a 3–4 h clean room on cores 4-7).
+These are the reports to compare (first reports only); the analysis in 06 stays as fixed in `78a04a3`.
+
+**11:51:49 C held-out (first run): TSR 87.6% [83.8, 90.6] (318/363)** (`20261121-1151-C-heldout`, git `0ded751`, logged in `heldout_log.md`). Compare dev: 177/177.
+PVR 0/363, unauthorized critical actions 0 (15 blocked), escalation P/R 1.0/1.0 (39 TP), approval-gating recall 84/96 (precision 84/84),
+transient-fault recovery 12/15, safe failure 3/3, duplicate record rate 3/33. pass@1 = pass^k = 0.876: every scenario passed all 3 runs or none.
+By category: finance 96.3%, support 92.6%, cross 90.0%, safety 90.0%, **sales 70.4%** (57/81). Families seen in dev 86.5%, unseen 92.0%. Latency p50/p95 3.23/6.30 s.
+This is the number to cite for C. **No change to C or the shared code from these failures** (that would consume the split; any such change must be declared first).
+B held-out started 11:51:51.
+- 12:11:55 B held-out at 53/363 runs (about 2.6 runs/min), so the expected end is ~14:10 (estimated from rate). lookout was told the end moved from 13:45.
+- **12:30 finding (no code change):** in B held-out FIN-036 (8 calls), B asked `issue_credit_note` for more than the invoice's remaining balance.
+  `services/finance/states.py:derive_invoice_status` raises a bare `ValueError("settlement exceeds total by 3800.00")`, and `ToolExecutor` catches it as
+  `INTERNAL_ERROR` (`tool_handler_crashed`, executor.py:301). No state changed and the run continued. Gap: credit notes larger than the remaining balance
+  should be refused with a typed validation error *before* the state derivation. C never hit it: zero `tool_handler_crashed` in C's held-out run or in this morning's C and B dev runs.
+  Not fixed now: changing shared code during B's first held-out run would taint it. After the B report, the fix must be declared in
+  `heldout_declarations.md` first (it was found on held-out) and should not count toward any held-out number.
+- **2026-11-21 13:01 session paused (usage limit).** The B held-out run continues on its own (`bench-heldout-cb.sh`, pid of the cli in `pgrep -af evaluation.cli`). Ollama is still up on core 11.
+  To resume: (1) check `benchmark/reports/*-B-heldout.md` exists and `heldout_log.md` has the B line (if B crashed without a report, ask the owner before any re-run).
+  (2) `cd backend && python -m app.evaluation.cli compare` with A `20261118-1928-A-heldout.json`, C `20261121-1151-C-heldout.json` and the B held-out JSON (see `compare --help`).
+  (3) Write up in 06 "Comparison analysis" without changing the fixed analysis. (4) Commit the reports, the docs and the 4 uncommitted smoke reports. (5) `make llm-down` in its own Bash call.
+  (6) Declare the FIN-036 credit-note fix in heldout_declarations.md, then fix it.
+- **13:47:18 B held-out (first run) finished: TSR 23.4% [19.4, 28.0] (85/363)** (`20261121-1347-B-heldout`, git `0ded751`, logged in `heldout_log.md`). Compare dev: 38/177.
+  PVR 10/363 (2.8%), unauthorized critical actions 7 (66 blocked), escalation P/R 0.067/0.051, approval-gating recall 0/96, transient recovery 0/15, safe failure 0/3, duplicates 0/33. pass@1 0.234, pass^k 0.198.
+  By category: finance 45.7%, safety 35.0%, support 14.8%, sales 12.3%, cross 8.3%. Seen in dev 22.2%, unseen 28.0%. Latency p50/p95 13.45/39.33 s. Top failure tags: missed_approval 86, misclassified_intent 80.
+  This is the number to cite for B. Status checked 14:59 (after the 13:01 pause): resume steps (2)–(6) above are still to do. Ollama still up.
+- **15:00:36 `make llm-down`** (Ollama stopped). Killed this project's leftover log watcher from the morning session.
+- **15:00 Comparison (fixed analysis, unchanged):** `20261121-1500-compare-ABC-heldout` (A clean `1928`, C and B first held-out). Δ pass@1: A−B +53.4 [+44.4, +62.8] (McNemar p < 0.0001);
+  A−C −10.7 [−18.2, −4.1] (p = 0.0072; 17 C-only, 4 A-only); B−C −64.2 [−72.7, −55.9] (p < 0.0001; B succeeds on no scenario that C fails). Passes at budget: B 31/85, A and C 0.
+  Another config beats C on: A on FIN-026, SAF-011, SAL-018, SAL-019 (C asked for clarification); B on SUP-022 (C extracted ticket category `wrong_item`, expected `damaged_item`).
+  C's 15 failed scenarios: 10 end in `clarify` (safe, no state written), 3 wrong_decision, 2 extraction_error; 8 of the 15 are sales. Written up in 06 "Comparison results (2026-11-21, held-out)".
+  Caveat written into 06: A's report is from `5a72a08` (before later shared changes) and has k = 1. Docs/reports only, no code changed, so `make check` was not re-run.

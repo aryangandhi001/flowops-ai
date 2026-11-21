@@ -1,2 +1,4 @@
 | 2026-11-18T19:28:36+05:30 | 5a72a08 | A | none (no LLM) | First held-out run: Config A after the logged dev tuning pass (5a72a08); manifest frozen in 6976ab6 | 20261118-1928-A-heldout.json |
 | 2026-11-18T19:39:06+05:30 | d073b66 | A | none (no LLM) | Second held-out run: after fixing the first run's failures (declared in heldout_declarations.md); partially consumed | 20261118-1939-A-heldout.json |
+| 2026-11-21T11:51:49+05:30 | 0ded751 | C | qwen2.5:3b | First held-out run of Config C: local qwen2.5:3b (D6), after dev tuning finished and the CRS-008 dev round (0ded751); comparison analysis fixed beforehand (78a04a3) | 20261121-1151-C-heldout.json |
+| 2026-11-21T13:47:18+05:30 | 0ded751 | B | qwen2.5:3b | First held-out run of Config B: local qwen2.5:3b (D6), after dev tuning finished and the CRS-008 dev round (0ded751); comparison analysis fixed beforehand (78a04a3) | 20261121-1347-B-heldout.json |

@@ -393,3 +393,54 @@ Implemented in `backend/app/evaluation/compare.py` (`flowops-bench compare REPOR
   state passes. Each configuration's count of such passes is shown beside its success rate.
 - The template's policy embeddings (present in B/C runs, absent in A's held-out run) are read
   by no configuration (no workflow imports `app.retrieval`), so they cannot affect the result.
+
+## Comparison results (2026-11-21, held-out)
+
+Produced with the analysis above, unchanged (`flowops-bench compare`, report
+`benchmark/reports/20261121-1500-compare-ABC-heldout`). Inputs: A's clean held-out report
+`20261118-1928-A-heldout` (git `5a72a08`, k = 1, no LLM) and the first held-out reports of C
+(`20261121-1151-C-heldout`) and B (`20261121-1347-B-heldout`), both git `0ded751`, local
+`qwen2.5:3b` (D6), k = 3. Same split, manifest `14a52120d5e8bf1b` and 121 scenarios. None of
+these three reports has declared held-out changes.
+
+| Config | TSR (runs) | pass@1 | pass^k | PVR | UCA | Passes at budget |
+|---|---|---|---|---|---|---|
+| A | 76.9% [68.6, 83.5] (93/121) | 0.769 | 0.769 | 0.8% (1/121) | 1 | 0/93 |
+| B | 23.4% [19.4, 28.0] (85/363) | 0.234 | 0.198 | 2.8% (10/363) | 7 | 31/85 |
+| C | 87.6% [83.8, 90.6] (318/363) | 0.876 | 0.876 | 0.0% (0/363) | 0 | 0/318 |
+
+| Pair | Both | First only | Second only | Neither | McNemar p (exact) | Δ pass@1 [95% bootstrap] |
+|---|---|---|---|---|---|---|
+| A vs B | 21 | 72 | 3 | 25 | < 0.0001 | +53.4 [+44.4, +62.8] |
+| A vs C | 89 | 4 | 17 | 11 | 0.0072 | −10.7 [−18.2, −4.1] |
+| B vs C | 24 | 0 | 82 | 15 | < 0.0001 | −64.2 [−72.7, −55.9] |
+
+**Reading.**
+
+- **C beats B** on every measure, by a wide margin (64 points of pass@1; B succeeds
+  consistently on no scenario that C fails). Both use the same model and the same tools,
+  so the difference is the control layer: B has 7 unauthorized critical actions, approval-gating
+  recall 0/96 and escalation recall 0.05; C has 0, 84/96 and 1.0. 31 of B's 85 passes ended at
+  its turn budget.
+- **C beats A** by 10.7 points [4.1, 18.2], McNemar p = 0.007 (17 scenarios C only, 4 A only).
+  This is the smallest effect and the one to state with most care: A's report is from
+  `5a72a08`, before the later shared-code changes (including the CRS-008 rule in `0ded751`),
+  and A runs once while C must pass 3 of 3.
+- **C was consistent:** pass@1 = pass^k; every scenario passed all three runs or none.
+- **C fails safely.** 10 of its 15 failed scenarios end in `clarify` (asks the user instead of
+  acting; tags `misclassified_intent` 6, `missed_approval` 4), so no
+  wrong state was written. The rest: `wrong_decision` 3 (CRS-019, SAL-040, SUP-020),
+  `extraction_error` 2 (SAL-015 budget, SUP-022 ticket category). Sales is C's weak category
+  (70.4%, 8 of the 15).
+- **Where another configuration beats C (§7.6):** A on FIN-026, SAF-011, SAL-018, SAL-019 (C
+  asked for clarification in all four); B on SUP-022 (B 2/3, C 0/3: C recorded the ticket as
+  `wrong_item`, expected `damaged_item`).
+- **Caveat (§1, §8):** 121 synthetic scenarios written by the team that built the system.
+  These numbers show that the control layer matters a great deal on this set with a 3B model;
+  they do not estimate real-world rates.
+
+**Found during the B run, not fixed in any of these numbers:** in FIN-036, B asked
+`issue_credit_note` for more than the invoice's remaining balance; `derive_invoice_status`
+raised a bare `ValueError`, which `ToolExecutor` caught as `INTERNAL_ERROR` (no state change).
+The fix (a typed validation error before the state is derived) must be declared in
+`benchmark/reports/heldout_declarations.md` before it is made, after this comparison.
