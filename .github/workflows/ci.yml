@@ -229,9 +229,12 @@ jobs:
           cd frontend
           npm ci --no-audit --no-fund
           npx playwright install --with-deps --only-shell chromium
+          # dashboard.spec.ts (sign-in, users, a run, a ticket, an escalation) and first-sale.spec.ts
+          # (P1 acceptance: imports, then lead -> quote -> order -> invoice -> payment, settled by
+          # the worker) on this policies-only install
           E2E_BASE_URL=https://localhost E2E_ADMIN_EMAIL="$FLOWOPS_ADMIN_EMAIL" \
             E2E_ADMIN_PASSWORD="$FLOWOPS_ADMIN_PASSWORD" E2E_SCREENSHOTS=e2e-screenshots \
-            npx playwright test
+            E2E_EXPECT_WORKER=1 npx playwright test
       - name: Upload screenshots and the browser-test report
         if: always()
         uses: actions/upload-artifact@v4

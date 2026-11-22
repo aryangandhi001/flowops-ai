@@ -103,7 +103,7 @@ export function ImportDialog({ open, onClose, kind, title, template, templateNam
             <div className="alert success" role="status">
               <CheckCircle2 aria-hidden="true" />
               <div>
-                <div className="alert-title">All {p.rows} rows are ready to import</div>
+                <div className="alert-title">{p.rows === 1 ? "The row is ready to import" : `All ${p.rows} rows are ready to import`}</div>
                 <div className="alert-text">{Object.entries(p.summary).map(([k, v]) => `${String(v)} ${k.replaceAll("_", " ")}`).join(" · ")}</div>
               </div>
             </div>
@@ -111,7 +111,7 @@ export function ImportDialog({ open, onClose, kind, title, template, templateNam
             <div className="stack-sm">
               <div className="alert warning" role="alert">
                 <div>
-                  <div className="alert-title">{p.problems.length} of {p.rows} rows need fixing</div>
+                  <div className="alert-title">{p.problems.length} of {p.rows} row{p.rows === 1 ? "" : "s"} need{p.problems.length === 1 ? "s" : ""} fixing</div>
                   <div className="alert-text">Fix them in the spreadsheet and choose the file again. Nothing has been imported.</div>
                 </div>
               </div>
@@ -128,7 +128,7 @@ export function ImportDialog({ open, onClose, kind, title, template, templateNam
         <div className="form-actions">
           <Button variant="secondary" onClick={() => { reset(); onClose(); }}>Cancel</Button>
           <Button disabled={!ready} loading={commit.isPending} onClick={() => csv && commit.mutate({ csv, allow_similar: allowSimilar })}>
-            {p ? `Import ${p.rows} rows` : "Import"}
+            {p ? `Import ${p.rows} row${p.rows === 1 ? "" : "s"}` : "Import"}
           </Button>
         </div>
       </div>

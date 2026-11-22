@@ -39,12 +39,16 @@ function resultOf<T>(r: { result: unknown }): T {
 
 // ---------- leads ----------
 
-function LeadDrawer({ lead, onClose }: { lead: LeadRow; onClose: () => void }) {
+function LeadDrawer({ lead, onClose, onUpdated }: { lead: LeadRow; onClose: () => void; onUpdated: (lead: LeadRow) => void }) {
   const can = useCan();
   const nav = useOpen();
   const qualify = useAction<Record<string, never>>(`/sales/leads/${lead.id}/qualify`, {
     invalidate: ["/sales/leads"], successTitle: (r) => `Lead scored ${resultOf<{ score?: number }>(r).score ?? ""}: ${label(resultOf<{ status?: string }>(r).status)}`,
-    onDone: onClose,
+    // Stay open on the scored lead: if it qualified, "Create opportunity" is the next step.
+    onDone: (r) => {
+      const out = resultOf<{ score?: number; status?: string }>(r);
+      onUpdated({ ...lead, status: out.status ?? lead.status, qualification_score: out.score ?? lead.qualification_score });
+    },
   });
   const convert = useAction<Record<string, never>>(`/sales/leads/${lead.id}/opportunity`, {
     invalidate: ["/sales/leads", "/sales/opportunities"], successTitle: () => "Opportunity created",
@@ -89,7 +93,7 @@ function Leads() {
           { header: "Status", cell: (r) => <StatusPill value={r.status} /> },
           { header: "Created", cell: (r) => <When at={r.created_at} /> },
         ]} />
-      {selected && <LeadDrawer lead={selected} onClose={() => setSelected(null)} />}
+      {selected && <LeadDrawer lead={selected} onClose={() => setSelected(null)} onUpdated={setSelected} />}
     </>
   );
 }
