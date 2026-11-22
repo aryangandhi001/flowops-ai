@@ -90,6 +90,31 @@ Pattern to reuse: the human-only tools in `app/tools/escalation_tools.py`, regis
 - **Admin views:** Escalations, Audit (a chain-status banner), Benchmark (charts), Users, Account.
 - **Phones:** below 768 px, key tables become stacked cards.
 
+## Step 5b: Resilience and error experience (added 2026-11-22 10:06:54 at the owner's request: "when site is overloaded gives error and do not work properly, 404, 403 etc")
+- **Overload behaviour (server):**
+  - uvicorn `--limit-concurrency` (an excess request gets a fast 503, not a hang)
+  - PostgreSQL `statement_timeout` plus a short pool `pool_timeout` (an exhausted pool returns a typed 503 `DEPENDENCY_UNAVAILABLE` with `Retry-After`)
+  - existing rate limits (429 + `Retry-After`)
+  - Caddy `handle_errors`: when the API is down or restarting, `/api/*` returns problem+json 503 with `Retry-After`, and pages get a branded "back in a moment" page instead of a blank 502
+- **Load test (P12):** a k6 (or locust) profile against the local production stack. It records capacity (requests/s and p95 at N users) and checks that overload produces only 429/503 with `Retry-After`: no 500s, no timeouts past the limit. The numbers go in RUNBOOK.
+- **Dashboard:**
+  - One error model mapping each status to a friendly state:
+    - 400: field errors next to the inputs
+    - 401: "session expired", back to sign-in with a note
+    - 403: a "you don't have access" page or inline message
+    - 404: a not-found page for unknown routes and missing records
+    - 409: "changed by someone else, reload"
+    - 429: "too many requests, retrying in N s", honouring `Retry-After`
+    - 500: "something went wrong" with the request ID for support
+    - 502/503/504 or network failure: "service temporarily unavailable" with a retry
+  - An offline banner and a React error boundary (no white screen).
+  - Retries: GETs retry on network/5xx/429 with backoff (honouring `Retry-After`), never on 4xx. Writes are never retried automatically.
+  - **Idempotency per submission:** today `client.ts` makes a new `Idempotency-Key` for every request. It becomes one key per form submission, reused if the user retries, so a double-click or a retry after a timeout can't write twice.
+- **Tests:**
+  - Vitest: the error mapping and retry rules
+  - Playwright: 404 route, 403 page, API stopped → maintenance page, 429 retry message
+  - backend: pool exhaustion → 503
+
 ## Step 6: Demo data, screenshots, browser tests
 - `scripts/demo_activity.py` runs about 30 representative requests on the demo seed: Config A (deterministic, no model) plus direct actions. This produces realistic runs, approvals, escalations and tickets.
 - Playwright `e2e/screens.spec.ts` captures every view at 1360×860 and 390×844 into `docs/screenshots/` (replacing the old ones). I review each screenshot against the quality bar before calling it done.

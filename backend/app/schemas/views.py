@@ -10,7 +10,7 @@ import uuid
 from decimal import Decimal
 from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, PlainSerializer
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
 
 Money = Annotated[Decimal, PlainSerializer(lambda v: f"{v:.2f}", return_type=str)]
 Json = dict[str, Any]
@@ -98,6 +98,9 @@ class ApprovalView(BaseModel):
     requested_by_user_id: int | None
     requested_by_run_id: uuid.UUID | None
     decided_by_user_id: int | None
+    requested_by_name: str | None = None
+    decided_by_name: str | None = None
+    subject: str | None = None          # "Refund RF-1003 · INV-1004 · Orion Logistics"
     decided_at: dt.datetime | None
     expires_at: dt.datetime | None
     executed_at: dt.datetime | None
@@ -111,6 +114,75 @@ class ResumedRun(BaseModel):
 
 class DecisionResult(ApprovalView):
     run: ResumedRun | None = None
+
+
+# --- master data (Phase 11) ---------------------------------------------------------------------
+
+class ProductRow(_Row):
+    id: int
+    sku: str
+    name: str
+    unit_price: Money
+    is_physical: bool
+    is_active: bool
+    created_at: dt.datetime
+    updated_at: dt.datetime
+
+
+class CompanyRow(BaseModel):
+    id: int
+    name: str
+    domain: str | None
+    industry: str | None
+    customer_number: str | None
+    payment_terms_days: int | None
+    credit_hold: bool | None
+    contact_count: int
+    created_at: dt.datetime
+
+
+class ContactRow(_Row):
+    id: int
+    company_id: int
+    full_name: str
+    email: str
+    phone: str | None
+    title: str | None
+
+
+class CustomerInfo(_Row):
+    customer_number: str
+    payment_terms_days: int
+    credit_hold: bool
+    billing_contact_id: int | None
+
+
+class ImportRequest(BaseModel):
+    """A spreadsheet saved as CSV (UTF-8, first row = column names), sent as text."""
+
+    csv: str = Field(min_length=1, max_length=1_000_000)
+    allow_similar: bool = False          # companies: "these are different companies"
+
+
+class ImportProblem(BaseModel):
+    row: int                             # 1 = the first row under the header
+    key: str
+    errors: list[str]
+
+
+class ImportPreview(BaseModel):
+    kind: str
+    rows: int
+    valid: int
+    problems: list[ImportProblem]
+    summary: Json
+
+
+class SearchHit(BaseModel):
+    kind: str                            # company, order, invoice, ticket, quote, refund, product
+    key: str                             # what the dashboard links with (number, id or SKU)
+    label: str
+    detail: str | None
 
 
 # --- domain lists -------------------------------------------------------------------------------
@@ -161,6 +233,29 @@ class OrderRow(_Row):
     total_amount: Money
     ordered_at: dt.datetime
     delivered_at: dt.datetime | None
+
+
+class LineView(BaseModel):
+    product_sku: str
+    product_name: str
+    quantity: int
+    unit_price: Money
+    line_total: Money
+
+
+class QuoteDetail(QuoteRow):
+    discount_amount: Money
+    tax_amount: Money
+    lines: list[LineView]
+    order_number: str | None
+
+
+class OrderDetail(OrderRow):
+    subtotal: Money
+    tax_amount: Money
+    lines: list[LineView]
+    quote_number: str | None
+    invoice_number: str | None
 
 
 class TicketRow(_Row):
@@ -232,6 +327,16 @@ class EscalationRow(_Row):
     created_at: dt.datetime
     resolved_at: dt.datetime | None
     resolution_note: str | None
+
+
+class CompanyDetail(CompanyRow):
+    contacts: list[ContactRow]
+    customer: CustomerInfo | None
+    leads: list[LeadRow]
+    quotes: list[QuoteRow]
+    orders: list[OrderRow]
+    invoices: list[InvoiceRow]
+    tickets: list[TicketRow]
 
 
 class AuditRow(_Row):
@@ -317,6 +422,7 @@ class MetricsSummary(BaseModel):
     escalations_open: list[Json]
     outbox: list[Json]
     llm_calls: LlmCallsSummary
+    runs_by_day: list[Json] = []          # [{"day": "2026-11-20", "status": "completed", "n": 3}]
 
 
 class DirectActionResult(BaseModel):

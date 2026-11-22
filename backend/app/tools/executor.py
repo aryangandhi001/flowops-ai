@@ -294,7 +294,11 @@ class ToolExecutor:
                 return self._failed(base, exc, "DEPENDENCY_UNAVAILABLE", decision)
             except FlowOpsError as exc:
                 savepoint.rollback()
-                return self._failed(base, exc, exc.code, decision, detail=exc.detail)
+                # Only a structured ``errors`` list (e.g. per-row import problems) is passed on;
+                # other extras (duplicate candidates, ids) stay out of outcomes, unchanged.
+                errors = exc.extra.get("errors")
+                return self._failed(base, exc, exc.code, decision, detail=exc.detail,
+                                    extra={"errors": errors} if errors is not None else None)
             except StaleDataError as exc:
                 savepoint.rollback()
                 return self._failed(base, exc, "VERSION_CONFLICT", decision,

@@ -9,6 +9,9 @@ benchmark scenarios use ``FrozenClock``. All times are timezone-aware UTC.
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
+# Where the business works: day boundaries in reports and charts (single-country MVP, INR).
+BUSINESS_TIMEZONE = "Asia/Kolkata"
+
 
 class Clock(Protocol):
     def now(self) -> datetime: ...

@@ -113,6 +113,57 @@ ROUTES: dict[tuple[str, str], Rule] = {
         "/api/v1/finance/refunds/RF-1001/process", "sales.rep1"),
     ("POST", "/api/v1/finance/refunds/{refund_number}/settle"): Rule(
         "/api/v1/finance/refunds/RF-1001/settle", "sales.rep1"),
+    # --- Phase 11: master data, search, details, the guided sales pipeline -----------------------
+    ("GET", "/api/v1/catalog/products"): Rule("/api/v1/catalog/products", None,
+                                              why="all staff: sales.read"),
+    ("POST", "/api/v1/catalog/products"): Rule(
+        "/api/v1/catalog/products", "sales.rep1",
+        {"sku": "SEC-001", "name": "Security test", "unit_price": "10.00"}),
+    ("PATCH", "/api/v1/catalog/products/{sku}"): Rule(
+        "/api/v1/catalog/products/HW-SCN", "sales.rep1", {"name": "Renamed scanner"}),
+    ("POST", "/api/v1/catalog/products/import/preview"): Rule(
+        "/api/v1/catalog/products/import/preview", "sales.rep1",
+        {"csv": "sku,name,unit_price\nSEC-1,x y,1\n"}),
+    ("POST", "/api/v1/catalog/products/import"): Rule(
+        "/api/v1/catalog/products/import", "sales.rep1",
+        {"csv": "sku,name,unit_price\nSEC-1,x y,1\n"}),
+    ("GET", "/api/v1/companies"): Rule("/api/v1/companies", None, why="all staff: sales.read"),
+    ("GET", "/api/v1/companies/{company_id}"): Rule(
+        "/api/v1/companies/1", None, why="sales.read; finance/support parts per permission"),
+    ("POST", "/api/v1/companies"): Rule("/api/v1/companies", "support.agent1",
+                                        {"name": "Security Test Company"}),
+    ("PATCH", "/api/v1/companies/{company_id}"): Rule(
+        "/api/v1/companies/1", "support.agent1", {"industry": "Testing"}),
+    ("POST", "/api/v1/companies/{company_id}/contacts"): Rule(
+        "/api/v1/companies/1/contacts", "support.agent1",
+        {"full_name": "Sec Test", "email": "sec.test@security.example"}),
+    ("PATCH", "/api/v1/contacts/{contact_id}"): Rule(
+        "/api/v1/contacts/1", "support.agent1", {"full_name": "Renamed Person"}),
+    ("POST", "/api/v1/companies/{company_id}/customer"): Rule(
+        "/api/v1/companies/1/customer", "support.agent1"),
+    ("PATCH", "/api/v1/customers/{customer_number}"): Rule(
+        "/api/v1/customers/CUST-1001", "support.agent1", {"billing_contact_id": 1}),
+    ("POST", "/api/v1/companies/import/preview"): Rule(
+        "/api/v1/companies/import/preview", "support.agent1",
+        {"csv": "company_name\nSecurity Test Company\n"}),
+    ("POST", "/api/v1/companies/import"): Rule(
+        "/api/v1/companies/import", "support.agent1",
+        {"csv": "company_name\nSecurity Test Company\n"}),
+    ("GET", "/api/v1/search"): Rule("/api/v1/search?q=ord", None,
+                                    why="results filtered per read permission"),
+    ("GET", "/api/v1/sales/quotes/{quote_number}"): Rule("/api/v1/sales/quotes/QT-1001", None),
+    ("GET", "/api/v1/orders/{order_number}"): Rule("/api/v1/orders/ORD-1001", None),
+    ("POST", "/api/v1/sales/leads/{lead_id}/qualify"): Rule(
+        "/api/v1/sales/leads/1/qualify", "support.agent1"),
+    ("POST", "/api/v1/sales/leads/{lead_id}/opportunity"): Rule(
+        "/api/v1/sales/leads/1/opportunity", "support.agent1"),
+    ("POST", "/api/v1/sales/opportunities/{opportunity_id}/quotes"): Rule(
+        "/api/v1/sales/opportunities/1/quotes", "support.agent1",
+        {"lines": [{"product_sku": "FS-STD", "quantity": 1}]}),
+    ("POST", "/api/v1/sales/quotes/{quote_number}/issue"): Rule(
+        "/api/v1/sales/quotes/QT-1001/issue", "support.agent1"),
+    ("POST", "/api/v1/orders/{order_number}/invoice"): Rule(
+        "/api/v1/orders/ORD-1001/invoice", "sales.rep1"),
 }
 
 

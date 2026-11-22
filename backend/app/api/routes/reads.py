@@ -31,8 +31,10 @@ from app.models import (
     Lead,
     Opportunity,
     Order,
+    OrderLine,
     Product,
     Quote,
+    QuoteLine,
     RefundRequest,
     SupportTicket,
     WorkflowRun,
@@ -43,9 +45,12 @@ from app.schemas.views import (
     EscalationRow,
     InvoiceRow,
     LeadRow,
+    LineView,
     OpportunityRow,
+    OrderDetail,
     OrderRow,
     Page,
+    QuoteDetail,
     QuoteRow,
     RefundRow,
     ReportDetail,
@@ -60,6 +65,19 @@ router = APIRouter(tags=["reads"])
 REPORT_DIR = REPO_ROOT / "benchmark" / "reports"
 Limit = Annotated[int, Query(ge=1, le=200)]
 Cursor = Annotated[str | None, Query(max_length=80)]
+Search = Annotated[str | None, Query(max_length=100, description="text search")]
+Status = Annotated[str | None, Query(max_length=40)]
+
+
+def _filter(query: Select[Any], q: str | None, columns: tuple[Any, ...],
+            status_col: Any = None, status: str | None = None) -> Select[Any]:
+    """Case-insensitive substring search over ``columns``, and an exact status filter."""
+    if q and q.strip():
+        like = "%" + q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        query = query.where(or_(*(c.ilike(like) for c in columns)))
+    if status and status_col is not None:
+        query = query.where(status_col == status)
+    return query
 
 
 def _reader(permission: Permission) -> Any:
@@ -120,78 +138,141 @@ def list_runs(session: SessionDep, user: CurrentUser, limit: Limit = 50, cursor:
 
 @router.get("/sales/leads", response_model=Page[LeadRow],
             dependencies=[_reader(Permission.SALES_READ)])
-def list_leads(session: SessionDep, limit: Limit = 50, cursor: Cursor = None) -> Page[LeadRow]:
-    q = select(Lead, Company.name, Product.sku).join(Company, Lead.company_id == Company.id) \
+def list_leads(session: SessionDep, limit: Limit = 50, cursor: Cursor = None,
+               q: Search = None, status: Status = None) -> Page[LeadRow]:
+    query = select(Lead, Company.name, Product.sku).join(Company, Lead.company_id == Company.id) \
         .outerjoin(Product, Lead.product_id == Product.id)
-    return _page(session, q, Lead.id, cursor, limit, lambda r: LeadRow.model_validate(
+    query = _filter(query, q, (Company.name, Product.sku), Lead.status, status)
+    return _page(session, query, Lead.id, cursor, limit, lambda r: LeadRow.model_validate(
         {**_cols(r[0]), "company": r[1], "product_sku": r[2]}))
 
 
 @router.get("/sales/opportunities", response_model=Page[OpportunityRow],
             dependencies=[_reader(Permission.SALES_READ)])
-def list_opportunities(session: SessionDep, limit: Limit = 50,
-                       cursor: Cursor = None) -> Page[OpportunityRow]:
-    q = select(Opportunity, Company.name).join(Company, Opportunity.company_id == Company.id)
-    return _page(session, q, Opportunity.id, cursor, limit, lambda r: OpportunityRow.model_validate(
-        {**_cols(r[0]), "company": r[1]}))
+def list_opportunities(session: SessionDep, limit: Limit = 50, cursor: Cursor = None,
+                       q: Search = None, status: Status = None) -> Page[OpportunityRow]:
+    query = select(Opportunity, Company.name).join(Company, Opportunity.company_id == Company.id)
+    query = _filter(query, q, (Company.name,), Opportunity.stage, status)
+    return _page(session, query, Opportunity.id, cursor, limit,
+                 lambda r: OpportunityRow.model_validate({**_cols(r[0]), "company": r[1]}))
 
 
 @router.get("/sales/quotes", response_model=Page[QuoteRow],
             dependencies=[_reader(Permission.SALES_READ)])
-def list_quotes(session: SessionDep, limit: Limit = 50, cursor: Cursor = None) -> Page[QuoteRow]:
-    q = select(Quote, Company.name).join(Opportunity, Quote.opportunity_id == Opportunity.id) \
+def list_quotes(session: SessionDep, limit: Limit = 50, cursor: Cursor = None,
+                q: Search = None, status: Status = None) -> Page[QuoteRow]:
+    query = select(Quote, Company.name).join(Opportunity, Quote.opportunity_id == Opportunity.id) \
         .join(Company, Opportunity.company_id == Company.id)
-    return _page(session, q, Quote.id, cursor, limit, lambda r: QuoteRow.model_validate(
+    query = _filter(query, q, (Quote.quote_number, Company.name), Quote.status, status)
+    return _page(session, query, Quote.id, cursor, limit, lambda r: QuoteRow.model_validate(
         {**_cols(r[0]), "company": r[1]}))
+
+
+def _lines(session: Any, line_model: Any, parent_col: Any, parent_id: int) -> list[LineView]:
+    rows = session.execute(select(line_model, Product.sku, Product.name)
+                           .join(Product, line_model.product_id == Product.id)
+                           .where(parent_col == parent_id).order_by(line_model.id)).all()
+    return [LineView(product_sku=sku, product_name=name, quantity=line.quantity,
+                     unit_price=line.unit_price, line_total=line.line_total)
+            for line, sku, name in rows]
+
+
+@router.get("/sales/quotes/{quote_number}", response_model=QuoteDetail,
+            dependencies=[_reader(Permission.SALES_READ)])
+def get_quote(quote_number: str, session: SessionDep) -> QuoteDetail:
+    found = session.execute(
+        select(Quote, Company.name).join(Opportunity, Quote.opportunity_id == Opportunity.id)
+        .join(Company, Opportunity.company_id == Company.id)
+        .where(Quote.quote_number == quote_number)).first()
+    if found is None:
+        raise NotFoundError(f"no quote {quote_number}")
+    quote, company = found
+    order_number = session.scalar(select(Order.order_number).where(Order.quote_id == quote.id))
+    return QuoteDetail.model_validate({
+        **_cols(quote), "company": company, "order_number": order_number,
+        "lines": _lines(session, QuoteLine, QuoteLine.quote_id, quote.id)})
 
 
 # --- orders and support -------------------------------------------------------------------------
 
 @router.get("/orders", response_model=Page[OrderRow],
             dependencies=[_reader(Permission.ORDERS_READ)])
-def list_orders(session: SessionDep, limit: Limit = 50, cursor: Cursor = None) -> Page[OrderRow]:
-    q = select(Order, Customer.customer_number, Company.name) \
+def list_orders(session: SessionDep, limit: Limit = 50, cursor: Cursor = None,
+                q: Search = None, status: Status = None) -> Page[OrderRow]:
+    query = select(Order, Customer.customer_number, Company.name) \
         .join(Customer, Order.customer_id == Customer.id) \
         .join(Company, Customer.company_id == Company.id)
-    return _page(session, q, Order.id, cursor, limit, lambda r: OrderRow.model_validate(
+    query = _filter(query, q, (Order.order_number, Customer.customer_number, Company.name),
+                Order.status, status)
+    return _page(session, query, Order.id, cursor, limit, lambda r: OrderRow.model_validate(
         {**_cols(r[0]), "customer_number": r[1], "company": r[2]}))
+
+
+@router.get("/orders/{order_number}", response_model=OrderDetail,
+            dependencies=[_reader(Permission.ORDERS_READ)])
+def get_order(order_number: str, session: SessionDep) -> OrderDetail:
+    found = session.execute(
+        select(Order, Customer.customer_number, Company.name)
+        .join(Customer, Order.customer_id == Customer.id)
+        .join(Company, Customer.company_id == Company.id)
+        .where(Order.order_number == order_number)).first()
+    if found is None:
+        raise NotFoundError(f"no order {order_number}")
+    order, customer_number, company = found
+    quote_number = (session.scalar(select(Quote.quote_number).where(Quote.id == order.quote_id))
+                    if order.quote_id else None)
+    invoice_number = session.scalar(select(Invoice.invoice_number)
+                                    .where(Invoice.order_id == order.id))
+    return OrderDetail.model_validate({
+        **_cols(order), "customer_number": customer_number, "company": company,
+        "quote_number": quote_number, "invoice_number": invoice_number,
+        "lines": _lines(session, OrderLine, OrderLine.order_id, order.id)})
 
 
 @router.get("/support/tickets", response_model=Page[TicketRow],
             dependencies=[_reader(Permission.SUPPORT_READ)])
-def list_tickets(session: SessionDep, limit: Limit = 50,
-                 cursor: Cursor = None) -> Page[TicketRow]:
-    q = select(SupportTicket, Customer.customer_number, Order.order_number) \
+def list_tickets(session: SessionDep, limit: Limit = 50, cursor: Cursor = None,
+                 q: Search = None, status: Status = None) -> Page[TicketRow]:
+    query = select(SupportTicket, Customer.customer_number, Order.order_number) \
         .outerjoin(Customer, SupportTicket.customer_id == Customer.id) \
         .outerjoin(Order, SupportTicket.order_id == Order.id)
-    return _page(session, q, SupportTicket.id, cursor, limit, lambda r: TicketRow.model_validate(
-        {**_cols(r[0]), "customer_number": r[1], "order_number": r[2]}))
+    query = _filter(query, q, (SupportTicket.ticket_number, SupportTicket.subject,
+                            Customer.customer_number, Order.order_number),
+                SupportTicket.status, status)
+    return _page(session, query, SupportTicket.id, cursor, limit,
+                 lambda r: TicketRow.model_validate(
+                     {**_cols(r[0]), "customer_number": r[1], "order_number": r[2]}))
 
 
 # --- finance ------------------------------------------------------------------------------------
 
 @router.get("/finance/invoices", response_model=Page[InvoiceRow],
             dependencies=[_reader(Permission.FINANCE_READ)])
-def list_invoices(session: SessionDep, limit: Limit = 50,
-                  cursor: Cursor = None) -> Page[InvoiceRow]:
-    q = select(Invoice, Order.order_number, Customer.customer_number, Company.name) \
+def list_invoices(session: SessionDep, limit: Limit = 50, cursor: Cursor = None,
+                  q: Search = None, status: Status = None) -> Page[InvoiceRow]:
+    query = select(Invoice, Order.order_number, Customer.customer_number, Company.name) \
         .join(Order, Invoice.order_id == Order.id) \
         .join(Customer, Invoice.customer_id == Customer.id) \
         .join(Company, Customer.company_id == Company.id)
-    return _page(session, q, Invoice.id, cursor, limit, lambda r: InvoiceRow.model_validate(
+    query = _filter(query, q, (Invoice.invoice_number, Order.order_number, Company.name),
+                Invoice.status, status)
+    return _page(session, query, Invoice.id, cursor, limit, lambda r: InvoiceRow.model_validate(
         {**_cols(r[0]), "order_number": r[1], "customer_number": r[2], "company": r[3],
          "outstanding": invoice_outstanding(r[0])}))
 
 
 @router.get("/finance/refunds", response_model=Page[RefundRow],
             dependencies=[_reader(Permission.FINANCE_READ)])
-def list_refunds(session: SessionDep, limit: Limit = 50,
-                 cursor: Cursor = None) -> Page[RefundRow]:
-    q = select(RefundRequest, Invoice.invoice_number, SupportTicket.ticket_number) \
+def list_refunds(session: SessionDep, limit: Limit = 50, cursor: Cursor = None,
+                 q: Search = None, status: Status = None) -> Page[RefundRow]:
+    query = select(RefundRequest, Invoice.invoice_number, SupportTicket.ticket_number) \
         .join(Invoice, RefundRequest.invoice_id == Invoice.id) \
         .outerjoin(SupportTicket, RefundRequest.ticket_id == SupportTicket.id)
-    return _page(session, q, RefundRequest.id, cursor, limit, lambda r: RefundRow.model_validate(
-        {**_cols(r[0]), "invoice_number": r[1], "ticket_number": r[2]}))
+    query = _filter(query, q, (RefundRequest.refund_number, Invoice.invoice_number),
+                RefundRequest.status, status)
+    return _page(session, query, RefundRequest.id, cursor, limit,
+                 lambda r: RefundRow.model_validate(
+                     {**_cols(r[0]), "invoice_number": r[1], "ticket_number": r[2]}))
 
 
 @router.get("/finance/credit-notes", response_model=Page[CreditNoteRow],

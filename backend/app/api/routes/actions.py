@@ -107,3 +107,44 @@ def resolve_escalation(escalation_id: int, request: Request, body: JsonBody,
                        executor: DirectExecutorDep) -> JSONResponse:
     return _act(request, session, user, clock, executor, "resolve_escalation",
                 {**body, "escalation_id": escalation_id}, f"resolve escalation {escalation_id}")
+
+
+# --- the sales pipeline as guided steps (Phase 11, P6: forms first, no model needed) ------------
+
+@router.post("/sales/leads/{lead_id}/qualify", **TYPED)
+def qualify_lead(lead_id: int, request: Request, session: UnitSessionDep, user: CurrentUser,
+                 clock: ClockDep, executor: DirectExecutorDep) -> JSONResponse:
+    return _act(request, session, user, clock, executor, "qualify_lead", {"lead_id": lead_id},
+                f"qualify lead {lead_id}")
+
+
+@router.post("/sales/leads/{lead_id}/opportunity", **TYPED)
+def create_opportunity(lead_id: int, request: Request, session: UnitSessionDep,
+                       user: CurrentUser, clock: ClockDep,
+                       executor: DirectExecutorDep) -> JSONResponse:
+    return _act(request, session, user, clock, executor, "create_opportunity",
+                {"lead_id": lead_id}, f"create opportunity from lead {lead_id}")
+
+
+@router.post("/sales/opportunities/{opportunity_id}/quotes", **TYPED)
+def create_quote(opportunity_id: int, request: Request, body: JsonBody, session: UnitSessionDep,
+                 user: CurrentUser, clock: ClockDep,
+                 executor: DirectExecutorDep) -> JSONResponse:
+    return _act(request, session, user, clock, executor, "create_quote",
+                {**body, "opportunity_id": opportunity_id},
+                f"draft a quote for opportunity {opportunity_id}")
+
+
+@router.post("/sales/quotes/{quote_number}/issue", **TYPED)
+def issue_quote(quote_number: str, request: Request, session: UnitSessionDep,
+                user: CurrentUser, clock: ClockDep, executor: DirectExecutorDep) -> JSONResponse:
+    return _act(request, session, user, clock, executor, "issue_quote",
+                {"quote_number": quote_number}, f"issue quote {quote_number}")
+
+
+@router.post("/orders/{order_number}/invoice", **TYPED)
+def generate_invoice(order_number: str, request: Request, session: UnitSessionDep,
+                     user: CurrentUser, clock: ClockDep,
+                     executor: DirectExecutorDep) -> JSONResponse:
+    return _act(request, session, user, clock, executor, "generate_invoice",
+                {"order_number": order_number}, f"invoice order {order_number}")

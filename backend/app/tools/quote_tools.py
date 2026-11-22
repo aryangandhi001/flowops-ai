@@ -7,6 +7,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.security import Permission
+from app.core.text import SKU_PATTERN
 from app.models import Quote
 from app.models.enums import ApprovalActionType, QuoteStatus
 from app.policies import engine as pe
@@ -64,7 +65,7 @@ CREATE_OPPORTUNITY = ToolSpec(
 
 
 class QuoteLineArg(_Args):
-    product_sku: Annotated[str, Field(pattern=r"^[A-Z]{2}-[A-Z]{3}$")]
+    product_sku: Annotated[str, Field(pattern=SKU_PATTERN)]
     quantity: Annotated[int, Field(gt=0, le=100000)]
 
 

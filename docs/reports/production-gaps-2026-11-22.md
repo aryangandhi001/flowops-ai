@@ -36,6 +36,8 @@ Each finding was checked against the code on `main` at `f9369f2`.
 | P12 | No load test; no DB `statement_timeout`; workflow runs execute inside the HTTP request (Caddy allows 120 s). | A k6/locust profile for the expected users, a statement timeout, numbers in the runbook |
 | P13 | Single server, no HA (documented, acceptable for v1). Off-server backup copies are not set up yet. | Owner sets the off-site target; restore drill on the real server |
 
+| P14 | **Error experience and overload behaviour** (owner, 2026-11-22 10:06:54). The dashboard shows raw codes (`ErrorBox` prints `code: detail`). Unknown routes show "Not found." as bare text. There's no error boundary, no offline or maintenance state, and no `Retry-After` handling. The client makes a new `Idempotency-Key` per request, so a user's retry isn't protected. On the server: no concurrency cap, no `statement_timeout`, and no friendly Caddy page when the API is down. | Phase 11 step 5b: friendly states per status, retries with backoff, one idempotency key per submission, concurrency cap, timeouts, Caddy error handling, load test |
+
 ## Checked and fine
 
 HTTPS with HSTS and a strict CSP; only Caddy publishes ports (80/443), so the API's

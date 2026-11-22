@@ -69,9 +69,18 @@ into acting for a user who lacks them.
 | `escalation.create` | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ |
 | `escalation.acknowledge` (work the escalation queue assigned to one's own role: acknowledge, resolve with a note) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | |
 | `escalation.resolve` (act on any queue's escalations) | | ✔ | | | ✔ | ✔ | |
+| `catalog.manage` (products: add, edit price/name, deactivate; import the catalog) | | ✔ | | | | ✔ | |
+| `customer.manage` (companies, contacts, customers: add, edit, import; non-default payment terms also need customer.credit) | ✔ | ✔ | | ✔ | ✔ | ✔ | |
+| `customer.credit` (payment terms, credit hold) | | | | | ✔ | ✔ | |
 | `audit.read` | | ✔ | | | ✔ | ✔ | |
 | `policy.manage` | | | | | | ✔ | |
 | `user.manage` (accounts: create, role, deactivate, reset password, unlock) | | | | | | ✔ | |
+
+Admins hold `catalog.manage`, `customer.manage` and `customer.credit` because on the first day
+they set the system up (import the catalog and the customer list) before other accounts exist;
+none of the three moves money. Master-data writes are **human-only tools**: they run through the
+ToolExecutor (audit chain, idempotency, verification) but are not in the workflow registry, so no
+model can call them.
 
 Two separations of duty are deliberate. **Admins manage policies but cannot approve money
 movements.** **Support agents may process refunds, but the policy engine requires a

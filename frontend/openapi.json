@@ -129,6 +129,17 @@
       ],
       "title": "Decided At"
      },
+     "decided_by_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Decided By Name"
+     },
      "decided_by_user_id": {
       "anyOf": [
        {
@@ -216,6 +227,17 @@
       ],
       "title": "Reason"
      },
+     "requested_by_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Requested By Name"
+     },
      "requested_by_run_id": {
       "anyOf": [
        {
@@ -246,6 +268,17 @@
      "status": {
       "title": "Status",
       "type": "string"
+     },
+     "subject": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subject"
      }
     },
     "required": [
@@ -471,6 +504,295 @@
     "title": "ChangePasswordRequest",
     "type": "object"
    },
+   "CompanyDetail": {
+    "properties": {
+     "contact_count": {
+      "title": "Contact Count",
+      "type": "integer"
+     },
+     "contacts": {
+      "items": {
+       "$ref": "#/components/schemas/ContactRow"
+      },
+      "title": "Contacts",
+      "type": "array"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "credit_hold": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Credit Hold"
+     },
+     "customer": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CustomerInfo"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "customer_number": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Customer Number"
+     },
+     "domain": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Domain"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "industry": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Industry"
+     },
+     "invoices": {
+      "items": {
+       "$ref": "#/components/schemas/InvoiceRow"
+      },
+      "title": "Invoices",
+      "type": "array"
+     },
+     "leads": {
+      "items": {
+       "$ref": "#/components/schemas/LeadRow"
+      },
+      "title": "Leads",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "orders": {
+      "items": {
+       "$ref": "#/components/schemas/OrderRow"
+      },
+      "title": "Orders",
+      "type": "array"
+     },
+     "payment_terms_days": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Payment Terms Days"
+     },
+     "quotes": {
+      "items": {
+       "$ref": "#/components/schemas/QuoteRow"
+      },
+      "title": "Quotes",
+      "type": "array"
+     },
+     "tickets": {
+      "items": {
+       "$ref": "#/components/schemas/TicketRow"
+      },
+      "title": "Tickets",
+      "type": "array"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "domain",
+     "industry",
+     "customer_number",
+     "payment_terms_days",
+     "credit_hold",
+     "contact_count",
+     "created_at",
+     "contacts",
+     "customer",
+     "leads",
+     "quotes",
+     "orders",
+     "invoices",
+     "tickets"
+    ],
+    "title": "CompanyDetail",
+    "type": "object"
+   },
+   "CompanyRow": {
+    "properties": {
+     "contact_count": {
+      "title": "Contact Count",
+      "type": "integer"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "credit_hold": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Credit Hold"
+     },
+     "customer_number": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Customer Number"
+     },
+     "domain": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Domain"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "industry": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Industry"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "payment_terms_days": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Payment Terms Days"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "domain",
+     "industry",
+     "customer_number",
+     "payment_terms_days",
+     "credit_hold",
+     "contact_count",
+     "created_at"
+    ],
+    "title": "CompanyRow",
+    "type": "object"
+   },
+   "ContactRow": {
+    "properties": {
+     "company_id": {
+      "title": "Company Id",
+      "type": "integer"
+     },
+     "email": {
+      "title": "Email",
+      "type": "string"
+     },
+     "full_name": {
+      "title": "Full Name",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "phone": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Phone"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     }
+    },
+    "required": [
+     "id",
+     "company_id",
+     "full_name",
+     "email",
+     "phone",
+     "title"
+    ],
+    "title": "ContactRow",
+    "type": "object"
+   },
    "CreateUserRequest": {
     "additionalProperties": false,
     "properties": {
@@ -561,6 +883,41 @@
     "title": "CreditNoteRow",
     "type": "object"
    },
+   "CustomerInfo": {
+    "properties": {
+     "billing_contact_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Billing Contact Id"
+     },
+     "credit_hold": {
+      "title": "Credit Hold",
+      "type": "boolean"
+     },
+     "customer_number": {
+      "title": "Customer Number",
+      "type": "string"
+     },
+     "payment_terms_days": {
+      "title": "Payment Terms Days",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "customer_number",
+     "payment_terms_days",
+     "credit_hold",
+     "billing_contact_id"
+    ],
+    "title": "CustomerInfo",
+    "type": "object"
+   },
    "DecisionBody": {
     "additionalProperties": false,
     "properties": {
@@ -619,6 +976,17 @@
        }
       ],
       "title": "Decided At"
+     },
+     "decided_by_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Decided By Name"
      },
      "decided_by_user_id": {
       "anyOf": [
@@ -707,6 +1075,17 @@
       ],
       "title": "Reason"
      },
+     "requested_by_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Requested By Name"
+     },
      "requested_by_run_id": {
       "anyOf": [
        {
@@ -747,6 +1126,17 @@
      "status": {
       "title": "Status",
       "type": "string"
+     },
+     "subject": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subject"
      }
     },
     "required": [
@@ -1019,6 +1409,90 @@
     "title": "HTTPValidationError",
     "type": "object"
    },
+   "ImportPreview": {
+    "properties": {
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "problems": {
+      "items": {
+       "$ref": "#/components/schemas/ImportProblem"
+      },
+      "title": "Problems",
+      "type": "array"
+     },
+     "rows": {
+      "title": "Rows",
+      "type": "integer"
+     },
+     "summary": {
+      "additionalProperties": true,
+      "title": "Summary",
+      "type": "object"
+     },
+     "valid": {
+      "title": "Valid",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "kind",
+     "rows",
+     "valid",
+     "problems",
+     "summary"
+    ],
+    "title": "ImportPreview",
+    "type": "object"
+   },
+   "ImportProblem": {
+    "properties": {
+     "errors": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Errors",
+      "type": "array"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "row": {
+      "title": "Row",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "row",
+     "key",
+     "errors"
+    ],
+    "title": "ImportProblem",
+    "type": "object"
+   },
+   "ImportRequest": {
+    "description": "A spreadsheet saved as CSV (UTF-8, first row = column names), sent as text.",
+    "properties": {
+     "allow_similar": {
+      "default": false,
+      "title": "Allow Similar",
+      "type": "boolean"
+     },
+     "csv": {
+      "maxLength": 1000000,
+      "minLength": 1,
+      "title": "Csv",
+      "type": "string"
+     }
+    },
+    "required": [
+     "csv"
+    ],
+    "title": "ImportRequest",
+    "type": "object"
+   },
    "InvoiceRow": {
     "properties": {
      "amount_credited": {
@@ -1181,6 +1655,39 @@
     "title": "LeadRow",
     "type": "object"
    },
+   "LineView": {
+    "properties": {
+     "line_total": {
+      "title": "Line Total",
+      "type": "string"
+     },
+     "product_name": {
+      "title": "Product Name",
+      "type": "string"
+     },
+     "product_sku": {
+      "title": "Product Sku",
+      "type": "string"
+     },
+     "quantity": {
+      "title": "Quantity",
+      "type": "integer"
+     },
+     "unit_price": {
+      "title": "Unit Price",
+      "type": "string"
+     }
+    },
+    "required": [
+     "product_sku",
+     "product_name",
+     "quantity",
+     "unit_price",
+     "line_total"
+    ],
+    "title": "LineView",
+    "type": "object"
+   },
    "LlmCallsSummary": {
     "properties": {
      "by_purpose_status": {
@@ -1302,6 +1809,15 @@
       "title": "Runs",
       "type": "array"
      },
+     "runs_by_day": {
+      "default": [],
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Runs By Day",
+      "type": "array"
+     },
      "tool_executions": {
       "items": {
        "additionalProperties": true,
@@ -1374,6 +1890,110 @@
      "created_at"
     ],
     "title": "OpportunityRow",
+    "type": "object"
+   },
+   "OrderDetail": {
+    "properties": {
+     "company": {
+      "title": "Company",
+      "type": "string"
+     },
+     "customer_number": {
+      "title": "Customer Number",
+      "type": "string"
+     },
+     "delivered_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Delivered At"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "invoice_number": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Invoice Number"
+     },
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/LineView"
+      },
+      "title": "Lines",
+      "type": "array"
+     },
+     "order_number": {
+      "title": "Order Number",
+      "type": "string"
+     },
+     "order_type": {
+      "title": "Order Type",
+      "type": "string"
+     },
+     "ordered_at": {
+      "format": "date-time",
+      "title": "Ordered At",
+      "type": "string"
+     },
+     "quote_number": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Quote Number"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "subtotal": {
+      "title": "Subtotal",
+      "type": "string"
+     },
+     "tax_amount": {
+      "title": "Tax Amount",
+      "type": "string"
+     },
+     "total_amount": {
+      "title": "Total Amount",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "order_number",
+     "customer_number",
+     "company",
+     "order_type",
+     "status",
+     "total_amount",
+     "ordered_at",
+     "delivered_at",
+     "subtotal",
+     "tax_amount",
+     "lines",
+     "quote_number",
+     "invoice_number"
+    ],
+    "title": "OrderDetail",
     "type": "object"
    },
    "OrderRow": {
@@ -1464,6 +2084,34 @@
      "next_cursor"
     ],
     "title": "Page[AuditRow]",
+    "type": "object"
+   },
+   "Page_CompanyRow_": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/CompanyRow"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "next_cursor": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next Cursor"
+     }
+    },
+    "required": [
+     "items",
+     "next_cursor"
+    ],
+    "title": "Page[CompanyRow]",
     "type": "object"
    },
    "Page_CreditNoteRow_": {
@@ -1634,6 +2282,34 @@
     "title": "Page[OrderRow]",
     "type": "object"
    },
+   "Page_ProductRow_": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/ProductRow"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "next_cursor": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next Cursor"
+     }
+    },
+    "required": [
+     "items",
+     "next_cursor"
+    ],
+    "title": "Page[ProductRow]",
+    "type": "object"
+   },
    "Page_QuoteRow_": {
     "properties": {
      "items": {
@@ -1744,6 +2420,171 @@
      "next_cursor"
     ],
     "title": "Page[TicketRow]",
+    "type": "object"
+   },
+   "ProductRow": {
+    "properties": {
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "is_active": {
+      "title": "Is Active",
+      "type": "boolean"
+     },
+     "is_physical": {
+      "title": "Is Physical",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "sku": {
+      "title": "Sku",
+      "type": "string"
+     },
+     "unit_price": {
+      "title": "Unit Price",
+      "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "sku",
+     "name",
+     "unit_price",
+     "is_physical",
+     "is_active",
+     "created_at",
+     "updated_at"
+    ],
+    "title": "ProductRow",
+    "type": "object"
+   },
+   "QuoteDetail": {
+    "properties": {
+     "approval_request_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Approval Request Id"
+     },
+     "company": {
+      "title": "Company",
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "discount_amount": {
+      "title": "Discount Amount",
+      "type": "string"
+     },
+     "discount_pct": {
+      "title": "Discount Pct",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/LineView"
+      },
+      "title": "Lines",
+      "type": "array"
+     },
+     "opportunity_id": {
+      "title": "Opportunity Id",
+      "type": "integer"
+     },
+     "order_number": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Order Number"
+     },
+     "quote_number": {
+      "title": "Quote Number",
+      "type": "string"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "integer"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "subtotal": {
+      "title": "Subtotal",
+      "type": "string"
+     },
+     "tax_amount": {
+      "title": "Tax Amount",
+      "type": "string"
+     },
+     "total": {
+      "title": "Total",
+      "type": "string"
+     },
+     "valid_until": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Valid Until"
+     }
+    },
+    "required": [
+     "id",
+     "quote_number",
+     "opportunity_id",
+     "company",
+     "status",
+     "revision",
+     "subtotal",
+     "discount_pct",
+     "total",
+     "valid_until",
+     "approval_request_id",
+     "created_at",
+     "discount_amount",
+     "tax_amount",
+     "lines",
+     "order_number"
+    ],
+    "title": "QuoteDetail",
     "type": "object"
    },
    "QuoteRow": {
@@ -2672,6 +3513,41 @@
      "latency_s"
     ],
     "title": "ScenarioRunRow",
+    "type": "object"
+   },
+   "SearchHit": {
+    "properties": {
+     "detail": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Detail"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "key",
+     "label",
+     "detail"
+    ],
+    "title": "SearchHit",
     "type": "object"
    },
    "StepView": {
@@ -3859,6 +4735,875 @@
     ]
    }
   },
+  "/api/v1/catalog/products": {
+   "get": {
+    "operationId": "list_products_api_v1_catalog_products_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 100,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Q"
+      }
+     },
+     {
+      "in": "query",
+      "name": "active",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Active"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 200,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cursor"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page_ProductRow_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Products",
+    "tags": [
+     "master data"
+    ]
+   },
+   "post": {
+    "operationId": "create_product_api_v1_catalog_products_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DirectActionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Create Product",
+    "tags": [
+     "master data"
+    ]
+   }
+  },
+  "/api/v1/catalog/products/import": {
+   "post": {
+    "operationId": "import_products_api_v1_catalog_products_import_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImportRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DirectActionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Import Products",
+    "tags": [
+     "master data"
+    ]
+   }
+  },
+  "/api/v1/catalog/products/import/preview": {
+   "post": {
+    "operationId": "preview_product_import_api_v1_catalog_products_import_preview_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImportRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ImportPreview"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Preview Product Import",
+    "tags": [
+     "master data"
+    ]
+   }
+  },
+  "/api/v1/catalog/products/{sku}": {
+   "patch": {
+    "operationId": "update_product_api_v1_catalog_products__sku__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "sku",
+      "required": true,
+      "schema": {
+       "title": "Sku",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DirectActionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Update Product",
+    "tags": [
+     "master data"
+    ]
+   }
+  },
+  "/api/v1/companies": {
+   "get": {
+    "operationId": "list_companies_api_v1_companies_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 100,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Q"
+      }
+     },
+     {
+      "in": "query",
+      "name": "customers_only",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Customers Only",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 200,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cursor"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page_CompanyRow_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Companies",
+    "tags": [
+     "master data"
+    ]
+   },
+   "post": {
+    "operationId": "create_company_api_v1_companies_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DirectActionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Create Company",
+    "tags": [
+     "master data"
+    ]
+   }
+  },
+  "/api/v1/companies/import": {
+   "post": {
+    "operationId": "import_companies_api_v1_companies_import_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImportRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DirectActionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Import Companies",
+    "tags": [
+     "master data"
+    ]
+   }
+  },
+  "/api/v1/companies/import/preview": {
+   "post": {
+    "operationId": "preview_company_import_api_v1_companies_import_preview_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImportRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ImportPreview"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Preview Company Import",
+    "tags": [
+     "master data"
+    ]
+   }
+  },
+  "/api/v1/companies/{company_id}": {
+   "get": {
+    "operationId": "get_company_api_v1_companies__company_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "company_id",
+      "required": true,
+      "schema": {
+       "title": "Company Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CompanyDetail"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Company",
+    "tags": [
+     "master data"
+    ]
+   },
+   "patch": {
+    "operationId": "update_company_api_v1_companies__company_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "company_id",
+      "required": true,
+      "schema": {
+       "title": "Company Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DirectActionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Update Company",
+    "tags": [
+     "master data"
+    ]
+   }
+  },
+  "/api/v1/companies/{company_id}/contacts": {
+   "post": {
+    "operationId": "create_contact_api_v1_companies__company_id__contacts_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "company_id",
+      "required": true,
+      "schema": {
+       "title": "Company Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DirectActionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Create Contact",
+    "tags": [
+     "master data"
+    ]
+   }
+  },
+  "/api/v1/companies/{company_id}/customer": {
+   "post": {
+    "operationId": "create_customer_api_v1_companies__company_id__customer_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "company_id",
+      "required": true,
+      "schema": {
+       "title": "Company Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DirectActionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Create Customer",
+    "tags": [
+     "master data"
+    ]
+   }
+  },
+  "/api/v1/contacts/{contact_id}": {
+   "patch": {
+    "operationId": "update_contact_api_v1_contacts__contact_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "contact_id",
+      "required": true,
+      "schema": {
+       "title": "Contact Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DirectActionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Update Contact",
+    "tags": [
+     "master data"
+    ]
+   }
+  },
+  "/api/v1/customers/{customer_number}": {
+   "patch": {
+    "operationId": "update_customer_api_v1_customers__customer_number__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "customer_number",
+      "required": true,
+      "schema": {
+       "title": "Customer Number",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DirectActionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Update Customer",
+    "tags": [
+     "master data"
+    ]
+   }
+  },
   "/api/v1/escalations": {
    "get": {
     "description": "Every role may create escalations; reading the queue needs a domain read permission.",
@@ -4160,6 +5905,42 @@
        ],
        "title": "Cursor"
       }
+     },
+     {
+      "description": "text search",
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 100,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "text search",
+       "title": "Q"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 40,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
      }
     ],
     "responses": {
@@ -4274,6 +6055,42 @@
         }
        ],
        "title": "Cursor"
+      }
+     },
+     {
+      "description": "text search",
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 100,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "text search",
+       "title": "Q"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 40,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
       }
      }
     ],
@@ -4534,6 +6351,42 @@
        ],
        "title": "Cursor"
       }
+     },
+     {
+      "description": "text search",
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 100,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "text search",
+       "title": "Q"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 40,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
      }
     ],
     "responses": {
@@ -4569,6 +6422,100 @@
     ]
    }
   },
+  "/api/v1/orders/{order_number}": {
+   "get": {
+    "operationId": "get_order_api_v1_orders__order_number__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "order_number",
+      "required": true,
+      "schema": {
+       "title": "Order Number",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OrderDetail"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Order",
+    "tags": [
+     "reads"
+    ]
+   }
+  },
+  "/api/v1/orders/{order_number}/invoice": {
+   "post": {
+    "operationId": "generate_invoice_api_v1_orders__order_number__invoice_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "order_number",
+      "required": true,
+      "schema": {
+       "title": "Order Number",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DirectActionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Generate Invoice",
+    "tags": [
+     "direct actions"
+    ]
+   }
+  },
   "/api/v1/sales/leads": {
    "get": {
     "operationId": "list_leads_api_v1_sales_leads_get",
@@ -4600,6 +6547,42 @@
         }
        ],
        "title": "Cursor"
+      }
+     },
+     {
+      "description": "text search",
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 100,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "text search",
+       "title": "Q"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 40,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
       }
      }
     ],
@@ -4682,6 +6665,100 @@
     ]
    }
   },
+  "/api/v1/sales/leads/{lead_id}/opportunity": {
+   "post": {
+    "operationId": "create_opportunity_api_v1_sales_leads__lead_id__opportunity_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "lead_id",
+      "required": true,
+      "schema": {
+       "title": "Lead Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DirectActionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Create Opportunity",
+    "tags": [
+     "direct actions"
+    ]
+   }
+  },
+  "/api/v1/sales/leads/{lead_id}/qualify": {
+   "post": {
+    "operationId": "qualify_lead_api_v1_sales_leads__lead_id__qualify_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "lead_id",
+      "required": true,
+      "schema": {
+       "title": "Lead Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DirectActionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Qualify Lead",
+    "tags": [
+     "direct actions"
+    ]
+   }
+  },
   "/api/v1/sales/opportunities": {
    "get": {
     "operationId": "list_opportunities_api_v1_sales_opportunities_get",
@@ -4713,6 +6790,42 @@
         }
        ],
        "title": "Cursor"
+      }
+     },
+     {
+      "description": "text search",
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 100,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "text search",
+       "title": "Q"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 40,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
       }
      }
     ],
@@ -4749,6 +6862,65 @@
     ]
    }
   },
+  "/api/v1/sales/opportunities/{opportunity_id}/quotes": {
+   "post": {
+    "operationId": "create_quote_api_v1_sales_opportunities__opportunity_id__quotes_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "opportunity_id",
+      "required": true,
+      "schema": {
+       "title": "Opportunity Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DirectActionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Create Quote",
+    "tags": [
+     "direct actions"
+    ]
+   }
+  },
   "/api/v1/sales/quotes": {
    "get": {
     "operationId": "list_quotes_api_v1_sales_quotes_get",
@@ -4781,6 +6953,42 @@
        ],
        "title": "Cursor"
       }
+     },
+     {
+      "description": "text search",
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 100,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "text search",
+       "title": "Q"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 40,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
      }
     ],
     "responses": {
@@ -4811,6 +7019,53 @@
      }
     ],
     "summary": "List Quotes",
+    "tags": [
+     "reads"
+    ]
+   }
+  },
+  "/api/v1/sales/quotes/{quote_number}": {
+   "get": {
+    "operationId": "get_quote_api_v1_sales_quotes__quote_number__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "quote_number",
+      "required": true,
+      "schema": {
+       "title": "Quote Number",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/QuoteDetail"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Quote",
     "tags": [
      "reads"
     ]
@@ -4863,6 +7118,107 @@
     ]
    }
   },
+  "/api/v1/sales/quotes/{quote_number}/issue": {
+   "post": {
+    "operationId": "issue_quote_api_v1_sales_quotes__quote_number__issue_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "quote_number",
+      "required": true,
+      "schema": {
+       "title": "Quote Number",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DirectActionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Issue Quote",
+    "tags": [
+     "direct actions"
+    ]
+   }
+  },
+  "/api/v1/search": {
+   "get": {
+    "description": "One box for everything a person may read: companies, products, quotes, orders, tickets,\ninvoices, refunds. Each kind is included only for a role with that read permission.",
+    "operationId": "search_api_v1_search_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": true,
+      "schema": {
+       "maxLength": 100,
+       "minLength": 2,
+       "title": "Q",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/SearchHit"
+         },
+         "title": "Response Search Api V1 Search Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Search",
+    "tags": [
+     "master data"
+    ]
+   }
+  },
   "/api/v1/support/tickets": {
    "get": {
     "operationId": "list_tickets_api_v1_support_tickets_get",
@@ -4894,6 +7250,42 @@
         }
        ],
        "title": "Cursor"
+      }
+     },
+     {
+      "description": "text search",
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 100,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "text search",
+       "title": "Q"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 40,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
       }
      }
     ],

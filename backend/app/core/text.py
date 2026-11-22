@@ -2,6 +2,11 @@
 
 import re
 
+# A catalog SKU: upper-case letters, digits, '.', '_' and '-', starting with a letter or digit, at
+# most 40 characters (``products.sku``). Real catalogs use codes like "SCN-2000-BLK" or "A4.80GSM";
+# the demo catalog's "HW-SCN" shape is one case of it.
+SKU_PATTERN = r"^[A-Z0-9][A-Z0-9._-]{1,39}$"
+
 # Legal-form suffixes that do not distinguish one company from another.
 _LEGAL_SUFFIXES = {
     "pvt", "private", "ltd", "limited", "llp", "inc", "incorporated", "llc", "corp",

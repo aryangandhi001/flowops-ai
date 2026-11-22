@@ -6,6 +6,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.security import Permission
+from app.core.text import SKU_PATTERN
 from app.models import Lead
 from app.services.sales import leads
 from app.tools.context import ToolContext
@@ -15,7 +16,7 @@ from app.tools.registry import HandlerResult, ToolSpec
 class CreateLeadArgs(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     company_name: Annotated[str, Field(min_length=2, max_length=200)]
-    product_sku: Annotated[str, Field(pattern=r"^[A-Z]{2}-[A-Z]{3}$")]
+    product_sku: Annotated[str, Field(pattern=SKU_PATTERN)]
     company_domain: Annotated[str | None, Field(max_length=253)] = None
     industry: Annotated[str | None, Field(max_length=80)] = None
     contact_name: Annotated[str | None, Field(max_length=160)] = None
