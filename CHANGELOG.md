@@ -5,9 +5,11 @@ The newest entry must match `backend/app/__init__.py`, `pyproject.toml` and
 `frontend/package.json` (`backend/tests/test_version.py`). Each release is tagged `vX.Y.Z`;
 RUNBOOK §7 rolls back to the previous tag.
 
-## [1.0.0] — unreleased (Phase 11)
+## [1.0.0] — 2026-11-22 (Phase 11)
 
-First release meant for a real business. It is tagged when Phase 11 is merged into `main`.
+First release meant for a real business. Tagged `v1.0.0` on `main` when Phase 11 (PR #3) was
+merged. Known limits of this release: refunds pay into a simulated gateway (manual payout mode
+is next), no email notifications, no alerting beyond `/healthz` and the logs.
 
 ### Added
 - Version reporting: `/healthz` and `/api/v1/auth/config` return the release version; the
