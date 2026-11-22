@@ -44,3 +44,7 @@ PostgreSQL; bearer token in `sessionStorage` (no cookies, so no CSRF); `/auth/de
 in prod (tested); prod refuses placeholder secrets and a frozen clock; bounded container logs;
 read-only API/worker containers; nightly backups with a restore drill in CI; dependency scans clean
 today.
+
+## Owner decisions
+
+Owner decisions 2026-11-22 09:55:59: P2 = **manual payout mode** (finance pays from the bank, enters the UTR; FlowOps verifies and audits; prod refuses the simulator); P4 = **accounting software issues tax invoices** (Tally/Zoho; FlowOps tracks and imports/syncs, no GST fields); P6 = **guided forms first** (structured actions are the main path; free text secondary; no LLM); scope = **Phase 11: P1 + P3 + P8/P9 quick fixes (+ P6 forms as part of the UI); Phase 12: P2, P5, P7; then the rest.**
