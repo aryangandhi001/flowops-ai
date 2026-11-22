@@ -42,15 +42,16 @@ describe("run timeline", () => {
     const steps = within(screen.getByRole("region", { name: "Steps" }));
     expect(steps.getByText("understand")).toBeInTheDocument();
     expect(steps.getByText(/1830 ms/)).toBeInTheDocument();
-    expect(steps.getByText("damaged_item")).toBeInTheDocument();
+    expect(steps.getAllByText(/damaged_item/).length).toBeGreaterThan(0);   // a highlight and the technical details
   });
 
   it("shows tool calls with their status and the policy versions applied", () => {
     renderWithProviders(<RunTimelineView run={run} />);
     const tools = within(screen.getByRole("region", { name: "Tool executions" }));
     expect(tools.getByText("process_refund")).toBeInTheDocument();
-    expect(tools.getByText("approval required")).toBeInTheDocument();
-    expect(tools.getByText("support.refund_auto_approve_limit_inr@1")).toBeInTheDocument();
+    expect(tools.getByText("Approval required")).toBeInTheDocument();
+    // the policy reads as words; the exact key and version stay on hover (title)
+    expect(tools.getByText("Refund auto-approve limit (v1)")).toHaveAttribute("title", "Policy applied: support.refund_auto_approve_limit_inr@1");
   });
 
   it("shows the approval with its amount formatted from the string", () => {

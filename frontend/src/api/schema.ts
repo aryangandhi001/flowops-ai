@@ -1086,6 +1086,8 @@ export interface components {
         AuditRow: {
             /** Action */
             action: string;
+            /** Actor Name */
+            actor_name?: string | null;
             /** Actor Type */
             actor_type: string;
             /** Actor User Id */
@@ -1111,6 +1113,8 @@ export interface components {
             outcome: string;
             /** Policy Passed */
             policy_passed: boolean | null;
+            /** Record Label */
+            record_label?: string | null;
             /** Run Id */
             run_id: string | null;
         };
@@ -1542,6 +1546,8 @@ export interface components {
             approvals: {
                 [key: string]: unknown;
             }[];
+            /** Business Today */
+            business_today?: string | null;
             /** Escalations Open */
             escalations_open: {
                 [key: string]: unknown;
@@ -2118,6 +2124,8 @@ export interface components {
             category: string | null;
             /** Channel */
             channel: string;
+            /** Company */
+            company?: string | null;
             /**
              * Created At
              * Format: date-time

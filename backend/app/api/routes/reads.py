@@ -18,6 +18,7 @@ from sqlalchemy import Select, and_, or_, select
 from sqlalchemy.orm import aliased
 
 from app.api.deps import CurrentUser, SessionDep, require_permission
+from app.api.labels import audit_rows
 from app.core.config import REPO_ROOT
 from app.core.errors import ForbiddenError, NotFoundError, ValidationFailedError
 from app.core.security import Permission, Role, has_permission
@@ -233,15 +234,17 @@ def get_order(order_number: str, session: SessionDep) -> OrderDetail:
             dependencies=[_reader(Permission.SUPPORT_READ)])
 def list_tickets(session: SessionDep, limit: Limit = 50, cursor: Cursor = None,
                  q: Search = None, status: Status = None) -> Page[TicketRow]:
-    query = select(SupportTicket, Customer.customer_number, Order.order_number) \
+    query = select(SupportTicket, Customer.customer_number, Order.order_number, Company.name) \
         .outerjoin(Customer, SupportTicket.customer_id == Customer.id) \
+        .outerjoin(Company, Customer.company_id == Company.id) \
         .outerjoin(Order, SupportTicket.order_id == Order.id)
     query = _filter(query, q, (SupportTicket.ticket_number, SupportTicket.subject,
-                            Customer.customer_number, Order.order_number),
+                            Customer.customer_number, Order.order_number, Company.name),
                 SupportTicket.status, status)
     return _page(session, query, SupportTicket.id, cursor, limit,
                  lambda r: TicketRow.model_validate(
-                     {**_cols(r[0]), "customer_number": r[1], "order_number": r[2]}))
+                     {**_cols(r[0]), "customer_number": r[1], "order_number": r[2],
+                      "company": r[3]}))
 
 
 # --- finance ------------------------------------------------------------------------------------
@@ -315,7 +318,10 @@ def list_audit(session: SessionDep, limit: Limit = 50, cursor: Cursor = None,
         q = q.where(AuditLog.entity_id == entity_id)
     if run_id:
         q = q.where(AuditLog.run_id == run_id)
-    return _page(session, q, AuditLog.id, cursor, limit, lambda r: AuditRow.model_validate(r[0]))
+    page: Page[AuditLog] = _page(session, q, AuditLog.id, cursor, limit, lambda r: r[0])
+    return Page[AuditRow](items=[AuditRow.model_validate(row)
+                                 for row in audit_rows(session, page.items)],
+                          next_cursor=page.next_cursor)
 
 
 def _cols(entity: Any) -> dict[str, Any]:

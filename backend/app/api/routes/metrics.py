@@ -6,14 +6,16 @@ human queues (pending approvals, open escalations), the outbox, and model calls 
 percentiles, cost). Auditors and admins only, like the run traces.
 """
 
+import datetime as dt
 from typing import Annotated, Any
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 
-from app.api.deps import SessionDep, require_permission
+from app.api.deps import ClockDep, SessionDep, require_permission
 from app.core.canonical import to_jsonable
-from app.core.clock import BUSINESS_TIMEZONE
+from app.core.clock import BUSINESS_TIMEZONE, Clock
 from app.core.security import Permission
 from app.models import (
     ApprovalRequest,
@@ -39,18 +41,23 @@ def _counts(session: Any, *columns: Any) -> list[dict[str, Any]]:
                         strict=True)), "count": row[-1]} for row in rows]
 
 
-def _runs_by_day(session: Any, days: int = 14) -> list[dict[str, Any]]:
-    """Runs started per business day (IST) and status, for the last ``days`` days."""
+def business_today(clock: Clock) -> dt.date:
+    return clock.now().astimezone(ZoneInfo(BUSINESS_TIMEZONE)).date()
+
+
+def _runs_by_day(session: Any, today: dt.date, days: int = 14) -> list[dict[str, Any]]:
+    """Runs started per business day (IST) and status, for the ``days`` days up to ``today``.
+    ``today`` comes from the application clock, which also stamps runs' ``started_at``."""
     day = func.date(func.timezone(BUSINESS_TIMEZONE, WorkflowRun.started_at))
-    since = func.date(func.timezone(BUSINESS_TIMEZONE, func.now())) - (days - 1)
+    since = today - dt.timedelta(days=days - 1)
     rows = session.execute(select(day, WorkflowRun.status, func.count())
-                           .where(day >= since).group_by(day, WorkflowRun.status)
+                           .where(day >= since, day <= today).group_by(day, WorkflowRun.status)
                            .order_by(day, WorkflowRun.status)).all()
     return [{"day": d.isoformat(), "status": str(s), "n": n} for d, s, n in rows]
 
 
 @router.get("/metrics/summary", response_model=MetricsSummary)
-def summary(session: SessionDep, _user: Auditor) -> dict[str, Any]:
+def summary(session: SessionDep, _user: Auditor, clock: ClockDep) -> dict[str, Any]:
     latency = session.execute(select(
         func.count(LlmCall.id),
         func.percentile_cont(0.5).within_group(LlmCall.latency_ms),
@@ -68,7 +75,8 @@ def summary(session: SessionDep, _user: Auditor) -> dict[str, Any]:
             .where(Escalation.status != EscalationStatus.RESOLVED)
             .group_by(Escalation.reason_code).order_by(Escalation.reason_code)).all()],
         "outbox": _counts(session, DomainEvent.status),
-        "runs_by_day": _runs_by_day(session),
+        "business_today": business_today(clock).isoformat(),
+        "runs_by_day": _runs_by_day(session, business_today(clock)),
         "llm_calls": {"count": latency[0],
                       "latency_ms_p50": latency[1], "latency_ms_p95": latency[2],
                       "cost_usd": latency[3], "tokens": latency[4],

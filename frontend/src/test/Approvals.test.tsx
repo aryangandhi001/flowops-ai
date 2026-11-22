@@ -23,7 +23,7 @@ describe("approval actions", () => {
     await userEvent.type(screen.getByLabelText("Note"), "photos checked");
     await userEvent.click(screen.getByRole("button", { name: "Approve" }));
     expect(await screen.findByText(/Approved/)).toBeInTheDocument();
-    expect(screen.getByText("completed")).toBeInTheDocument();
+    expect(screen.getByText("Completed")).toBeInTheDocument();
     const [call] = calls;
     expect(call?.url).toBe(`/api/v1/approvals/${approval.id}/decision`);
     expect(JSON.parse(String(call?.init.body))).toEqual({ decision: "approve", note: "photos checked" });

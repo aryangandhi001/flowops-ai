@@ -20,7 +20,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(Boolean(getToken()));
 
   useEffect(() => {
-    const signedOut = () => setUser(null);
+    const signedOut = (e: Event) => {
+      // An expired or revoked session (not a deliberate sign-out): say so on the sign-in page.
+      if ((e as CustomEvent<{ expired?: boolean }>).detail?.expired) sessionStorage.setItem("flowops.expired", "1");
+      setUser(null);
+    };
     window.addEventListener("flowops:signed-out", signedOut);
     if (getToken()) {
       api

@@ -262,6 +262,7 @@ class TicketRow(_Row):
     id: int
     ticket_number: str
     customer_number: str | None
+    company: str | None = None
     order_number: str | None
     channel: str
     subject: str
@@ -352,6 +353,8 @@ class AuditRow(_Row):
     policy_passed: bool | None
     approval_required: bool | None      # NULL for non-tool events (sign-in, user management)
     changes: Json | None
+    actor_name: str | None = None       # the user's display name (read-time lookup)
+    record_label: str | None = None     # business number or name of the record (INV-1006, ...)
 
 
 class ChainReport(BaseModel):
@@ -422,6 +425,7 @@ class MetricsSummary(BaseModel):
     escalations_open: list[Json]
     outbox: list[Json]
     llm_calls: LlmCallsSummary
+    business_today: str | None = None     # the app clock's date in IST (the chart's last day)
     runs_by_day: list[Json] = []          # [{"day": "2026-11-20", "status": "completed", "n": 3}]
 
 

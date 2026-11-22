@@ -1,58 +1,158 @@
 import { useQuery } from "@tanstack/react-query";
+import {
+  Activity, AlertTriangle, ArrowRight, CheckCircle2, ClipboardCheck, Clock, FilePlus2, LifeBuoy, Package, Siren,
+  Undo2, UserPlus, Workflow,
+} from "lucide-react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
-import type { MetricsSummary, Page, RunSummary } from "../api/types";
+import type { ApprovalView, EscalationRow, MetricsSummary, Page, RunSummary } from "../api/types";
 import { useAuth } from "../auth";
-import { Empty, ErrorBox, Loading, Status, When } from "../components/states";
+import { ErrorAlert } from "../components/errors";
+import { RunsChart } from "../components/RunsChart";
+import { ButtonLink, Card, EmptyState, LoadingRows, Money, PageHeader, StatCard, StatusPill, When } from "../components/ui";
+import { firstName, label } from "../lib/format";
 
-type Count = MetricsSummary["runs"][number];
-
-function total(rows: Count[], where: (r: Count) => boolean = () => true): number {
-  return rows.filter(where).reduce((n, r) => n + Number(r.count ?? 0), 0);
+function greeting(): string {
+  const hour = Number(new Intl.DateTimeFormat("en-IN", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Kolkata" }).format(new Date()));
+  return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 }
 
-function Tiles() {
-  const q = useQuery({ queryKey: ["metrics"], queryFn: () => api.get<MetricsSummary>("/metrics/summary") });
-  if (q.isPending) return <Loading what="Loading metrics" />;
-  if (q.isError) return <ErrorBox error={q.error} />;
-  const m = q.data;
-  const tiles: [string, number | string][] = [
-    ["Runs", total(m.runs)],
-    ["Awaiting approval", total(m.runs, (r) => r.status === "awaiting_approval")],
-    ["Failed runs", total(m.runs, (r) => r.status === "failed")],
-    ["Pending approvals", total(m.approvals, (r) => r.status === "pending")],
-    ["Open escalations", total(m.escalations_open)],
-    ["Outbox pending / dead", `${total(m.outbox, (r) => r.status === "pending")} / ${total(m.outbox, (r) => r.status === "dead")}`],
-    ["LLM calls (p50 ms)", `${m.llm_calls.count} (${m.llm_calls.latency_ms_p50 ?? "—"})`],
-  ];
-  return (
-    <div className="tiles">
-      {tiles.map(([label, value]) => (
-        <div className="tile" key={label}><div className="tile-value">{value}</div><div className="muted">{label}</div></div>
-      ))}
-    </div>
-  );
+function sum(rows: { count?: unknown }[], where: (r: Record<string, unknown>) => boolean = () => true): number {
+  return rows.filter((r) => where(r as Record<string, unknown>)).reduce((n, r) => n + Number(r.count ?? 0), 0);
+}
+
+export function runTitle(r: RunSummary): string {
+  const text = r.request_text.trim();
+  if (r.system_config === "direct") return label(text);
+  return text.length > 90 ? `${text.slice(0, 88)}…` : text;
 }
 
 export function Overview() {
   const { user } = useAuth();
-  const runs = useQuery({ queryKey: ["runs", "recent"], queryFn: () => api.get<Page<RunSummary>>("/workflow-runs?limit=10") });
+  const auditor = Boolean(user?.permissions.includes("audit.read"));
+  const canDomain = ["sales.read", "support.read", "finance.read"].some((p) => user?.permissions.includes(p));
+  const approvals = useQuery({ queryKey: ["approvals", "pending"], queryFn: () => api.get<ApprovalView[]>("/approvals?status=pending") });
+  const escalations = useQuery({
+    queryKey: ["/escalations", "overview"], enabled: canDomain,
+    queryFn: () => api.get<Page<EscalationRow>>("/escalations?status=open&limit=50"),
+  });
+  const runs = useQuery({ queryKey: ["runs", "recent"], queryFn: () => api.get<Page<RunSummary>>("/workflow-runs?limit=8") });
+  const metrics = useQuery({ queryKey: ["metrics"], enabled: auditor, queryFn: () => api.get<MetricsSummary>("/metrics/summary") });
+
+  const myQueue = (escalations.data?.items ?? []).filter((e) =>
+    e.assigned_role === user?.role || user?.permissions.includes("escalation.resolve"));
+  const m = metrics.data;
+  const runs14 = (m?.runs_by_day ?? []).reduce((n, r) => n + Number(r.n ?? 0), 0);
+  const completed14 = (m?.runs_by_day ?? []).filter((r) => r.status === "completed").reduce((n, r) => n + Number(r.n ?? 0), 0);
+  const dead = m ? sum(m.outbox, (r) => r.status === "dead") : 0;
+  const can = (p: string) => Boolean(user?.permissions.includes(p));
+  // The business day the server works in (its clock), so the header matches the data shown.
+  const today = m?.business_today ? new Date(`${m.business_today}T12:00:00+05:30`) : new Date();
+
+  const quick = [
+    { to: "/tasks?action=ticket", label: "Open a ticket", icon: LifeBuoy, ok: can("ticket.create") },
+    { to: "/tasks?action=refund", label: "Request a refund", icon: Undo2, ok: can("refund.request") },
+    { to: "/tasks?action=lead", label: "New lead", icon: UserPlus, ok: can("lead.create") },
+    { to: "/tasks?action=payment", label: "Record a payment", icon: FilePlus2, ok: can("payment.record") },
+    { to: "/catalog?new=1", label: "Add a product", icon: Package, ok: can("catalog.manage") },
+  ].filter((q) => q.ok);
+
   return (
-    <section>
-      <h2>Overview</h2>
-      {user?.permissions.includes("audit.read") ? <Tiles /> : <p className="muted">Operational metrics are visible to auditors (managers and admins).</p>}
-      <h3>Recent runs</h3>
-      {runs.isPending ? <Loading /> : runs.isError ? <ErrorBox error={runs.error} /> : runs.data.items.length === 0 ? (
-        <Empty>No runs yet. <Link to="/new">Submit a task</Link>.</Empty>
-      ) : (
-        <ul className="run-list">
-          {runs.data.items.map((r) => (
-            <li key={r.id}>
-              <Link to={`/runs/${r.id}`}>{r.request_text}</Link> <Status value={r.status} /> <span className="muted">{r.system_config} · <When at={r.started_at} /></span>
-            </li>
-          ))}
-        </ul>
+    <>
+      <PageHeader
+        title={`${greeting()}, ${firstName(user?.display_name)}`}
+        description={new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" }).format(today)}
+        actions={quick.slice(0, 2).map((q) => <ButtonLink key={q.to} to={q.to} icon={q.icon}>{q.label}</ButtonLink>)}
+      />
+
+      <div className="stats">
+        <StatCard icon={ClipboardCheck} tone="brand" label="Approvals waiting" to="/approvals"
+          value={approvals.isPending ? "…" : approvals.data?.length ?? "—"} note="For your role to decide" />
+        {canDomain && (
+          <StatCard icon={Siren} tone={myQueue.length ? "warning" : "success"} label="Escalations" to="/escalations"
+            value={escalations.isPending ? "…" : myQueue.length} note="Open in your queue" />
+        )}
+        {auditor ? (
+          <>
+            <StatCard icon={Activity} tone="info" label="Requests, 14 days" to="/runs" value={metrics.isPending ? "…" : runs14}
+              note="Free text and form actions" />
+            <StatCard icon={CheckCircle2} tone={dead ? "warning" : "success"} label="Completion rate"
+              value={metrics.isPending ? "…" : runs14 ? `${Math.round((completed14 / runs14) * 100)}%` : "—"}
+              note={dead ? `${dead} undelivered event${dead === 1 ? "" : "s"}: see the runbook` : `${completed14} of ${runs14} completed`} />
+          </>
+        ) : (
+          <StatCard icon={Workflow} tone="info" label="Your recent activity" to="/runs" value={runs.data?.items.length ?? "…"} note="Latest requests you started" />
+        )}
+      </div>
+
+      {auditor && (
+        <Card title="Activity, last 14 days" hint="Every request and form action, by outcome" className="chart-card">
+          {metrics.isPending ? <LoadingRows rows={4} /> : metrics.isError ? <ErrorAlert error={metrics.error} onRetry={() => void metrics.refetch()} />
+            : <RunsChart rows={(m?.runs_by_day ?? []) as { day: string; status: string; n: number }[]} today={m?.business_today} />}
+        </Card>
       )}
-    </section>
+
+      <div className="grid-2" style={{ marginTop: 16, alignItems: "start" }}>
+        <Card title="Waiting for you" actions={<Link to="/approvals" className="small">All approvals</Link>} bodyless>
+          {approvals.isPending ? <LoadingRows rows={3} /> : approvals.isError ? <div className="card-body"><ErrorAlert error={approvals.error} /></div>
+            : (approvals.data.length === 0 && myQueue.length === 0) ? (
+              <EmptyState icon={CheckCircle2} title="You're all caught up">Nothing needs your decision right now.</EmptyState>
+            ) : (
+              <ul className="list">
+                {approvals.data.slice(0, 5).map((a) => (
+                  <li key={a.id} className="list-item">
+                    <div className="item-icon brand"><ClipboardCheck aria-hidden="true" /></div>
+                    <div className="grow">
+                      <Link to="/approvals" className="title">{a.subject ?? label(a.action_type)}</Link>
+                      <div className="meta">{label(a.action_type)} · asked by {a.requested_by_name ?? "a workflow"} · expires <When at={a.expires_at} /></div>
+                    </div>
+                    <Money value={a.amount} className="strong" />
+                  </li>
+                ))}
+                {myQueue.slice(0, 4).map((e) => (
+                  <li key={`e${e.id}`} className="list-item">
+                    <div className="item-icon warning"><AlertTriangle aria-hidden="true" /></div>
+                    <div className="grow">
+                      <Link to="/escalations" className="title">{label(e.reason_code)}: {e.entity_type.replaceAll("_", " ")} {e.entity_id}</Link>
+                      <div className="meta">For {label(e.assigned_role)} · opened <When at={e.created_at} /></div>
+                    </div>
+                    <StatusPill value={e.status} />
+                  </li>
+                ))}
+              </ul>
+            )}
+        </Card>
+
+        <Card title="Recent activity" actions={<Link to="/runs" className="small">View all</Link>} bodyless>
+          {runs.isPending ? <LoadingRows rows={4} /> : runs.isError ? <div className="card-body"><ErrorAlert error={runs.error} onRetry={() => void runs.refetch()} /></div>
+            : runs.data.items.length === 0 ? (
+              <EmptyState icon={Clock} title="No activity yet" action={<ButtonLink to="/tasks" variant="primary">Start a task</ButtonLink>}>
+                Requests and form actions you start appear here.
+              </EmptyState>
+            ) : (
+              <ul className="list">
+                {runs.data.items.map((r) => (
+                  <li key={r.id} className="list-item">
+                    <div className="grow">
+                      <Link to={`/runs/${r.id}`} className="title truncate" style={{ display: "block" }}>{runTitle(r)}</Link>
+                      <div className="meta">{label(r.system_config)} · <When at={r.started_at} /></div>
+                    </div>
+                    <StatusPill value={r.status} />
+                  </li>
+                ))}
+              </ul>
+            )}
+        </Card>
+      </div>
+
+      {quick.length > 2 && (
+        <Card title="Quick actions" className="quick" >
+          <div className="row">
+            {quick.map((q) => <ButtonLink key={q.to} to={q.to} icon={q.icon}>{q.label}</ButtonLink>)}
+            <ButtonLink to="/tasks" variant="ghost" icon={ArrowRight}>All tasks</ButtonLink>
+          </div>
+        </Card>
+      )}
+    </>
   );
 }

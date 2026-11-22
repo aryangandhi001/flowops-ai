@@ -1,19 +1,45 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { ClipboardCheck, ScrollText, ShieldCheck } from "lucide-react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api } from "../api/client";
 import type { AuthConfig } from "../api/types";
 import { useAuth } from "../auth";
-import { ErrorBox } from "../components/states";
+import { ErrorAlert } from "../components/errors";
+import { Field } from "../components/forms";
+import { Button } from "../components/ui";
 
 // Seeded demo accounts for development sign-in only; the API refuses it in production.
 const SEED_ACCOUNTS = [
-  "support.agent1@flowops.local",
-  "finance.analyst1@flowops.local",
-  "finance.manager1@flowops.local",
-  "sales.rep1@flowops.local",
-  "sales.manager1@flowops.local",
-  "admin@flowops.local",
+  "support.agent1@flowops.local", "finance.analyst1@flowops.local", "finance.manager1@flowops.local",
+  "sales.rep1@flowops.local", "sales.manager1@flowops.local", "admin@flowops.local",
 ];
+
+/** The two-panel frame of the sign-in and password screens. */
+export function AuthFrame({ children }: { children: ReactNode }) {
+  return (
+    <div className="auth">
+      <aside className="auth-brand">
+        <div>
+          <div className="brand" style={{ padding: 0 }}>
+            <div className="brand-mark" aria-hidden="true">F</div>
+            <div className="brand-name" style={{ fontSize: 18 }}>FlowOps</div>
+          </div>
+          <h2 style={{ marginTop: 48 }}>Sales, support and finance in one controlled workspace.</h2>
+          <p className="lead">Every action is checked against your policies, approved by the right person, and recorded.</p>
+          <ul className="auth-points">
+            <li><ShieldCheck aria-hidden="true" /><div><strong>Policy-checked actions</strong>Refunds, discounts and credits follow the limits you set.</div></li>
+            <li><ClipboardCheck aria-hidden="true" /><div><strong>Approvals that cannot be skipped</strong>Above the limit, a manager decides; nobody approves their own request.</div></li>
+            <li><ScrollText aria-hidden="true" /><div><strong>A tamper-evident audit trail</strong>Who did what, when, and under which policy version.</div></li>
+          </ul>
+        </div>
+        <div className="auth-foot">Your data stays on your own server.</div>
+      </aside>
+      <main className="auth-panel">
+        <div className="auth-card">{children}</div>
+      </main>
+    </div>
+  );
+}
 
 export function Login() {
   const { login, devLogin } = useAuth();
@@ -23,6 +49,14 @@ export function Login() {
   const [devEmail, setDevEmail] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  const [expired, setExpired] = useState(false);
+
+  useEffect(() => {
+    if (sessionStorage.getItem("flowops.expired")) {
+      setExpired(true);
+      sessionStorage.removeItem("flowops.expired");
+    }
+  }, []);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -36,49 +70,39 @@ export function Login() {
     }
   }
 
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    void run(() => login(email.trim(), password));
-  }
-
-  function submitDev(e: FormEvent) {
-    e.preventDefault();
-    void run(() => devLogin(devEmail.trim()));
-  }
-
   return (
-    <div className="login">
-      <h1>FlowOps AI</h1>
-      <form onSubmit={submit} aria-label="Sign in">
-        <label>
-          Email
-          <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
-        </label>
-        <label>
-          Password
-          <input type="password" autoComplete="current-password" value={password}
-            onChange={(e) => setPassword(e.target.value)} required />
-        </label>
-        <button disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+    <AuthFrame>
+      <h1>Sign in</h1>
+      <p className="intro">Welcome back. Use the email and password your administrator gave you.</p>
+      {expired && (
+        <div className="alert info" role="status" style={{ marginBottom: 16 }}>
+          <div><div className="alert-title">Your session ended</div><div className="alert-text">For your security, please sign in again.</div></div>
+        </div>
+      )}
+      <form onSubmit={(e: FormEvent) => { e.preventDefault(); void run(() => login(email.trim(), password)); }} aria-label="Sign in" className="stack">
+        <Field label="Email">
+          {(id) => <input id={id} type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />}
+        </Field>
+        <Field label="Password">
+          {(id) => <input id={id} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />}
+        </Field>
+        {error !== null && <ErrorAlert error={error} />}
+        <Button type="submit" loading={busy} style={{ width: "100%", height: 42 }}>{busy ? "Signing in…" : "Sign in"}</Button>
         <p className="muted small">Forgot your password? Ask an administrator to reset it.</p>
       </form>
-      {error !== null && <ErrorBox error={error} />}
       {config.data?.dev_login && (
-        <details className="dev-login">
+        <details className="tech" style={{ marginTop: 32 }}>
           <summary>Development sign-in (seeded demo users, no password)</summary>
-          <form onSubmit={submitDev} aria-label="Development sign-in">
-            <p className="dev-note">Not available in production (FLOWOPS_ENV=prod).</p>
-            <label>
-              Seeded email
-              <input list="seed-accounts" value={devEmail} onChange={(e) => setDevEmail(e.target.value)} required />
-            </label>
-            <datalist id="seed-accounts">
-              {SEED_ACCOUNTS.map((a) => <option key={a} value={a} />)}
-            </datalist>
-            <button className="secondary" disabled={busy}>Use demo account</button>
+          <form onSubmit={(e: FormEvent) => { e.preventDefault(); void run(() => devLogin(devEmail.trim())); }} aria-label="Development sign-in" className="stack-sm" style={{ marginTop: 12 }}>
+            <p className="small" style={{ color: "var(--warning)" }}>Not available in production (FLOWOPS_ENV=prod).</p>
+            <Field label="Seeded email">
+              {(id) => <input id={id} list="seed-accounts" value={devEmail} onChange={(e) => setDevEmail(e.target.value)} required />}
+            </Field>
+            <datalist id="seed-accounts">{SEED_ACCOUNTS.map((a) => <option key={a} value={a} />)}</datalist>
+            <Button type="submit" variant="secondary" disabled={busy}>Use demo account</Button>
           </form>
         </details>
       )}
-    </div>
+    </AuthFrame>
   );
 }

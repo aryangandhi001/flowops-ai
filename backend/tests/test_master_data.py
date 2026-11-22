@@ -386,6 +386,54 @@ def test_approvals_name_the_requester_and_the_subject(client: TestClient, db: Se
     assert mine["requested_by_name"] == "Rohan Joshi" and mine["decided_by_name"] is None
 
 
+def test_activity_and_audit_name_people_and_records(client: TestClient, db: Session) -> None:
+    """The Activity list and the audit log say "Kaveri Textiles", "QT-1004" and "Rohan Joshi",
+    not "lead 5", a UUID or "User #3" (owner's UI bar, 2026-11-22)."""
+    assert _post(client, db, MANAGER, "/catalog/products", PRINTER).status_code == 201
+    lead_id = _post(client, db, REP, "/sales/leads", {
+        "company_name": "Kaveri Textiles", "product_sku": PRINTER["sku"], "quantity": 2,
+        "budget_amount": "40000.00", "contact_email": "meera@kaveritextiles.example",
+    }).json()["result"]["lead_id"]
+    _post(client, db, REP, f"/sales/leads/{lead_id}/qualify")
+    opportunity_id = _post(client, db, REP, f"/sales/leads/{lead_id}/opportunity"
+                           ).json()["result"]["opportunity_id"]
+    number = _post(client, db, REP, f"/sales/opportunities/{opportunity_id}/quotes",
+                   {"lines": [{"product_sku": PRINTER["sku"], "quantity": 2}],
+                    "discount_pct": "15"}).json()["result"]["quote_number"]
+    approval_id = _post(client, db, REP, f"/sales/quotes/{number}/issue"
+                        ).json()["approval_request_id"]
+    decided = _post(client, db, MANAGER, f"/approvals/{approval_id}/decision",
+                    {"decision": "approve"})
+    assert decided.status_code == 200, decided.text
+
+    texts = [r["request_text"] for r in _get(client, db, REP, "/workflow-runs").json()["items"]]
+    assert {"qualify lead · Kaveri Textiles", "create opportunity · Kaveri Textiles",
+            "draft a quote · Kaveri Textiles"} <= set(texts)
+
+    rows = _get(client, db, ADMIN, "/audit-logs", limit=200).json()["items"]
+    by_action = {r["action"]: r for r in rows}
+    assert by_action["tool.qualify_lead"]["record_label"] == "Kaveri Textiles"
+    assert by_action["tool.qualify_lead"]["actor_name"] == "Rohan Joshi"
+    assert by_action["tool.create_quote"]["record_label"] == number
+    assert by_action["tool.create_product"]["record_label"] == PRINTER["sku"]
+    approved = by_action["approval.approved"]
+    assert approved["record_label"] == number          # an approval is named by what it approves
+    assert approved["actor_name"] == "Vikram Nair"
+    # a record that no longer resolves (or a new kind) simply has no label
+    assert all(set(r) >= {"actor_name", "record_label"} for r in rows)
+
+
+def test_ticket_list_names_the_company(client: TestClient, db: Session) -> None:
+    items = _get(client, db, AGENT, "/support/tickets", limit=100).json()["items"]
+    with_customer = [t for t in items if t["customer_number"]]
+    assert with_customer and all(t["company"] for t in with_customer)
+    first = with_customer[0]
+    found = _get(client, db, AGENT, "/support/tickets", q=first["company"]).json()["items"]
+    assert first["ticket_number"] in {t["ticket_number"] for t in found}
+
+
 def test_metrics_report_runs_by_day(client: TestClient, db: Session) -> None:
     body = _get(client, db, ADMIN, "/metrics/summary").json()
     assert isinstance(body["runs_by_day"], list)
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", body["business_today"])
+    assert all(r["day"] <= body["business_today"] for r in body["runs_by_day"])

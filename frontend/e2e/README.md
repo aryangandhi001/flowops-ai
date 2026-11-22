@@ -1,7 +1,7 @@
 # Real-browser tests (Playwright, Chromium)
 
 `dashboard.spec.ts` drives the deployed dashboard like a person: password sign-in, adding a user,
-the forced password change, a workflow run and its timeline, a direct action, resolving an
+the forced password change, a workflow run and its timeline, a guided form, resolving an
 escalation, role-based navigation, sign-out. It fails on any browser console error, including a
 Content-Security-Policy violation from Caddy's headers. Each screen is saved as a PNG.
 
@@ -13,7 +13,7 @@ To run it against any deployment you administer:
 
 ```bash
 cd frontend
-npx playwright install chromium
+npx playwright install chromium     # source scripts/env.sh first: browsers live on D: (PLAYWRIGHT_BROWSERS_PATH)
 E2E_BASE_URL=https://flowops.example.com E2E_ADMIN_EMAIL=you@example.com \
 E2E_ADMIN_PASSWORD='...' npx playwright test
 ```

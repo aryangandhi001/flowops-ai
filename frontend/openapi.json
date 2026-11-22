@@ -308,6 +308,17 @@
       "title": "Action",
       "type": "string"
      },
+     "actor_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Actor Name"
+     },
      "actor_type": {
       "title": "Actor Type",
       "type": "string"
@@ -384,6 +395,17 @@
        }
       ],
       "title": "Policy Passed"
+     },
+     "record_label": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Record Label"
      },
      "run_id": {
       "anyOf": [
@@ -1776,6 +1798,17 @@
       },
       "title": "Approvals",
       "type": "array"
+     },
+     "business_today": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Business Today"
      },
      "escalations_open": {
       "items": {
@@ -3627,6 +3660,17 @@
      "channel": {
       "title": "Channel",
       "type": "string"
+     },
+     "company": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Company"
      },
      "created_at": {
       "format": "date-time",

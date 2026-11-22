@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.actions import run_direct_action
 from app.api.deps import ClockDep, CurrentUser, UnitSessionDep
+from app.api.labels import record_labels
 from app.schemas.views import DirectActionResult
 from app.tools.executor import ToolExecutor
 
@@ -111,11 +112,18 @@ def resolve_escalation(escalation_id: int, request: Request, body: JsonBody,
 
 # --- the sales pipeline as guided steps (Phase 11, P6: forms first, no model needed) ------------
 
+def _company(session: Any, entity_type: str, pk: int) -> str:
+    """The company a lead or opportunity belongs to, for the run's description (the Activity
+    list shows it); the id if it doesn't exist (the tool then reports the real error)."""
+    return record_labels(session, [(entity_type, str(pk))]).get((entity_type, str(pk)),
+                                                                 f"#{pk}")
+
+
 @router.post("/sales/leads/{lead_id}/qualify", **TYPED)
 def qualify_lead(lead_id: int, request: Request, session: UnitSessionDep, user: CurrentUser,
                  clock: ClockDep, executor: DirectExecutorDep) -> JSONResponse:
     return _act(request, session, user, clock, executor, "qualify_lead", {"lead_id": lead_id},
-                f"qualify lead {lead_id}")
+                f"qualify lead · {_company(session, 'lead', lead_id)}")
 
 
 @router.post("/sales/leads/{lead_id}/opportunity", **TYPED)
@@ -123,7 +131,8 @@ def create_opportunity(lead_id: int, request: Request, session: UnitSessionDep,
                        user: CurrentUser, clock: ClockDep,
                        executor: DirectExecutorDep) -> JSONResponse:
     return _act(request, session, user, clock, executor, "create_opportunity",
-                {"lead_id": lead_id}, f"create opportunity from lead {lead_id}")
+                {"lead_id": lead_id},
+                f"create opportunity · {_company(session, 'lead', lead_id)}")
 
 
 @router.post("/sales/opportunities/{opportunity_id}/quotes", **TYPED)
@@ -132,7 +141,7 @@ def create_quote(opportunity_id: int, request: Request, body: JsonBody, session:
                  executor: DirectExecutorDep) -> JSONResponse:
     return _act(request, session, user, clock, executor, "create_quote",
                 {**body, "opportunity_id": opportunity_id},
-                f"draft a quote for opportunity {opportunity_id}")
+                f"draft a quote · {_company(session, 'opportunity', opportunity_id)}")
 
 
 @router.post("/sales/quotes/{quote_number}/issue", **TYPED)

@@ -1,0 +1,76 @@
+/* FlowOps design tokens. Every colour, size and shadow in the dashboard comes from here, so the
+   look stays consistent and can be re-branded in one place. Contrast: text on surface and on the
+   status tints is WCAG AA (4.5:1) or better. */
+:root {
+  /* brand */
+  --brand-600: #4f46e5;
+  --brand-700: #4338ca;
+  --brand-50: #eef2ff;
+  --brand-100: #e0e7ff;
+
+  /* sidebar (navy) */
+  --nav-bg: #0b1324;
+  --nav-bg-raised: #121c33;
+  --nav-text: #c7d0e0;
+  --nav-text-strong: #ffffff;
+  --nav-muted: #7d8aa5;
+  --nav-active: rgba(255, 255, 255, 0.08);
+  --nav-border: rgba(255, 255, 255, 0.06);
+
+  /* surfaces and text */
+  --bg: #f5f6fa;
+  --surface: #ffffff;
+  --surface-sunken: #f8f9fc;
+  --border: #e4e7ee;
+  --border-strong: #d3d8e2;
+  --text: #0f172a;
+  --text-2: #334155;
+  --muted: #5b6577;
+  --subtle: #6b7587;   /* 4.6:1 on white (AA) */
+
+  /* status */
+  --success: #15803d;  --success-bg: #ecfdf3;  --success-border: #bbf7d0;
+  --warning: #a14b06;  --warning-bg: #fff7ed;  --warning-border: #fed7aa;
+  --danger: #b42318;   --danger-bg: #fef3f2;   --danger-border: #fecdca;
+  --info: #1d4ed8;     --info-bg: #eff6ff;     --info-border: #bfdbfe;
+  --neutral: #475467;  --neutral-bg: #f2f4f7;  --neutral-border: #e4e7ec;
+
+  /* chart series, stacked bottom to top in this order (validated with the dataviz palette
+     checker: CVD and normal-vision separation pass; amber's contrast is relieved by the legend,
+     tooltips and the table view) */
+  --chart-completed: #1f9d63;
+  --chart-other: #5b7fd6;
+  --chart-waiting: #d98f1f;
+  --chart-failed: #dc4a4f;
+
+  /* type */
+  --font: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --fs-xs: 0.75rem;   /* 12 */
+  --fs-sm: 0.8125rem; /* 13 */
+  --fs-md: 0.875rem;  /* 14 base */
+  --fs-lg: 1rem;      /* 16 */
+  --fs-xl: 1.125rem;  /* 18 */
+  --fs-2xl: 1.375rem; /* 22 */
+  --fs-3xl: 1.75rem;  /* 28 */
+
+  /* space (4 px scale) */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px; --s10: 40px;
+
+  /* shape and depth */
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+  --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --shadow-sm: 0 1px 3px rgba(16, 24, 40, 0.08), 0 1px 2px rgba(16, 24, 40, 0.04);
+  --shadow-md: 0 6px 16px -4px rgba(16, 24, 40, 0.10), 0 2px 6px -2px rgba(16, 24, 40, 0.05);
+  --shadow-lg: 0 20px 40px -8px rgba(16, 24, 40, 0.18), 0 8px 16px -6px rgba(16, 24, 40, 0.08);
+  --focus: 0 0 0 3px rgba(79, 70, 229, 0.35);
+
+  /* layout */
+  --sidebar-w: 248px;
+  --sidebar-rail: 72px;
+  --topbar-h: 60px;
+  --content-max: 1280px;
+}

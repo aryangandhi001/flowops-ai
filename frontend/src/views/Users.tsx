@@ -1,119 +1,129 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { KeyRound, Lock, Plus, UserCheck, UserX } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { api } from "../api/client";
 import type { AdminUserRow } from "../api/types";
 import { useAuth } from "../auth";
-import { Empty, ErrorBox, Loading, Status, When } from "../components/states";
+import { ErrorAlert } from "../components/errors";
+import { Field } from "../components/forms";
+import { ConfirmDialog, Dialog, Drawer, useToast } from "../components/overlays";
+import { Avatar, Button, Card, EmptyState, LoadingRows, PageHeader, StatusPill, When } from "../components/ui";
+import { label } from "../lib/format";
 
 const ROLES = ["sales_rep", "sales_manager", "support_agent", "finance_analyst", "finance_manager", "admin"];
 
-function CreateUser() {
+function CreateUser({ onClose }: { onClose: () => void }) {
   const client = useQueryClient();
+  const toast = useToast();
   const [form, setForm] = useState({ email: "", display_name: "", role: "support_agent", temporary_password: "" });
   const create = useMutation({
     mutationFn: () => api.post<AdminUserRow>("/admin/users", form),
-    onSuccess: () => {
-      setForm({ email: "", display_name: "", role: "support_agent", temporary_password: "" });
+    onSuccess: (u) => {
       void client.invalidateQueries({ queryKey: ["admin-users"] });
+      toast.push({ kind: "success", title: `Created ${u.email}`, body: "Give them the temporary password directly." });
+      onClose();
     },
   });
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    create.mutate();
-  }
   return (
-    <form onSubmit={submit} aria-label="Create user">
-      <h3>Add a user</h3>
-      <div className="grid2">
-        <label>Email<input type="email" value={form.email} onChange={set("email")} required /></label>
-        <label>Name<input value={form.display_name} onChange={set("display_name")} required /></label>
-        <label>
-          Role
-          <select value={form.role} onChange={set("role")}>
-            {ROLES.map((r) => <option key={r} value={r}>{r.replaceAll("_", " ")}</option>)}
-          </select>
-        </label>
-        <label>
-          Temporary password
-          <input type="text" autoComplete="off" minLength={12} value={form.temporary_password}
-            onChange={set("temporary_password")} required />
-        </label>
-      </div>
-      <p className="muted small">Give the temporary password to the person directly; they must change it at first sign-in.</p>
-      <button disabled={create.isPending}>Create user</button>
-      {create.isSuccess && <p className="decided" role="status">Created {create.data.email}.</p>}
-      {create.isError && <ErrorBox error={create.error} />}
-    </form>
+    <Drawer open onClose={onClose} eyebrow="Users" title="Add a user"
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="create-user" loading={create.isPending}>Create user</Button></>}>
+      <form id="create-user" onSubmit={(e: FormEvent) => { e.preventDefault(); create.mutate(); }} aria-label="Create user" className="stack">
+        <Field label="Email">{(id) => <input id={id} type="email" value={form.email} onChange={set("email")} required />}</Field>
+        <Field label="Name">{(id) => <input id={id} value={form.display_name} onChange={set("display_name")} required />}</Field>
+        <Field label="Role">{(id) => <select id={id} value={form.role} onChange={set("role")}>{ROLES.map((r) => <option key={r} value={r}>{label(r)}</option>)}</select>}</Field>
+        <Field label="Temporary password" hint="At least 12 characters. They must replace it at first sign-in.">
+          {(id, d) => <input id={id} aria-describedby={d} type="text" autoComplete="off" minLength={12} value={form.temporary_password} onChange={set("temporary_password")} required />}
+        </Field>
+        {create.isError && <ErrorAlert error={create.error} />}
+      </form>
+    </Drawer>
   );
 }
 
 function UserActions({ row, self }: { row: AdminUserRow; self: boolean }) {
   const client = useQueryClient();
+  const toast = useToast();
+  const [confirm, setConfirm] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [password, setPassword] = useState("");
   const refresh = () => void client.invalidateQueries({ queryKey: ["admin-users"] });
-  const update = useMutation({
-    mutationFn: (body: Record<string, unknown>) => api.patch<AdminUserRow>(`/admin/users/${row.id}`, body),
-    onSuccess: refresh,
-  });
+  const update = useMutation({ mutationFn: (body: Record<string, unknown>) => api.patch<AdminUserRow>(`/admin/users/${row.id}`, body), onSuccess: () => { refresh(); setConfirm(false); } });
   const reset = useMutation({
-    mutationFn: (temporary_password: string) =>
-      api.post<AdminUserRow>(`/admin/users/${row.id}/reset-password`, { temporary_password }),
-    onSuccess: refresh,
+    mutationFn: (temporary_password: string) => api.post<AdminUserRow>(`/admin/users/${row.id}/reset-password`, { temporary_password }),
+    onSuccess: () => { refresh(); setResetting(false); setPassword(""); toast.push({ kind: "success", title: `Password reset for ${row.email}`, body: "They are signed out everywhere and must choose a new password." }); },
   });
   const unlock = useMutation({ mutationFn: () => api.post<AdminUserRow>(`/admin/users/${row.id}/unlock`), onSuccess: refresh });
-  const error = update.error ?? reset.error ?? unlock.error;
+  const error = update.error ?? unlock.error;
   return (
-    <div>
-      <div className="actions">
-        <select aria-label={`Role of ${row.email}`} value={row.role} disabled={self || update.isPending}
+    <div className="stack-sm">
+      <div className="row">
+        <select className="select select-sm" style={{ width: 170 }} aria-label={`Role of ${row.email}`} value={row.role} disabled={self || update.isPending}
           onChange={(e) => update.mutate({ role: e.target.value })}>
-          {ROLES.map((r) => <option key={r} value={r}>{r.replaceAll("_", " ")}</option>)}
+          {ROLES.map((r) => <option key={r} value={r}>{label(r)}</option>)}
         </select>
-        {!self && (
-          <button className={row.is_active ? "danger" : "secondary"} disabled={update.isPending}
-            onClick={() => update.mutate({ is_active: !row.is_active })}>
-            {row.is_active ? "Deactivate" : "Reactivate"}
-          </button>
-        )}
-        <button className="secondary" disabled={reset.isPending} onClick={() => {
-          const pw = window.prompt(`Temporary password for ${row.email} (12+ characters):`);
-          if (pw) reset.mutate(pw);
-        }}>Reset password</button>
-        {row.locked_until && <button className="secondary" onClick={() => unlock.mutate()}>Unlock</button>}
+        <Button size="sm" variant="secondary" icon={KeyRound} onClick={() => setResetting(true)}>Reset password</Button>
+        {row.locked_until && <Button size="sm" variant="secondary" icon={Lock} onClick={() => unlock.mutate()}>Unlock</Button>}
+        {!self && <Button size="sm" variant={row.is_active ? "ghost" : "secondary"} icon={row.is_active ? UserX : UserCheck} onClick={() => (row.is_active ? setConfirm(true) : update.mutate({ is_active: true }))}>
+          {row.is_active ? "Deactivate" : "Reactivate"}
+        </Button>}
       </div>
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorAlert error={error} compact />}
+      <ConfirmDialog open={confirm} onClose={() => setConfirm(false)} onConfirm={() => update.mutate({ is_active: false })} danger loading={update.isPending}
+        title={`Deactivate ${row.display_name}?`} confirmLabel="Deactivate">
+        They are signed out at once and can't sign in again until reactivated. Their history stays.
+      </ConfirmDialog>
+      <Dialog open={resetting} onClose={() => setResetting(false)} title={`Reset password for ${row.display_name}`}>
+        <form className="stack" style={{ marginTop: 16 }} onSubmit={(e) => { e.preventDefault(); reset.mutate(password); }}>
+          <Field label="Temporary password" hint="At least 12 characters. Give it to them directly; they must change it at sign-in.">
+            {(id, d) => <input id={id} aria-describedby={d} autoComplete="off" minLength={12} required value={password} onChange={(e) => setPassword(e.target.value)} data-autofocus />}
+          </Field>
+          {reset.isError && <ErrorAlert error={reset.error} />}
+          <div className="form-actions"><Button variant="secondary" type="button" onClick={() => setResetting(false)}>Cancel</Button><Button type="submit" loading={reset.isPending}>Reset password</Button></div>
+        </form>
+      </Dialog>
     </div>
   );
 }
 
 export function Users() {
   const { user } = useAuth();
+  const [adding, setAdding] = useState(false);
   const q = useQuery({ queryKey: ["admin-users"], queryFn: () => api.get<AdminUserRow[]>("/admin/users") });
   return (
-    <section>
-      <h2>Users</h2>
-      <p className="muted">Accounts and roles. Deactivating a user or resetting their password signs them out at once. Every change is audited.</p>
-      <CreateUser />
-      {q.isPending ? <Loading /> : q.isError ? <ErrorBox error={q.error} /> : q.data.length === 0 ? <Empty>No users.</Empty> : (
-        <table>
-          <thead><tr><th>User</th><th>Status</th><th>Last sign-in</th><th>Actions</th></tr></thead>
-          <tbody>
-            {q.data.map((u) => (
-              <tr key={u.id}>
-                <td><strong>{u.display_name}</strong><div className="muted">{u.email}</div></td>
-                <td>
-                  <Status value={u.is_active ? "active" : "inactive"} />{" "}
-                  {!u.has_password && <span className="badge">no password</span>}{" "}
-                  {u.must_change_password && <span className="badge">must change password</span>}{" "}
-                  {u.locked_until && <span className="badge badge-failed">locked</span>}
-                </td>
-                <td><When at={u.last_login_at} /></td>
-                <td><UserActions row={u} self={u.id === user?.id} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </section>
+    <>
+      <PageHeader title="Users" description="Accounts and roles. Deactivating a user or resetting their password signs them out at once. Every change is audited."
+        actions={<Button icon={Plus} onClick={() => setAdding(true)}>Add user</Button>} />
+      <Card bodyless>
+        {q.isPending ? <LoadingRows /> : q.isError ? <div className="card-body"><ErrorAlert error={q.error} onRetry={() => void q.refetch()} /></div>
+          : q.data.length === 0 ? <EmptyState title="No users" /> : (
+            <div className="table-wrap">
+              <table className="data stack-mobile">
+                <thead><tr><th>User</th><th>Status</th><th>Last sign-in</th><th>Actions</th></tr></thead>
+                <tbody>
+                  {q.data.map((u) => (
+                    <tr key={u.id}>
+                      <td className="primary-cell" data-label="User">
+                        <div className="row" style={{ flexWrap: "nowrap" }}><Avatar name={u.display_name} /><div><div>{u.display_name}{u.id === user?.id && <span className="subtle small"> (you)</span>}</div><div className="cell-sub">{u.email} · {label(u.role)}</div></div></div>
+                      </td>
+                      <td data-label="Status">
+                        <div className="row">
+                          <StatusPill value={u.is_active ? "active" : "inactive"} />
+                          {!u.has_password && <StatusPill tone="warning">No password</StatusPill>}
+                          {u.must_change_password && <StatusPill tone="info">Must change password</StatusPill>}
+                          {u.locked_until && <StatusPill value="locked" />}
+                        </div>
+                      </td>
+                      <td data-label="Last sign-in"><When at={u.last_login_at} /></td>
+                      <td data-label="Actions"><UserActions row={u} self={u.id === user?.id} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+      </Card>
+      {adding && <CreateUser onClose={() => setAdding(false)} />}
+    </>
   );
 }
