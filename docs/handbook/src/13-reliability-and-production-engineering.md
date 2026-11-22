@@ -245,7 +245,7 @@ assert a status.
 7. **Latency profile** (`benchmark/reports/latency-20261121-1954.md`). Config A: p50 0.13 s per
    scenario-run, tool calls 2–19 ms. Config C on held-out: p50 3.2 s with about 2 model calls. On
    the local 3B model, the model is roughly 95 % of C's latency; the control layer is cheap.
-   (C's graph overhead without a model was not measured: that run was not approved.)
+   (C's graph overhead without a model was not measured: the owner chose not to run it.)
 
 ```mermaid
 flowchart TB

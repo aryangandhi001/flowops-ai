@@ -90,7 +90,7 @@ password sign-in, no language model at first. Status of each item now:
 
 | Item | Status | Evidence |
 |---|---|---|
-| M1 SAL-040 | **Kept** (disclosed): editing a frozen held-out scenario would invalidate the benchmark | 06, Ch. 12 §12.16, Ch. 18 |
+| M1 SAL-040 | **Kept** (disclosed; owner confirmed "disclose only" 2026-11-22): editing a frozen held-out scenario would invalidate the benchmark | 06, Ch. 12 §12.16, Ch. 18 |
 | M2 no production deployment | **Fixed**: `deploy/` (Caddy HTTPS, hardened compose, backups, restore, installer, runbook). Verified in CI on every change; installing on a real server needs the owner's server and domain | CI job `production`; Ch. 17 §17.7 |
 | M3 no real-browser test or screenshots | **Fixed**: Playwright ×11 (Chromium) in CI against the HTTPS stack; `docs/screenshots/` | `frontend/e2e/`; Ch. 15 §15.9 |
 | M4 escalations not resolvable from the UI | **Fixed**: human-only tools `acknowledge_escalation` / `resolve_escalation` through the executor (workflow registry and Config B's prompt unchanged) | `test_escalation_resolution.py`; dashboard |
