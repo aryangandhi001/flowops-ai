@@ -19,6 +19,7 @@ import datetime as dt
 from fastapi import APIRouter
 from sqlalchemy import select
 
+from app import __version__
 from app.api.deps import CurrentUser, SessionDep, SettingsDep, UnitSessionDep
 from app.core.clock import SystemClock
 from app.core.config import Settings
@@ -59,7 +60,7 @@ def _policy(settings: Settings) -> accounts.LoginPolicy:
 
 @router.get("/auth/config", response_model=AuthConfig)
 def auth_config(settings: SettingsDep) -> AuthConfig:
-    return AuthConfig(password_login=True, dev_login=settings.env != "prod")
+    return AuthConfig(password_login=True, dev_login=settings.env != "prod", version=__version__)
 
 
 @router.post("/auth/login", response_model=TokenResponse)

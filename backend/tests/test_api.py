@@ -41,7 +41,8 @@ def _assert_problem(response: object, status: int, code: str) -> dict[str, objec
 # --- health ------------------------------------------------------------------------------------
 
 def test_healthz(client: TestClient) -> None:
-    assert client.get("/healthz").json() == {"status": "ok"}
+    from app import __version__
+    assert client.get("/healthz").json() == {"status": "ok", "version": __version__}
 
 
 def test_readyz_when_migrated(client: TestClient) -> None:

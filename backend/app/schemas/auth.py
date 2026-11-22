@@ -36,6 +36,7 @@ class AuthConfig(BaseModel):
 
     password_login: bool
     dev_login: bool
+    version: str
 
 
 class UserRead(BaseModel):

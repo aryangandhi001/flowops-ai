@@ -113,15 +113,23 @@ the admin prompt with Ctrl-C if it appears, the restore brings the accounts back
 
 ## 7. Upgrades
 
+Releases are tagged `vX.Y.Z`; `CHANGELOG.md` says what each one changes. Upgrade to a release,
+never to an untagged commit:
+
 ```bash
-./deploy/backup-now.sh
-git pull
+./deploy/backup-now.sh                       # always first: the way back if a migration goes wrong
+git fetch --tags && git checkout vX.Y.Z
 docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build --wait
+curl -s https://<domain>/healthz             # {"status":"ok","version":"X.Y.Z"}
 ```
 
 The `migrate` job applies new database migrations before the API starts; if it fails, the API
-does not start and the old containers are already stopped: read `$DC logs migrate`, fix, or restore
-the backup and check out the previous version (`git checkout <previous tag>`).
+does not start and the old containers are already stopped: read `$DC logs migrate`.
+
+**Rollback.** Check out the previous tag (`git tag --sort=-v:refname | head` lists them) and run
+the same `up -d --build --wait`. If the new release had already migrated the database, also
+restore the backup taken before the upgrade (section 6): migrations are not reversed
+automatically. The version the server runs is in `/healthz` and in the dashboard's user menu.
 
 ## 8. Secrets
 

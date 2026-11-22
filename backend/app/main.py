@@ -7,6 +7,7 @@ development-only endpoints disappear.
 
 from fastapi import FastAPI
 
+from app import __version__
 from app.api.errors import register_error_handlers
 from app.api.ratelimit import PostgresStore, RateLimiter, install_rate_limiting
 from app.api.routes import (
@@ -35,7 +36,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     configure_logging()
     app = FastAPI(
         title="FlowOps AI",
-        version="0.1.0",
+        version=__version__,
         description="AI-assisted business workflow orchestration (Sales, Support, Finance).",
         # Interactive docs are a development convenience; they are not served in production.
         docs_url=None if settings.env == "prod" else "/docs",

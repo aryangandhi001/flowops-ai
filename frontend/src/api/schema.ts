@@ -770,6 +770,8 @@ export interface components {
             dev_login: boolean;
             /** Password Login */
             password_login: boolean;
+            /** Version */
+            version: string;
         };
         /** ChainReport */
         ChainReport: {

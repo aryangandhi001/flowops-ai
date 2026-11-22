@@ -89,6 +89,48 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  security:
+    name: security (pip-audit, npm audit, Trivy image scan)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      TRIVY_IMAGE: aquasec/trivy:0.76.2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.7"
+          python-version: "3.12"
+          enable-cache: true
+      - name: Python dependencies the images ship (locked, no dev tools)
+        run: |
+          uv export --frozen --no-dev --all-extras --no-hashes --no-emit-project \
+            --format requirements.txt -o "$RUNNER_TEMP/requirements-prod.txt"
+          uvx pip-audit==2.10.1 -r "$RUNNER_TEMP/requirements-prod.txt" --disable-pip --no-deps
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: npm dependencies in the dashboard bundle
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
+      - name: Build the production images
+        run: |
+          docker build -q -f backend/Dockerfile -t flowops-backend:scan .
+          docker build -q -f deploy/web.Dockerfile -t flowops-web:scan frontend
+      # Fixable CRITICAL findings fail the job; fixable HIGH ones are listed for the weekly
+      # Dependabot round (base-image fixes land upstream on their own schedule).
+      - name: Trivy image scan
+        run: |
+          trivy() { docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+                      -v trivy-cache:/root/.cache "$TRIVY_IMAGE" "$@"; }
+          for img in flowops-backend:scan flowops-web:scan; do
+            echo "::group::$img (HIGH and CRITICAL with a fix)"
+            trivy image --quiet --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL "$img"
+            echo "::endgroup::"
+            trivy image --quiet --scanners vuln --ignore-unfixed --severity CRITICAL \
+              --exit-code 1 "$img"
+          done
+
   docker:
     name: docker compose (build, migrate, seed, end-to-end smoke)
     runs-on: ubuntu-latest

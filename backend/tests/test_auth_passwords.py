@@ -270,9 +270,12 @@ def prod_client(db: Session, settings: Settings) -> Iterator[TestClient]:
 
 
 def test_auth_config_reports_methods(client: TestClient, prod_client: TestClient) -> None:
-    assert client.get("/api/v1/auth/config").json() == {"password_login": True, "dev_login": True}
+    from app import __version__
+    assert client.get("/api/v1/auth/config").json() == {"password_login": True, "dev_login": True,
+                                                        "version": __version__}
     assert prod_client.get("/api/v1/auth/config").json() == {"password_login": True,
-                                                             "dev_login": False}
+                                                             "dev_login": False,
+                                                             "version": __version__}
 
 
 def test_production_has_password_login_and_no_dev_token(prod_client: TestClient,

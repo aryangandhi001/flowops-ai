@@ -12,6 +12,7 @@ from fastapi import APIRouter
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app import __version__
 from app.api.deps import SessionDep
 from app.core.config import REPO_ROOT
 from app.core.errors import DependencyUnavailableError
@@ -26,7 +27,7 @@ def expected_revision() -> str | None:
 
 @router.get("/healthz")
 def healthz() -> dict[str, str]:
-    return {"status": "ok"}
+    return {"status": "ok", "version": __version__}
 
 
 @router.get("/readyz")
