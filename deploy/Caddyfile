@@ -29,27 +29,73 @@
 	}
 
 	handle /api/* {
-		reverse_proxy api:8000 {
+		reverse_proxy {$FLOWOPS_API_UPSTREAM:api:8000} {
 			header_up X-Request-ID {http.request.uuid}
+			# A restart (upgrade, crash loop) is absorbed: Caddy keeps trying the API for a few
+			# seconds before giving up, so most requests just wait instead of failing.
+			lb_try_duration 5s
+			lb_try_interval 250ms
 			transport http {
-				read_timeout 120s   # a workflow run executes inline until it pauses or ends
+				dial_timeout 2s
+				read_timeout 120s # a workflow run executes inline until it pauses or ends
+			}
+			# uvicorn's own connection limit (--limit-concurrency, a backstop behind the API's
+			# concurrency guard) answers a plain-text 503; give it the API's problem+json shape.
+			@uvicorn_busy {
+				status 503
+				header Content-Type text/plain*
+			}
+			handle_response @uvicorn_busy {
+				header Content-Type application/problem+json
+				header Retry-After 5
+				respond `{"type":"https://flowops.example/problems/overloaded","title":"Temporarily unavailable","status":503,"detail":"the server is busy; retry in a few seconds","code":"OVERLOADED","retry_after":5}` 503
 			}
 		}
 	}
 
 	# Liveness for uptime monitors; readiness (/readyz) stays internal.
 	handle /healthz {
-		reverse_proxy api:8000
+		reverse_proxy {$FLOWOPS_API_UPSTREAM:api:8000}
 	}
 
 	handle {
-		root * /srv
+		root * {$FLOWOPS_WEB_ROOT:/srv}
 		@assets path /assets/*
 		header @assets Cache-Control "public, max-age=31536000, immutable"
 		@html not path /assets/*
 		header @html Cache-Control "no-cache"
 		try_files {path} /index.html
 		file_server
+	}
+
+	# Errors Caddy itself produces (the API is down or restarting past lb_try_duration, a body
+	# over 1 MB) get the same problem+json shape as the API's own errors, so the dashboard shows
+	# "temporarily unavailable, retrying" instead of a blank 502. Pages are static files served
+	# by Caddy and keep loading; anything else gets a small branded page.
+	handle_errors {
+		@api_down `path('/api/*', '/healthz') && {err.status_code} >= 502`
+		handle @api_down {
+			header Content-Type application/problem+json
+			header Retry-After 10
+			respond `{"type":"https://flowops.example/problems/service-unavailable","title":"Temporarily unavailable","status":503,"detail":"FlowOps is restarting or under maintenance; retry shortly","code":"SERVICE_UNAVAILABLE","retry_after":10}` 503
+		}
+		@too_large `{err.status_code} == 413`
+		handle @too_large {
+			header Content-Type application/problem+json
+			respond `{"type":"https://flowops.example/problems/payload-too-large","title":"Request too large","status":413,"detail":"requests are limited to 1 MB; split a large import into smaller files","code":"PAYLOAD_TOO_LARGE"}` 413
+		}
+		@server_error `{err.status_code} >= 500`
+		handle @server_error {
+			header Retry-After 10
+			root * {$FLOWOPS_WEB_ROOT:/srv}
+			rewrite * /maintenance.html
+			file_server {
+				status 503
+			}
+		}
+		handle {
+			respond "{err.status_code} {err.status_text}" {err.status_code}
+		}
 	}
 
 	log {

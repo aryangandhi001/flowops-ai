@@ -36,6 +36,13 @@ x-app-env: &app-env
   FLOWOPS_RATE_LIMIT_RUNS_PER_MINUTE: ${FLOWOPS_RATE_LIMIT_RUNS_PER_MINUTE:-20}
   FLOWOPS_RATE_LIMIT_WRITES_PER_MINUTE: ${FLOWOPS_RATE_LIMIT_WRITES_PER_MINUTE:-60}
   FLOWOPS_RATE_LIMIT_READS_PER_MINUTE: ${FLOWOPS_RATE_LIMIT_READS_PER_MINUTE:-600}
+  # Overload behaviour (per API worker): see RUNBOOK "Capacity and overload".
+  FLOWOPS_MAX_CONCURRENT_REQUESTS: ${FLOWOPS_MAX_CONCURRENT_REQUESTS:-32}
+  FLOWOPS_OVERLOAD_QUEUE_SECONDS: ${FLOWOPS_OVERLOAD_QUEUE_SECONDS:-2}
+  FLOWOPS_DB_POOL_SIZE: ${FLOWOPS_DB_POOL_SIZE:-5}
+  FLOWOPS_DB_MAX_OVERFLOW: ${FLOWOPS_DB_MAX_OVERFLOW:-5}
+  FLOWOPS_DB_POOL_TIMEOUT_SECONDS: ${FLOWOPS_DB_POOL_TIMEOUT_SECONDS:-5}
+  FLOWOPS_DB_STATEMENT_TIMEOUT_MS: ${FLOWOPS_DB_STATEMENT_TIMEOUT_MS:-15000}
   # No model at first: Config A rules and Config C's rule fallbacks. To add one later, set these
   # three (e.g. anthropic + claude-sonnet-5-5 + key) and run `up -d` again.
   FLOWOPS_LLM_PROVIDER: ${FLOWOPS_LLM_PROVIDER:-none}
@@ -89,6 +96,7 @@ services:
       uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000
       --workers ${FLOWOPS_API_WORKERS:-2} --proxy-headers --forwarded-allow-ips=*
       --no-server-header --timeout-graceful-shutdown 30
+      --limit-concurrency ${FLOWOPS_API_CONNECTION_LIMIT:-200}
     networks: [internal, edge]      # edge: outbound only (LLM provider), no published port
     depends_on:
       migrate: { condition: service_completed_successfully }

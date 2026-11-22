@@ -243,6 +243,28 @@ jobs:
             frontend/test-results/
           if-no-files-found: ignore
           retention-days: 30
+      - name: Edge errors - API stopped gives a typed 503, pages still load, big bodies get 413
+        run: |
+          set -euo pipefail
+          DC="docker compose -f deploy/compose.yaml --env-file deploy/.env"
+          C="curl -s --cacert caddy-root.crt"
+          $DC stop api
+          code=$($C -o down.json -D down.h -w '%{http_code}' https://localhost/api/v1/auth/config)
+          cat down.h down.json; echo
+          test "$code" = "503"
+          grep -qi '^content-type: application/problem+json' down.h
+          grep -qi '^retry-after: 10' down.h
+          python3 -c "import json; b = json.load(open('down.json')); assert b['code'] == 'SERVICE_UNAVAILABLE', b"
+          $C --fail https://localhost/ | grep -q 'id="root"'          # the dashboard still loads
+          $DC start api
+          for i in $(seq 1 60); do $C --fail https://localhost/api/v1/auth/config > /dev/null && break; sleep 2; done
+          $C --fail https://localhost/api/v1/auth/config
+          head -c 1100000 /dev/zero | tr '\0' 'a' > big.txt
+          code=$($C -o big.json -w '%{http_code}' -H 'Content-Type: application/json' \
+            --data-binary @big.txt https://localhost/api/v1/companies/import/preview)
+          cat big.json; echo
+          test "$code" = "413"
+          python3 -c "import json; b = json.load(open('big.json')); assert b['code'] == 'PAYLOAD_TOO_LARGE', b"
       - name: Re-running the installer keeps settings and data
         run: |
           before=$(sha256sum deploy/.env)

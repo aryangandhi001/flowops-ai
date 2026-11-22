@@ -9,6 +9,7 @@ from fastapi import FastAPI
 
 from app import __version__
 from app.api.errors import register_error_handlers
+from app.api.overload import ConcurrencyGuard, install_concurrency_guard
 from app.api.ratelimit import PostgresStore, RateLimiter, install_rate_limiting
 from app.api.routes import (
     actions,
@@ -51,6 +52,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.rate_limiter = RateLimiter(
             PostgresStore(get_engine("app", test=settings.env == "test")), settings)
         install_rate_limiting(app, app.state.rate_limiter)
+    if settings.max_concurrent_requests:
+        # Outside the rate limiter (which writes to the database), inside the request context.
+        app.state.concurrency_guard = ConcurrencyGuard(settings.max_concurrent_requests,
+                                                       settings.overload_queue_seconds)
+        install_concurrency_guard(app, app.state.concurrency_guard, settings.retry_after_seconds)
     install_request_context(app)
     app.include_router(health.router)
     app.include_router(auth.router, prefix=API_PREFIX)

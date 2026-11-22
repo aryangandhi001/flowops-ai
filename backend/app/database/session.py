@@ -21,12 +21,20 @@ from app.core.config import DbRole, get_settings
 
 @lru_cache(maxsize=4)
 def get_engine(role: DbRole = "app", test: bool = False) -> Engine:
+    """``pool_timeout``: a request that finds every connection busy waits this long, then gets a
+    503 with Retry-After (``api/errors.py``) instead of hanging for SQLAlchemy's default 30 s.
+    ``statement_timeout`` (app role only; migrations and admin work run as the owner): a runaway
+    query is cancelled by PostgreSQL and surfaces as the same typed 503."""
     settings = get_settings()
+    options = (f"-c statement_timeout={settings.db_statement_timeout_ms}"
+               if role == "app" and settings.db_statement_timeout_ms else None)
     return create_engine(
         settings.database_url(role=role, test=test),
         pool_pre_ping=True,
-        pool_size=5,
-        max_overflow=5,
+        pool_size=settings.db_pool_size,
+        max_overflow=settings.db_max_overflow,
+        pool_timeout=settings.db_pool_timeout_seconds,
+        connect_args={"options": options} if options else {},
     )
 
 

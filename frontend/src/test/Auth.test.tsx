@@ -17,6 +17,23 @@ const USER = {
 };
 const issued = (user = USER) => ({ access_token: "tok-1", token_type: "bearer", expires_in: 28800, user });
 
+describe("a restart while signed in (gap P14)", () => {
+  it("keeps the session, says the server is restarting, and recovers by itself", async () => {
+    setToken("tok-kept");
+    mockFetch(
+      { status: 503, body: { code: "SERVICE_UNAVAILABLE", detail: "FlowOps is restarting or under maintenance; retry shortly" } },
+      { status: 200, body: USER },
+    );   // later dashboard reads get the 500 fallback; not under test
+    renderWithProviders(<AuthProvider><App /></AuthProvider>);
+    expect(await screen.findByRole("heading", { name: "FlowOps is restarting" })).toBeInTheDocument();
+    expect(screen.getByText(/You are still signed in/)).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Sign in" })).not.toBeInTheDocument();
+    expect(getToken()).toBe("tok-kept");
+    // retried after the backoff (no Retry-After here: 1 s), then the workspace opens
+    expect(await screen.findByRole("complementary", { name: "Main navigation" }, { timeout: 4000 })).toBeInTheDocument();
+  });
+});
+
 describe("sign-in", () => {
   it("signs in with email and password, and hides development sign-in in production", async () => {
     const calls = mockFetch(

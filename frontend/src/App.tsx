@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 import { Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth";
 import { AppShell } from "./components/AppShell";
-import { ForbiddenPage, NotFoundPage } from "./components/errors";
+import { ForbiddenPage, NotFoundPage, UnavailablePage } from "./components/errors";
 import { Spinner } from "./components/ui";
 import { Approvals } from "./views/Approvals";
 import { Audit } from "./views/Audit";
@@ -22,8 +22,9 @@ import { Tasks } from "./views/Tasks";
 import { Users } from "./views/Users";
 
 export function App() {
-  const { user, loading } = useAuth();
+  const { user, loading, unavailable } = useAuth();
   if (loading) return <div className="state-page"><Spinner label="Checking your session" /></div>;
+  if (!user && unavailable) return <UnavailablePage error={unavailable} />;
   if (!user) return <Login />;
   if (user.must_change_password) return <ChangePassword forced />;
   const can = (p: string) => user.permissions.includes(p);

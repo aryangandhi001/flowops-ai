@@ -156,7 +156,60 @@ FLOWOPS_LLM_API_KEY=<key>
 change still goes through the same tools, permission checks, policies and approvals. The benchmark
 figures in the README were measured with a local 3B model; a hosted model has not been benchmarked.
 
-## 10. What this deployment does not do
+## 10. Capacity and overload
+
+What people see when the server is busy, restarting or down, and the numbers measured on a test
+machine. Every case answers fast with the same error shape (problem+json with `Retry-After`); the
+dashboard says what is going on and retries reads by itself. Writes are never retried
+automatically, and a refused request changed nothing.
+
+| Situation | Answer | The dashboard shows |
+|---|---|---|
+| More requests than an API worker takes at once (`FLOWOPS_MAX_CONCURRENT_REQUESTS`, 32 per worker) | waits up to `FLOWOPS_OVERLOAD_QUEUE_SECONDS` (2 s) for a slot, then `503 OVERLOADED`, `Retry-After: 5` | "FlowOps is busy right now. Try again in 5 s." |
+| Every database connection busy for 5 s (`FLOWOPS_DB_POOL_TIMEOUT_SECONDS`) | `503 DEPENDENCY_UNAVAILABLE`, `Retry-After: 5` | "Service temporarily unavailable … Your data is safe." |
+| A query runs longer than 15 s (`FLOWOPS_DB_STATEMENT_TIMEOUT_MS`, application role only) | PostgreSQL cancels it; `503 DEPENDENCY_UNAVAILABLE` | same |
+| Database down | `503 DEPENDENCY_UNAVAILABLE` | same |
+| One user over a rate limit (section 4) | `429 RATE_LIMITED`, `Retry-After` = seconds left in the minute | "Too many requests. Please wait N s." |
+| API restarting (upgrade, crash) | Caddy keeps trying for 5 s; most requests just wait | nothing, or a short delay |
+| API down longer | Caddy: `503 SERVICE_UNAVAILABLE`, `Retry-After: 10`; pages still load | "FlowOps is restarting"; a signed-in user stays signed in and the page comes back by itself |
+| Request body over 1 MB | Caddy: `413 PAYLOAD_TOO_LARGE` | "split a large import into smaller files" |
+| More than 200 connections per worker (`FLOWOPS_API_CONNECTION_LIMIT`, uvicorn's backstop) | uvicorn refuses; Caddy turns it into `503 OVERLOADED` with `Retry-After` | "FlowOps is busy right now" |
+
+**Measured** 2026-11-22 with `scripts/load_test.py` (signed-in users, the dashboard's read mix:
+runs, approvals, escalations, tickets, invoices, catalog, companies, orders, quotes), through the
+production Caddyfile, 2 API workers, PostgreSQL 16, everything plus the load generator sharing
+4 CPU cores of a laptop (per-user read limit raised for the capacity rows, default for the last):
+
+| Load | Requests/s answered | p50 | p95 | p99 | Errors |
+|---|---|---|---|---|---|
+| 10 at once | 145 | 66 ms | 87 ms | 126 ms | none |
+| 20 at once | 171 | 113 ms | 172 ms | 222 ms | none |
+| 40 at once | 183 | 198 ms | 376 ms | 479 ms | none |
+| 300 at once, no back-off (direct to the API) | 157 | 1.7 s | 2.3 s | 2.5 s | none: requests queued under 2 s |
+| 800 at once, no back-off (through Caddy) | 85 | (client-bound) | | | none; no 5xx, no hang |
+| guard set to 4 slots / 0.1 s, 100 at once | 81 | | | | 161 × `503 OVERLOADED`, all with `Retry-After`; no 500 |
+| default limits, 2 users, 20 at once | 79 | 155 ms | 217 ms | 397 ms | 20 × `429`, all with `Retry-After` |
+
+Reading it: one small server answers roughly 150-180 dashboard reads a second, which is far more
+than a team of tens of people generates (a person clicking around makes a few requests a second
+at most). Past that, requests wait briefly instead of failing; far past it, they are refused fast
+with a "busy" answer. The 800-at-once row was limited by the load generator itself (one Python
+process on the same cores), not by the server, whose own timings stayed under 2 s.
+
+Check your own server after installing (quiet hour; reads only; needs a user's password):
+
+```bash
+export FLOWOPS_LOAD_PASSWORD='...'
+python3 scripts/load_test.py --base https://<domain> --emails you@company.com \
+    --concurrency 20 --duration 30
+```
+
+It exits non-zero on any 500, a 429/503 without `Retry-After`, or a request with no answer
+within 15 s. To give the API more room on a bigger server: raise `FLOWOPS_API_WORKERS` (one per
+CPU core is a good start; each worker opens up to `FLOWOPS_DB_POOL_SIZE` +
+`FLOWOPS_DB_MAX_OVERFLOW` = 10 database connections, and PostgreSQL allows 100).
+
+## 11. What this deployment does not do
 
 * One server: no high availability. If the server is down, FlowOps is down; recovery is a restore
   (section 6). For more, run PostgreSQL as a managed service and several API servers behind a

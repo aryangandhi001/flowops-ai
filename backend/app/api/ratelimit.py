@@ -35,9 +35,11 @@ from typing import Protocol
 
 from fastapi import FastAPI, Request, Response
 from sqlalchemy import Engine, text
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.concurrency import run_in_threadpool
 
-from app.api.errors import problem
+from app.api.errors import problem, unavailable
 from app.core.config import Settings
 from app.core.errors import UnauthenticatedError
 from app.core.security import decode_access_token
@@ -152,7 +154,16 @@ def install_rate_limiting(app: FastAPI, limiter: RateLimiter) -> None:
         if limit is None:
             return await call_next(request)
         key = limiter.client_key(request, limit)
-        decision = await run_in_threadpool(limiter.check, key, limit)
+        try:
+            decision = await run_in_threadpool(limiter.check, key, limit)
+        except (OperationalError, PoolTimeoutError):
+            # The counters live in PostgreSQL. If it is down or every connection is busy, the
+            # request could not succeed anyway: answer the typed 503 here (exception handlers do
+            # not cover middleware, so this would otherwise be a bare 500).
+            log.warning("rate_limit_store_unavailable", path=request.url.path)
+            return unavailable(limiter.settings.retry_after_seconds,
+                               detail="the server is busy or its database is unavailable; "
+                                      "retry shortly")
         if not decision.allowed:
             log.warning("rate_limited", limit=limit.name, key=key.split(":", 1)[1],
                         path=request.url.path)

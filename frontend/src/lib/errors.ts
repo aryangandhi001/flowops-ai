@@ -45,9 +45,17 @@ export function describeError(error: unknown): ErrorInfo {
   if (s === 429)
     return { ...base, title: "Too many requests", tone: "warning", retryable: true,
       message: `${error.detail ? `${error.detail}. ` : ""}${error.retryAfter !== null ? `Please wait ${error.retryAfter} s and try again.` : "Please wait a moment and try again."}` };
-  if (s === 502 || s === 503 || s === 504)
+  if (s === 502 || s === 503 || s === 504) {
+    const when = error.retryAfter !== null ? `Try again in ${error.retryAfter} s.` : "Try again in a moment.";
+    if (error.code === "OVERLOADED")
+      return { ...base, title: "FlowOps is busy right now", tone: "warning", retryable: true,
+        message: `Too many requests are being handled at once, so this one was not started. ${when}` };
+    if (error.code === "SERVICE_UNAVAILABLE" || s === 502 || s === 504)
+      return { ...base, title: "FlowOps is restarting", tone: "warning", retryable: true,
+        message: `The service is being restarted or updated. Your data is safe. ${when}` };
     return { ...base, title: "Service temporarily unavailable", tone: "warning", retryable: true,
-      message: "The server is busy or restarting. Your data is safe; try again in a moment." };
+      message: `A service FlowOps depends on is not responding. Your data is safe. ${when}` };
+  }
   return { ...base, title: "Something went wrong on our side", tone: "danger", retryable: true,
     message: "The error was recorded. If it keeps happening, send the reference below to your administrator." };
 }

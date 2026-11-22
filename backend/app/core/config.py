@@ -56,6 +56,16 @@ class Settings(BaseSettings):
     rate_limit_writes_per_minute: int = Field(default=60, ge=1)   # per user: other writes
     rate_limit_reads_per_minute: int = Field(default=600, ge=1)   # per user: reads
 
+    # Overload behaviour (Phase 11, P14): answer "busy, retry in N s" fast instead of hanging.
+    # Per API worker process. 0 disables the concurrency guard.
+    max_concurrent_requests: int = Field(default=32, ge=0)
+    overload_queue_seconds: float = Field(default=2.0, ge=0)   # wait this long for a free slot
+    db_pool_size: int = Field(default=5, ge=1)
+    db_max_overflow: int = Field(default=5, ge=0)
+    db_pool_timeout_seconds: float = Field(default=5.0, gt=0)  # then 503, not a 30 s hang
+    db_statement_timeout_ms: int = Field(default=15_000, ge=0) # app role only; 0 = no limit
+    retry_after_seconds: int = Field(default=5, ge=1)          # sent with every 503
+
     # LLM (Phase 4)
     llm_provider: Literal["none", "scripted", "openai_compatible", "anthropic"] = "none"
     # Dev/test only: pin the API clock, e.g. to the seed world's date (2026-10-20T10:00:00+00:00),

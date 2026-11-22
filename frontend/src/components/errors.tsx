@@ -66,6 +66,26 @@ export function PageError({ error, onRetry, what }: { error: unknown; onRetry?: 
   return <ErrorAlert error={error} onRetry={onRetry} />;
 }
 
+/** Full-page state while the session can't be checked because the server is busy or restarting.
+ *  The caller retries by itself; the button only does it sooner. */
+export function UnavailablePage({ error }: { error: unknown }) {
+  const info = describeError(error);
+  return (
+    <div className="state-page" role="status" aria-live="polite">
+      <div>
+        <div className="code" aria-hidden="true"><RefreshCw size={56} /></div>
+        <h1>{info.title}</h1>
+        <p>{info.message}</p>
+        <p className="small muted">You are still signed in. This page tries again by itself.</p>
+        <div className="actions">
+          <Button icon={RefreshCw} onClick={() => window.location.reload()}>Try now</Button>
+        </div>
+        {info.requestId && <p className="small subtle">Reference: {info.code} · {info.requestId}</p>}
+      </div>
+    </div>
+  );
+}
+
 type BoundaryState = { error: Error | null };
 
 /** A render crash shows a recoverable page instead of a blank screen. */

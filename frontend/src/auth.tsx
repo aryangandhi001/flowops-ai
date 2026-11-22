@@ -1,10 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { api, ApiError, getToken, setToken } from "./api/client";
+import { api, ApiError, getToken, retryDelay, setToken } from "./api/client";
 import type { TokenResponse, UserRead } from "./api/types";
 
 type Auth = {
   user: UserRead | null;
   loading: boolean;
+  /** The session could not be checked because the server is busy or restarting (not signed out);
+   *  it is retried automatically until it answers. */
+  unavailable: ApiError | null;
   /** Production sign-in: email + password (POST /auth/login). */
   login: (email: string, password: string) => Promise<void>;
   /** Development only: seeded user without a password (404 in production). */
@@ -17,6 +20,7 @@ const AuthContext = createContext<Auth | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserRead | null>(null);
+  const [unavailable, setUnavailable] = useState<ApiError | null>(null);
   const [loading, setLoading] = useState(Boolean(getToken()));
 
   useEffect(() => {
@@ -26,16 +30,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
     };
     window.addEventListener("flowops:signed-out", signedOut);
-    if (getToken()) {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // A restart or overload must not look like a sign-out: keep the token, say what is going on,
+    // and try again (honouring Retry-After) until the server answers.
+    const check = (attempt: number) => {
       api
         .get<UserRead>("/me")
-        .then(setUser)
+        .then((u) => { if (!cancelled) { setUser(u); setUnavailable(null); } })
         .catch((e: unknown) => {
+          if (cancelled) return;
           if (e instanceof ApiError && e.status === 401) setToken(null);
+          else if (e instanceof ApiError && (e.status === 0 || e.status === 429 || e.status >= 500)) {
+            setUnavailable(e);
+            timer = setTimeout(() => check(attempt + 1), retryDelay(Math.min(attempt, 3), e));
+          }
         })
-        .finally(() => setLoading(false));
-    }
-    return () => window.removeEventListener("flowops:signed-out", signedOut);
+        .finally(() => { if (!cancelled) setLoading(false); });
+    };
+    if (getToken()) check(0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      window.removeEventListener("flowops:signed-out", signedOut);
+    };
   }, []);
 
   const accept = useCallback((issued: TokenResponse) => {
@@ -76,7 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, devLogin, changePassword, logout }}>
+    <AuthContext.Provider value={{ user, loading, unavailable, login, devLogin, changePassword, logout }}>
       {children}
     </AuthContext.Provider>
   );
