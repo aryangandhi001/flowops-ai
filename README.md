@@ -9,11 +9,18 @@ tool-calling agent) and C (FlowOps: the LLM inside a controlled LangGraph workfl
 
 ## Status
 
-All ten phases are complete, and the system is **ready to deploy on one Linux server with Docker**
-(`deploy/`): HTTPS with automatic certificates, email + password sign-in with lockout and
-revocation, admin user management, rate limiting, nightly backups with a tested restore, and a
-runbook. CI installs that stack exactly as an operator would and checks it end to end over HTTPS
-on every change, including real-browser tests (`docs/PROGRESS.md` is the live status).
+Version 1.0.0. The system is **ready to deploy on one Linux server with Docker** (`deploy/`):
+HTTPS with automatic certificates, email + password sign-in with lockout and revocation, admin
+user management, rate limiting, overload and outage handling (fast, typed answers with
+`Retry-After`; measured capacity in the runbook), nightly backups with a tested restore, and a
+runbook. A business can start from an empty install: import its price list and customers from
+CSV, then sell from lead to paid invoice with guided forms (no language model needed). CI
+installs the stack exactly as an operator would and checks it end to end over HTTPS on every
+change, including that first sale in a real browser (`docs/PROGRESS.md` is the live status).
+
+Not yet done (Phase 12, decided by the owner): refunds still pay into a **simulated** gateway (a
+manual payout mode with bank UTR entry comes next), no email notifications, and no alerting
+beyond `/healthz` and the logs.
 
 On the 121 held-out
 benchmark scenarios, with the same local 3B model for B and C: **C 87.6 %, A 76.9 %, B 23.4 %**
@@ -24,9 +31,9 @@ small synthetic set written by the team that built the system. They are not real
 | | |
 |---|---|
 | Backend | FastAPI, SQLAlchemy 2, PostgreSQL 16 + pgvector, Alembic, LangGraph |
-| Dashboard | React 19 + TypeScript, TanStack Query, types generated from the API's OpenAPI |
+| Dashboard | React 19 + TypeScript, TanStack Query, types generated from the API's OpenAPI; own design system (no CSS framework), desktop and phone layouts, guided forms, CSV imports |
 | Edge | Caddy (automatic HTTPS, security headers), Docker Compose, nightly `pg_dump` backups |
-| Tests | 1,323 backend tests on real PostgreSQL, 28 dashboard tests, 11 real-browser tests (Playwright), a 34-check HTTPS smoke of the production stack, backup → restore drill; 7 module-boundary contracts |
+| Tests | 1,404 backend tests on real PostgreSQL, 35 dashboard tests, 17 real-browser tests (Playwright) incl. the first sale on a fresh install, an accessibility check (axe), a 34-check HTTPS smoke of the production stack, an API-down check, backup → restore drill; 7 module-boundary contracts; a load test (`scripts/load_test.py`) |
 | Docs | `docs/architecture/` (design), `docs/decisions/` (ADRs), `docs/handbook/` (three PDF volumes), `deploy/RUNBOOK.md` |
 
 ## Deploy to a server (production)
@@ -41,13 +48,23 @@ git clone https://github.com/aryangandhi001/flowops-ai.git && cd flowops-ai
 The installer asks for the hostname, a certificate contact email and the first administrator's
 email, name and password; it generates every secret into `deploy/.env` (mode 600), builds and
 starts the stack, and waits until it is healthy. The administrator then adds people under
-**Users**. Only Caddy is reachable from outside; PostgreSQL, the API and the worker publish no
+**Users** and imports the catalog and customers (RUNBOOK "First day"). Only Caddy is reachable from outside; PostgreSQL, the API and the worker publish no
 ports. The production database starts empty apart from the business policies (no demo data), and
 no language model is needed (rules plus Config C's fallbacks; a model can be switched on later in
 `deploy/.env`). Operations, backups, restore, upgrades and secrets: **`deploy/RUNBOOK.md`**.
 
-Screens captured by the browser test (`docs/screenshots/`): sign-in, overview, users, audit,
-forced password change, run timeline, support tickets, resolving an escalation.
+Screens (`docs/screenshots/`, taken by the browser tests with realistic data):
+
+| | |
+|---|---|
+| ![Overview](docs/screenshots/02-overview.png) | ![Run detail](docs/screenshots/05-run-detail.png) |
+| Overview: what waits for you, 14-day activity | A request explained step by step, policies in words |
+| ![Quote builder](docs/screenshots/10-quote-builder.png) | ![Approvals](docs/screenshots/03-approvals.png) |
+| Quote from the catalog with live totals | An approval with subject, amount and requester |
+| ![Phone](docs/screenshots/22-phone-overview.png) | ![First sale](docs/screenshots/sale-06-invoice-paid.png) |
+| The same on a phone | First sale on a fresh install: invoice paid |
+
+All 31 screens and how they are made: `docs/screenshots/README.md`.
 
 ## Run the demo with Docker (development mode, seeded data)
 

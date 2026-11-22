@@ -4,7 +4,7 @@ The FlowOps handbook is long on purpose: it records every detail so nothing has 
 reconstructed later. **Nobody should read it cover to cover.** This guide tells you what matters,
 in what order, and where the full explanation is. It is rewritten at the end of every phase.
 
-**Edition:** final, after Phase 10 (2026-11-21): **MVP complete**. 1,205 backend tests on real PostgreSQL plus 17 dashboard tests, all in CI; a final review (`docs/reports/final-review.md`) found no critical issue and fixed four important ones.
+**Edition:** after Phase 11 (2026-11-22). Phase 10 completed the MVP; the owner then judged the dashboard not professional enough and asked for every gap before calling it production-ready (`docs/reports/production-gaps-2026-11-22.md`). Phase 11 fixed the blockers a business would hit: no way to create products or customers on a fresh install (P1), the UI (P3), free text without a model (P6, guided forms), releases and scanning (P8, P9), and the error and overload experience (P14). 1,404 backend tests on real PostgreSQL, 35 dashboard tests and 17 real-browser tests, all in CI, including **the first sale on a fresh install**. Still open (Phase 12): refunds pay into a simulated gateway (manual payout mode next), notifications, alerting.
 
 ## The three volumes
 
@@ -86,9 +86,11 @@ required (Chapter 12 §12.15–12.16). These are numbers for a small synthetic s
 | Hash-chained audit log, transactional outbox, worker, stuck-payout reconciler | |
 | Phase 7: failure matrix, payout crash points, guard sweep, injection corpus (23 attacks), `run_id` logs, `/metrics/summary`, import-linter contracts, latency profile | |
 | Config A: rule parser and playbooks, with workflow runs and approval resume | Installation on a real server and domain (needs the owner's server; one command, §17.7) |
-| Production stack (`deploy/`): Caddy HTTPS, password sign-in, rate limits, backups + restore drill, installer, runbook; verified in CI with an HTTPS smoke and real-browser tests (§17.7, §14.9) | Single sign-on / MFA; high availability; a real payment provider |
+| Production stack (`deploy/`): Caddy HTTPS, password sign-in, rate limits, backups + restore drill, installer, runbook; verified in CI with an HTTPS smoke, real-browser tests and the first sale on a fresh install (§17.7, §14.9) | Single sign-on / MFA; high availability; real payouts (manual payout mode is Phase 12); email notifications |
 | Docker images, docker compose, GitHub Actions CI (green on a private repository; Docker path verified in CI) | |
-| React dashboard: 10 views, API types generated from OpenAPI, verified end to end on a fresh seed (§15) | |
+| React dashboard, rebuilt in Phase 11: design system, 15 screens, desktop and phone, guided forms for the whole sale, CSV imports, one error model; axe-checked (§15) | |
+| Master data: products, companies, contacts, customers created by people (human-only tools through the executor), CSV imports all or nothing (§15.5) | Opening balances (existing open invoices) |
+| Overload and outages: concurrency guard, pool and statement timeouts, `Retry-After` on every 503, Caddy error handling; load-tested (§13.12, RUNBOOK §10) | Alerting (Phase 12) |
 | LLM client: local and hosted adapters, structured calls with retry, repair and fallback, cost records | |
 | Four LLM tasks with grounding checks | |
 | Config C: LangGraph workflow with bounded LLM choices, durable pause for approval, restart-safe | |
@@ -252,7 +254,8 @@ All measured on this project; dates and sources in the cited sections.
 
 | Fact | Value | Source |
 |---|---|---|
-| Automated tests (real PostgreSQL, no mocks of the database) | 1,205 backend + 17 dashboard passing, 7 live-LLM tests skipped by default; 7 module-boundary contracts | `make check`, 2026-11-21 |
+| Automated tests (real PostgreSQL, no mocks of the database) | 1,404 backend + 35 dashboard passing, 7 live-LLM tests skipped by default; 7 module-boundary contracts; 17 real-browser tests in CI | `make check`, 2026-11-22 |
+| Capacity of one small server (2 API workers, 4 shared laptop cores) | 145–183 dashboard reads/s, p95 87–376 ms at 10–40 concurrent users, 0 errors; overload answered with `503` + `Retry-After`, never a hang | §13.12, RUNBOOK §10 |
 | Where Config C's time goes (local 3B) | p50 3.2 s per task, ~95 % of it the model; control layer alone (Config A) 0.13 s | §13.11 |
 | Schema | 29 tables, 107 CHECK constraints, 8 partial unique indexes | §1.7, Appendix C |
 | Tools behind the executor | 24 | §11.1 |

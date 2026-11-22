@@ -61,6 +61,33 @@ discount approvals...) and the internal `system` account. There are no demo user
   $DC exec api python -m app.admin create-admin --email second@company.com --name "Second Admin"
   ```
 
+### First day: from an empty install to the first sale
+
+Everything below is done in the dashboard; no command line. The same sequence runs in CI on every
+change (`frontend/e2e/first-sale.spec.ts`).
+
+1. **People.** As the administrator, open **Users** and add at least one sales rep and one finance
+   analyst (and managers, who approve refunds and discounts above the limits).
+2. **Products.** **Catalog → Import**: download the template, fill it from your price list
+   (`sku`, `name`, `unit_price` before GST, `is_physical` yes/no), save as CSV (UTF-8), choose the
+   file. Every row is checked first; nothing is imported until all rows are valid. A sales
+   manager or admin can also add and edit products one by one. Changing a price never changes
+   existing quotes or orders.
+3. **Customers.** **Customers → Import**: one row per contact; repeat the company name for more
+   contacts; `customer` = yes makes the company a customer (gets a customer number) with its
+   `payment_terms_days` (other than 30 needs a finance manager or admin). A name that looks like
+   an existing company is refused until you tick "these are different companies".
+4. **First sale** (a sales rep): **Sales → New lead** (pick the company and product) → in the
+   lead, **Score and qualify** → **Create opportunity** → build the quote from the catalog →
+   **Issue to customer** → **Customer accepted** (this creates the order; the worker invoices it).
+5. **Money** (finance): open the invoice (**Finance**) → **Record payment** (the customer and the
+   outstanding amount are filled in; enter the bank reference / UTR). The worker matches an
+   unambiguous payment to the invoice; anything ambiguous goes to the finance analysts'
+   **Escalations** queue.
+
+Tax invoices themselves come from your accounting software (Tally, Zoho): FlowOps tracks the
+amounts, payments, refunds and credits against them.
+
 ## 4. Everyday operation
 
 ```bash

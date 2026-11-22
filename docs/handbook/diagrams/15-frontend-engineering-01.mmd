@@ -1,8 +1,10 @@
 flowchart TB
-  U["Browser: React views"] --> Q["TanStack Query (server state: cache, refetch, pages)"]
-  Q --> C["api/client.ts (Bearer token, Idempotency-Key, problem+json → ApiError)"]
-  C --> P["Vite dev/preview proxy: /api → :8000 (one origin, no CORS)"]
-  P --> A["FastAPI: typed read models + the same executor for every write"]
+  U["Views (React) in AppShell: sidebar, search, user menu"] --> Q["TanStack Query: server state (cache, refetch, keyset pages, retries)"]
+  U --> F["useAction: one Idempotency-Key per submission"]
+  Q --> C["api/client.ts: Bearer token, problem+json → ApiError (code, request id, Retry-After)"]
+  F --> C
+  C --> E["Caddy (production) or Vite proxy (dev): /api → API, one origin"]
+  E --> A["FastAPI: typed read models; every write through the ToolExecutor"]
   A --> O["OpenAPI document"]
-  O -. "make frontend-types (openapi-typescript)" .-> T["src/api/schema.ts (generated types)"]
+  O -. "make frontend-types" .-> T["src/api/schema.ts (generated types)"]
   T -. "imported by" .-> U

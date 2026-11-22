@@ -5,7 +5,8 @@
 > hardening (failure matrix, payout crash points, guard sweep, log correlation,
 > `/metrics/summary`, module-boundary contracts, latency profile) are **Implemented · Tested**.
 > §13.9 traces every failure in the specification's list with its test; §13.11 explains what
-> Phase 7 found and fixed. Statuses were re-checked in the Phase 10 review.
+> Phase 7 found and fixed. Statuses were re-checked in the Phase 10 review. **Phase 11
+> (2026-11-22)** added overload behaviour, measured under load (§13.12, **Implemented · Tested**).
 
 ## 13.1 The reliability model in one paragraph
 
@@ -261,7 +262,63 @@ flowchart TB
 *Figure 13.2 — The layers a write passes after Phase 7. Each one protects what it owns, so removing
 the one above (as Config B does with the policy engine) cannot make the books wrong.*
 
-## 13.12 Interview questions for this chapter
+## 13.12 Overload: answer fast, never hang (Phase 11)
+
+The owner's request (2026-11-22): "when site is overloaded gives error and do not work properly,
+404, 403 etc". Before Phase 11 the API had rate limits but nothing else, and a check found four
+ways a busy or broken server failed badly:
+
+- an exhausted connection pool waited SQLAlchemy's default **30 s**, then raised its own
+  `TimeoutError`, which no handler mapped: a **500**;
+- the rate limiter's counters live in PostgreSQL and run in **middleware**, which sits outside
+  FastAPI's exception handlers, so a database outage there was a **bare 500**;
+- nothing capped concurrent requests, so a flood queued until clients timed out;
+- with the API stopped, Caddy answered a blank **502**.
+
+The answer is layers, each giving the same problem+json shape with `Retry-After` (so the
+dashboard can say "try again in N s", Chapter 15 §15.4):
+
+```mermaid
+flowchart LR
+  R["Request"] --> CY{"Caddy: API reachable within 5 s?"}
+  CY -- "no" --> E1["503 SERVICE_UNAVAILABLE, Retry-After 10"]
+  CY -- "yes" --> UV{"uvicorn: under 200 connections per worker?"}
+  UV -- "no" --> E2["plain 503, turned by Caddy into 503 OVERLOADED"]
+  UV -- "yes" --> G{"guard: a slot free within 2 s (32 per worker)?"}
+  G -- "no" --> E3["503 OVERLOADED, Retry-After 5"]
+  G -- "yes" --> RL{"rate limit (per user / IP)"}
+  RL -- "over" --> E4["429 RATE_LIMITED, Retry-After"]
+  RL -- "counters unavailable" --> E5["503 DEPENDENCY_UNAVAILABLE"]
+  RL -- "ok" --> H["handler: pool wait ≤ 5 s, statement ≤ 15 s, else 503"]
+```
+
+*Figure 13.3 — Where an overloaded or broken request is refused, and how it is answered.*
+
+**The concurrency guard** (`backend/app/api/overload.py`) is a semaphore per worker. A request
+that finds no free slot **waits briefly** (2 s, so a burst is absorbed), then gets `503 OVERLOADED`.
+Waiting a little and then refusing is the point: queueing forever turns overload into timeouts for
+everyone, refusing at once turns every burst into errors. Liveness and readiness probes skip the
+guard, so a busy server is not restarted by its own health check (§13.13, question 5).
+
+**Timeouts at the database.** `get_engine` sets `pool_timeout` (5 s) and, for the application role
+only, PostgreSQL's `statement_timeout` (15 s); migrations run as the owner and are not limited.
+A cancelled query is an `OperationalError` and a pool timeout a `TimeoutError`; both map to a 503.
+
+**Measured** (RUNBOOK §10; `scripts/load_test.py`; production Caddyfile, 2 API workers, everything
+on 4 shared laptop cores): 145–183 dashboard reads per second, p95 87–376 ms at 10–40 concurrent
+users, **0 errors**; 300 concurrent without back-off: 0 errors (requests queued under 2 s);
+with the guard deliberately set tiny, 161 requests refused as `503 OVERLOADED`, every one with
+`Retry-After`; with uvicorn's limit set to 3, 1,012 refusals turned into problem+json by Caddy.
+An 800-concurrent flood was limited by the load generator (one Python process on the same cores),
+not the server, whose own timings stayed under 2 s; that is stated, not hidden.
+
+Tests: `backend/tests/test_overload.py` (8: saturation and recovery, burst absorbed, pool
+exhaustion, statement timeout, every 503 has `Retry-After`, rate-limit store down). The
+pool-exhaustion test has a negative control: with its handler removed it fails. CI's production
+job stops the API container and checks the typed 503 while pages still load, and sends a body over
+1 MB to check the 413.
+
+## 13.13 Interview questions for this chapter
 
 1. *Why add jitter to exponential backoff?* Clients that failed at the same moment would otherwise
    retry at the same moments, synchronizing load spikes. Randomizing spreads them out.
@@ -290,3 +347,7 @@ the one above (as Config B does with the policy engine) cannot make the books wr
    rule that may change (approval limits, return window) and lives in the policy engine. An
    invariant must always hold (never refund more than was paid) and is enforced by the service and
    the database, so no caller can break it, even one with no policy layer.
+9. *What should an overloaded API do?* Answer fast and honestly: a short wait for a slot absorbs
+   bursts, then `503` with `Retry-After`, not a hang; clients back off by the header. Put timeouts
+   on everything that can wait (pool, statements, upstream dial), and check that errors raised in
+   middleware are mapped too, since exception handlers do not cover middleware.

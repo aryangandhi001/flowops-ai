@@ -8,6 +8,23 @@ the product day to day.
 
 Each finding was checked against the code on `main` at `f9369f2`.
 
+## Status after Phase 11 (2026-11-22, branch `phase-11-production-gaps`)
+
+| # | Status | Where it was fixed and how it is checked |
+|---|---|---|
+| P1 | **Fixed** (opening balances not built: open invoices still come only from FlowOps' own orders) | Products, companies, contacts, customers as human-only tools; CSV imports, all or nothing (`1c057d2`). CI's production job runs the first sale on a fresh install in a real browser: imports, lead → paid invoice (`first-sale.spec.ts`, `cf5fb7e`) |
+| P2 | Open: Phase 12 (manual payout mode, owner's decision) | — |
+| P3 | **Fixed** | Design system, every view rebuilt, phone layouts, en-IN formats, readable timeline and audit (`c0297b0`); axe 0 serious/critical; 31 screenshots on realistic data (`406ede6`) |
+| P4 | Decided: invoices come from the accounting software; import/sync is later work | — |
+| P5 | Open: Phase 12 | — |
+| P6 | **Fixed** by guided forms for every step of the sale, pickers instead of typed numbers; free text secondary (`c0297b0`) | `first-sale.spec.ts` uses forms only |
+| P7 | Open: Phase 12 | — |
+| P8 | **Fixed** (the `v1.0.0` tag is created when this phase merges, with the owner's OK) | Version 1.0.0 in `/healthz` and the user menu, CHANGELOG, tag-based upgrade and rollback in RUNBOOK §7 (`de82eda`) |
+| P9 | **Fixed** | Dependabot; CI job `security`: pip-audit, npm audit, Trivy on both images (`de82eda`) |
+| P10, P11, P13 | Open: later | — |
+| P12 | **Partly fixed**: load test, statement timeout and pool timeout with numbers in RUNBOOK §10; workflow runs still execute inside the HTTP request | `5d4ff14` |
+| P14 | **Fixed** | One error model and per-status states, restart-safe sessions, one idempotency key per submission (`c0297b0`, `5d4ff14`); concurrency guard, timeouts, Caddy error handling, `Retry-After` on every 503; `test_overload.py`; CI stops the API and checks the typed 503 |
+
 ## Blockers: a business cannot run on it yet
 
 | # | Gap | Evidence | What "fixed" means |

@@ -190,7 +190,9 @@ internet ──80/443──> caddy ──/api/*──> api (uvicorn, 2 workers) 
 | Data | `migrate` runs on every start: Alembic, checkpoint tables, and `seed --policies-only` (business policies and the `system` account; **no demo world**). Accounts come from the first-admin prompt and the Users page | `app/seed/` |
 | Backups | `backup` service: `pg_dump -Fc` daily at `FLOWOPS_BACKUP_TIME`, archive listing check, files root-only, 14-day rotation, prunes old rate-limit rows (as the owner; the app role cannot delete). `backup.sh verify` restores a dump into a scratch database and checks it | `deploy/backup.sh` |
 | Restore | `deploy/restore.sh FILE`: confirm, stop api + worker, drop and restore the database, re-run migrations, start, wait healthy | `deploy/restore.sh` |
-| Operations | Install, users, logs, health, backups off the server, restore, upgrades, secret rotation, enabling a model, and what the deployment does not do | `deploy/RUNBOOK.md` |
+| Overload and outages (Phase 11) | Caddy retries a restarting API for 5 s, answers `503 SERVICE_UNAVAILABLE` (problem+json, `Retry-After`) when it stays down, `413` over 1 MB, a branded page for other errors, and turns uvicorn's plain 503 (`--limit-concurrency 200`) into problem+json; the API's concurrency guard, pool and statement timeouts (§13.12). Capacity measured with `scripts/load_test.py` | `deploy/Caddyfile`, RUNBOOK §10 |
+| Releases (Phase 11) | Version 1.0.0 in `/healthz` and the user menu; `CHANGELOG.md`; upgrades and rollbacks by release tag (RUNBOOK §7); Dependabot; CI job `security` (pip-audit, npm audit, Trivy on both images) | `.github/` |
+| Operations | Install, first day (users, catalog, customers), logs, health, backups off the server, restore, upgrades, secret rotation, enabling a model, capacity and overload, and what the deployment does not do | `deploy/RUNBOOK.md` |
 
 **How it is verified (CI job `production`, every push).** The runner installs with
 `./deploy/install.sh` non-interactively (domain `localhost`), checks `deploy/.env` is mode 600 and
@@ -200,7 +202,11 @@ API/DB/admin ports closed, dev sign-in absent, wrong password refused, admin sig
 forced to change a temporary password and the old token revoked, role-limited reads, a direct
 action and a workflow run, deactivation revoking the token at once, the audit chain verifying,
 and the login rate limit answering 429 with `Retry-After`). Then the Playwright browser tests run
-against the same stack (screenshots uploaded). Then the restore drill: back up, verify the dump in
+against the same stack (screenshots uploaded): the 11 dashboard flows and, since Phase 11, **the
+first sale on this fresh install** (`first-sale.spec.ts`: CSV imports, a rep takes a lead to an
+accepted quote, finance invoices and records the payment, the worker marks the invoice paid). Then
+the edge-error check: the API container is stopped and `/api` must answer a typed 503 with
+`Retry-After` while the dashboard still loads; after it restarts, a 1.1 MB body must get `413`. Then the restore drill: back up, verify the dump in
 a scratch database, create a user *after* the backup, restore, and check that the smoke's ticket is
 there, the later user is gone and the audit chain still verifies; then sign in again. Finally the
 installer is re-run and must leave `deploy/.env` unchanged. The first push passed all of it.
@@ -210,8 +216,9 @@ command). High availability (one server by decision: a server failure means a re
 most a day unless dumps are taken more often or WAL archiving is added). Single sign-on and email
 delivery (accounts are admin-managed; resets go through an admin). Off-server backup copies are
 the operator's job (`rsync`/`rclone` example in the runbook). Monitoring beyond `/healthz` and the
-JSON logs (an uptime monitor is suggested). Image digests are not pinned and images are not
-scanned. The payout gateway is simulated (§18.2).
+JSON logs (an uptime monitor is suggested; alerts are Phase 12). Images are scanned by Trivy in
+CI, but their digests are not pinned. The payout gateway is simulated; Phase 12 adds a manual
+payout mode in which finance pays from the bank and enters the UTR (§18.2).
 
 ## 17.8 Common problems and fixes
 

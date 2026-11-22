@@ -1,0 +1,11 @@
+flowchart LR
+  R["Request"] --> CY{"Caddy: API reachable within 5 s?"}
+  CY -- "no" --> E1["503 SERVICE_UNAVAILABLE, Retry-After 10"]
+  CY -- "yes" --> UV{"uvicorn: under 200 connections per worker?"}
+  UV -- "no" --> E2["plain 503, turned by Caddy into 503 OVERLOADED"]
+  UV -- "yes" --> G{"guard: a slot free within 2 s (32 per worker)?"}
+  G -- "no" --> E3["503 OVERLOADED, Retry-After 5"]
+  G -- "yes" --> RL{"rate limit (per user / IP)"}
+  RL -- "over" --> E4["429 RATE_LIMITED, Retry-After"]
+  RL -- "counters unavailable" --> E5["503 DEPENDENCY_UNAVAILABLE"]
+  RL -- "ok" --> H["handler: pool wait ≤ 5 s, statement ≤ 15 s, else 503"]

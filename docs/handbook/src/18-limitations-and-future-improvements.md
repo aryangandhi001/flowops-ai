@@ -52,6 +52,14 @@ the table). SAL-040 and retrieval-not-in-prompts remain, on purpose.
 | Retrieved policy text is not used in prompts | Phase 5 kept explanations template- and fact-based; the benchmark comparison relies on retrieval being unused | Explanations cannot cite policy wording | Yes | Put top-k reviewed chunks with citations into `explain` (Ch. 7 §7.9), then re-measure | Moderate; needs a new benchmark run |
 | Benchmark run with one local 3B model; A's citable run from an older commit | 4 GB GPU; each held-out split can be used clean only once (D6) | The C vs B gap may shrink with a stronger model; A vs C (10.7 points) carries a commit caveat | Yes, stated beside every result | A fresh held-out set, then B and C on a stronger model and A re-run on the same commit | Writing ~120 new scenarios; GPU time |
 
+**Resolved on 2026-11-22 (Phase 11, production gaps).** A fresh install can now create products
+and customers (CSV imports) and sell from lead to paid invoice with guided forms, checked in CI in
+a real browser; the dashboard was rebuilt to a professional standard (Chapter 15); overload and
+outages give fast typed answers (§13.12); releases are versioned and dependencies scanned. Still
+open, in the owner's order: manual payout mode (refunds are paid by finance from the bank and the
+UTR recorded; the simulator stays for development), email notifications, alerting (Phase 12);
+then data retention, MFA, opening balances, off-site backups.
+
 **Resolved on 2026-11-22 (production-readiness pass, PR #2).** The final review's minor items
 M2-M6, M8 and M9 were fixed, not just recorded: production deployment stack (M2), real-browser tests
 and screenshots (M3), escalation resolution (M4), password sign-in and rate limiting (M5),
@@ -97,14 +105,17 @@ new refund).
 No MFA or single sign-on; owner credentials are powerful and live in `deploy/.env` on the server
 (mode 600, root-only) and in the development `.env`; ticket text typed by customers may contain PII
 that will reach an LLM once one is enabled (redaction can only mask known patterns); image digests
-are not pinned or scanned. See the residual-risk column of Chapter 14 §14.5.
+are not pinned (images are scanned by Trivy in CI since Phase 11). See the residual-risk column of
+Chapter 14 §14.5.
 
 ## 18.6 Scalability concerns
 
-Not measured yet (no load tests). Expected first bottlenecks, by reasoning rather than
-measurement: LLM latency per run, held HTTP workers under synchronous execution, audit-insert
-serialization on a single chain, and outbox polling frequency. Each has a stated trigger for change
-(Chapter 2 §2.13).
+**Measured for reads since Phase 11** (§13.12, RUNBOOK §10): one small server with 2 API workers
+answered 145–183 dashboard reads per second at 10–40 concurrent users with p95 under 400 ms, and
+refused overload with `503` + `Retry-After` instead of hanging. Not measured: write-heavy load and
+workflow runs at volume. Expected bottlenecks there, by reasoning: LLM latency per run, HTTP
+workers held by synchronous run execution, audit-insert serialization on a single chain, and
+outbox polling frequency. Each has a stated trigger for change (Chapter 2 §2.13).
 
 ## 18.7 Future improvements and production evolution
 

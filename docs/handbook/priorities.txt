@@ -199,7 +199,8 @@
 13.9 R
 13.10 M ToolExecutor as reliability core
 13.11 M  what Phase 7 found and fixed
-13.12 G
+13.12 M  overload: answer fast, never hang (Phase 11)
+13.13 G
 
 14.1 M  LLM on the untrusted side
 14.2 M  defence in depth
@@ -213,16 +214,19 @@
 14.10 G
 
 15.1 M  what the dashboard is for
-15.2 M  architecture, server vs UI state
+15.2 M  architecture, design system, server vs UI state
 15.3 M  types generated from the API
-15.4 G
-15.5 M  the run timeline
-15.6 G
-15.7 G  dev sign-in; business vs security time
-15.8 G
-15.9 M  how it was tested (and what not)
+15.4 M  API client: one key per submission, retries, the error model
+15.5 M  guided forms first
+15.6 M  the run timeline
+15.7 G
+15.8 G  sessions survive restarts; business vs security time
+15.9 G
 15.10 G
-15.11 G
+15.11 M  how it was tested
+15.12 G
+15.13 G
+15.14 G
 
 16.1 R  versions
 16.2 G
