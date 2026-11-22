@@ -406,9 +406,11 @@ def test_activity_and_audit_name_people_and_records(client: TestClient, db: Sess
                     {"decision": "approve"})
     assert decided.status_code == 200, decided.text
 
-    texts = [r["request_text"] for r in _get(client, db, REP, "/workflow-runs").json()["items"]]
-    assert {"qualify lead · Kaveri Textiles", "create opportunity · Kaveri Textiles",
-            "draft a quote · Kaveri Textiles"} <= set(texts)
+    runs = _get(client, db, REP, "/workflow-runs").json()["items"]
+    texts = [r["request_text"] for r in runs]
+    assert {"create lead · Kaveri Textiles", "qualify lead · Kaveri Textiles",
+            "create opportunity · Kaveri Textiles", "draft a quote · Kaveri Textiles"} <= set(texts)
+    assert {r["workflow_type"] for r in runs if r["system_config"] == "direct"} == {"sales"}
 
     rows = _get(client, db, ADMIN, "/audit-logs", limit=200).json()["items"]
     by_action = {r["action"]: r for r in rows}

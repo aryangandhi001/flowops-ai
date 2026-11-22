@@ -22,7 +22,7 @@ from app.core.canonical import sha256_hex, to_jsonable
 from app.core.clock import Clock
 from app.core.errors import ConflictError, IdempotencyKeyReusedError
 from app.models import User, WorkflowRun
-from app.models.enums import RunChannel, RunStatus, SystemConfig, ToolExecutionStatus
+from app.models.enums import RunChannel, RunStatus, SystemConfig, ToolExecutionStatus, WorkflowType
 from app.policies.engine import load_active_policies
 from app.services.execution.states import RUN
 from app.tools.executor import ToolExecutor, ToolOutcome
@@ -58,6 +58,22 @@ def _outcome_dict(out: ToolOutcome) -> dict[str, Any]:
     return body
 
 
+# The business area of each direct action, so the Activity list can say Sales / Support / Finance
+# for form actions as it does for free-text runs (escalation work belongs to no single area).
+_AREA: dict[str, WorkflowType] = {
+    **dict.fromkeys(("create_lead", "qualify_lead", "create_opportunity", "create_quote",
+                     "issue_quote", "accept_quote", "create_product", "update_product",
+                     "import_products", "create_company", "update_company", "create_contact",
+                     "update_contact", "create_customer", "update_customer",
+                     "import_companies"), WorkflowType.SALES),
+    **dict.fromkeys(("create_ticket", "classify_ticket", "resolve_ticket",
+                     "create_replacement_order"), WorkflowType.SUPPORT),
+    **dict.fromkeys(("request_refund", "process_refund", "settle_refund", "reject_refund",
+                     "record_payment", "allocate_payment", "flag_payment", "generate_invoice",
+                     "issue_credit_note", "reconcile_invoice"), WorkflowType.FINANCE),
+}
+
+
 def run_direct_action(*, request: Request, session: Session, actor: User, clock: Clock,
                       executor: ToolExecutor, tool: str, args: dict[str, Any],
                       summary: str) -> JSONResponse:
@@ -77,6 +93,7 @@ def run_direct_action(*, request: Request, session: Session, actor: User, clock:
 
     run = WorkflowRun(id=uuid.uuid4(), idempotency_key=key, request_hash=request_hash,
                       actor_user_id=actor.id, system_config=SystemConfig.DIRECT,
+                      workflow_type=_AREA.get(tool),
                       channel=RunChannel.API, request_text=summary[:4000],
                       request_payload=to_jsonable({"tool": tool, "args": args}),
                       status=RunStatus.RECEIVED, started_at=clock.now())

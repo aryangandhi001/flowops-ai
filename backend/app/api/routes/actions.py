@@ -50,7 +50,9 @@ def _act(request: Request, session: Any, user: Any, clock: Any, executor: ToolEx
 @router.post("/sales/leads", **TYPED)
 def create_lead(request: Request, body: JsonBody, session: UnitSessionDep, user: CurrentUser,
                 clock: ClockDep, executor: DirectExecutorDep) -> JSONResponse:
-    return _act(request, session, user, clock, executor, "create_lead", body, "create lead")
+    company = str(body.get("company_name") or "").strip()[:120]
+    return _act(request, session, user, clock, executor, "create_lead", body,
+                f"create lead · {company}" if company else "create lead")
 
 
 @router.post("/sales/quotes/{quote_number}/accept", **TYPED)
@@ -63,7 +65,9 @@ def accept_quote(quote_number: str, request: Request, session: UnitSessionDep,
 @router.post("/support/tickets", **TYPED)
 def create_ticket(request: Request, body: JsonBody, session: UnitSessionDep, user: CurrentUser,
                   clock: ClockDep, executor: DirectExecutorDep) -> JSONResponse:
-    return _act(request, session, user, clock, executor, "create_ticket", body, "create ticket")
+    subject = str(body.get("subject") or "").strip()[:120]
+    return _act(request, session, user, clock, executor, "create_ticket", body,
+                f"open ticket · {subject}" if subject else "create ticket")
 
 
 @router.post("/finance/payments", **TYPED)
