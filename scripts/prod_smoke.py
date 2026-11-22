@@ -95,7 +95,9 @@ for port, what in ((8000, "API"), (5432, "PostgreSQL"), (2019, "Caddy admin")):
 check("interactive API docs are not served", "swagger" not in str(call("GET", "/docs")[2]).lower())
 check("readiness probe stays internal", "revision" not in str(call("GET", "/readyz")[2]))
 s, _, cfg = call("GET", "/api/v1/auth/config")
-check("auth config: password only", cfg == {"password_login": True, "dev_login": False}, cfg)
+check("auth config: password only, version reported",
+      isinstance(cfg, dict) and cfg.get("password_login") is True
+      and cfg.get("dev_login") is False and bool(cfg.get("version")), cfg)
 s, _, _ = call("POST", "/api/v1/auth/dev-token", body={"email": ADMIN_EMAIL})
 check("development sign-in is absent (404)", s == 404, s)
 
@@ -152,12 +154,19 @@ s, _, chain = call("GET", "/api/v1/audit-logs/verify", admin)
 check("audit chain verifies", s == 200 and isinstance(chain, dict) and chain.get("valid") is True,
       chain)
 
-# 8. login rate limit (last: it uses up this IP's login budget for a minute)
-codes = [login("nobody@example.com", "wrong wrong wrong")[0] for _ in range(12)]
-s, h, body = call("POST", "/api/v1/auth/login",
-                  body={"email": "nobody@example.com", "password": "wrong wrong wrong"})
+# 8. login rate limit (last: it uses up this IP's login budget for a minute). The limit counts
+# per fixed one-minute window, so 13 attempts can straddle a boundary (7 + 6) and never exceed 10;
+# any 21 attempts made within two windows put at least 11 into one of them.
+codes: list[int] = []
+s, h = 0, {}
+for _ in range(21):
+    s, h, body = call("POST", "/api/v1/auth/login",
+                      body={"email": "nobody@example.com", "password": "wrong wrong wrong"})
+    codes.append(s)
+    if s == 429:
+        break
 check("login is rate limited (429 + Retry-After)", s == 429 and "retry-after" in h,
-      f"{codes} -> {s}")
+      f"{codes}")
 
 out = os.environ.get("FLOWOPS_SMOKE_OUT")
 if out and ticket:
