@@ -13,6 +13,7 @@ from app.models.finance import (
     Invoice,
     Payment,
     PaymentAllocation,
+    RefundPayout,
     RefundRequest,
     SimGatewayPayout,
 )
@@ -62,6 +63,7 @@ __all__ = [
     "Quote",
     "QuoteLine",
     "RateLimitBucket",
+    "RefundPayout",
     "RefundRequest",
     "SimGatewayPayout",
     "SupportTicket",

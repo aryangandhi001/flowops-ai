@@ -139,6 +139,16 @@ class GatewayPayoutStatus(StrEnum):
     FAILED = "failed"
 
 
+class PayoutMethod(StrEnum):
+    """How finance paid a refund from the bank (manual payout mode, gap P2)."""
+    NEFT = "neft"
+    RTGS = "rtgs"
+    IMPS = "imps"
+    UPI = "upi"
+    CHEQUE = "cheque"
+    OTHER = "other"
+
+
 # --- Governance ----------------------------------------------------------------------------
 
 class PolicyDomain(StrEnum):
@@ -182,6 +192,7 @@ class EscalationReason(StrEnum):
     VERIFICATION_FAILED = "verification_failed"
     SUSPICIOUS_INPUT = "suspicious_input"
     EVENT_DEAD_LETTERED = "event_dead_lettered"
+    PAYOUT_OVERDUE = "payout_overdue"          # manual payout mode: approved, not paid (0005)
 
 
 class EscalationStatus(StrEnum):

@@ -43,6 +43,10 @@ x-app-env: &app-env
   FLOWOPS_DB_MAX_OVERFLOW: ${FLOWOPS_DB_MAX_OVERFLOW:-5}
   FLOWOPS_DB_POOL_TIMEOUT_SECONDS: ${FLOWOPS_DB_POOL_TIMEOUT_SECONDS:-5}
   FLOWOPS_DB_STATEMENT_TIMEOUT_MS: ${FLOWOPS_DB_STATEMENT_TIMEOUT_MS:-15000}
+  # Refunds: finance pays from the bank and records the UTR in Finance > Refunds (RUNBOOK
+  # "Payouts to make"). FlowOps itself moves no money; the API refuses to start in simulated mode.
+  FLOWOPS_PAYOUT_MODE: manual
+  FLOWOPS_PAYOUT_OVERDUE_HOURS: ${FLOWOPS_PAYOUT_OVERDUE_HOURS:-48}
   # No model at first: Config A rules and Config C's rule fallbacks. To add one later, set these
   # three (e.g. anthropic + claude-sonnet-5-5 + key) and run `up -d` again.
   FLOWOPS_LLM_PROVIDER: ${FLOWOPS_LLM_PROVIDER:-none}

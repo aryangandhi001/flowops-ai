@@ -47,7 +47,7 @@ def test_healthz(client: TestClient) -> None:
 
 def test_readyz_when_migrated(client: TestClient) -> None:
     body = client.get("/readyz").json()
-    assert body["status"] == "ready" and body["revision"] == "0004"
+    assert body["status"] == "ready" and body["revision"] == "0005"
 
 
 def test_readyz_reports_wrong_revision(owner_db: Session, settings: Settings) -> None:
@@ -56,7 +56,7 @@ def test_readyz_reports_wrong_revision(owner_db: Session, settings: Settings) ->
     app.dependency_overrides[get_session] = lambda: owner_db
     with TestClient(app) as c:
         body = _assert_problem(c.get("/readyz"), 503, "DEPENDENCY_UNAVAILABLE")
-    assert body["current_revision"] == "stale" and body["expected_revision"] == "0004"
+    assert body["current_revision"] == "stale" and body["expected_revision"] == "0005"
 
 
 # --- dev token and /me -------------------------------------------------------------------------

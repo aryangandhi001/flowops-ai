@@ -113,6 +113,13 @@ ROUTES: dict[tuple[str, str], Rule] = {
         "/api/v1/finance/refunds/RF-1001/process", "sales.rep1"),
     ("POST", "/api/v1/finance/refunds/{refund_number}/settle"): Rule(
         "/api/v1/finance/refunds/RF-1001/settle", "sales.rep1"),
+    ("POST", "/api/v1/finance/refunds/{refund_number}/payout"): Rule(
+        "/api/v1/finance/refunds/RF-1001/payout", "sales.rep1",
+        {"reference": "HDFCN52026102012345678", "method": "neft", "amount": "10.00",
+         "paid_on": "2026-10-20"}),
+    ("POST", "/api/v1/finance/refunds/{refund_number}/payout/correction"): Rule(
+        "/api/v1/finance/refunds/RF-1001/payout/correction", "finance.analyst1",
+        {"reference": "HDFCN52026102012345678", "reason": "digits swapped"}),
     # --- Phase 11: master data, search, details, the guided sales pipeline -----------------------
     ("GET", "/api/v1/catalog/products"): Rule("/api/v1/catalog/products", None,
                                               why="all staff: sales.read"),

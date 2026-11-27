@@ -60,7 +60,8 @@ def _policy(settings: Settings) -> accounts.LoginPolicy:
 
 @router.get("/auth/config", response_model=AuthConfig)
 def auth_config(settings: SettingsDep) -> AuthConfig:
-    return AuthConfig(password_login=True, dev_login=settings.env != "prod", version=__version__)
+    return AuthConfig(password_login=True, dev_login=settings.env != "prod", version=__version__,
+                      payout_mode=settings.payout_mode)
 
 
 @router.post("/auth/login", response_model=TokenResponse)

@@ -36,6 +36,7 @@ from app.models.enums import (
     InvoiceStatus,
     PaymentMethod,
     PaymentStatus,
+    PayoutMethod,
     ReconciliationStatus,
     RefundStatus,
 )
@@ -213,3 +214,26 @@ class SimGatewayPayout(IdPk, CreatedAt, Base):
     gateway_reference: Mapped[str] = mapped_column(String(64), unique=True)
 
     __table_args__ = (CheckConstraint("amount > 0", name="amount_positive"),)
+
+
+class RefundPayout(IdPk, CreatedAt, Base):
+    """A refund paid by finance from the bank, outside FlowOps (manual payout mode, gap P2).
+
+    Written once by ``record_refund_payout``. The application role may insert and read rows and
+    update **only** ``reference`` (a column-level grant, migration 0005): amount, refund and date
+    cannot change once recorded, and nothing can be deleted. A UTR is unique: one bank transfer
+    cannot settle two refunds. A mistyped UTR is corrected by a finance manager with
+    ``correct_refund_payout_reference``, which keeps the old value in the audit trail."""
+
+    __tablename__ = "refund_payouts"
+
+    refund_request_id: Mapped[int] = mapped_column(ForeignKey("refund_requests.id"), unique=True)
+    reference: Mapped[str] = mapped_column(String(32), unique=True)
+    method: Mapped[PayoutMethod] = enum_column(PayoutMethod, "method")
+    amount: Mapped[Decimal]
+    paid_on: Mapped[dt.date] = mapped_column(Date)
+    recorded_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    note: Mapped[str | None] = mapped_column(String(500))
+
+    __table_args__ = (CheckConstraint("amount > 0", name="amount_positive"),)
+

@@ -136,6 +136,7 @@ CHECK_CASES: list[Case] = [
     ("ck_refund_requests_processed_has_gateway_ref",   # "issued" without proof of payout
      lambda s: f.make_refund(s, status=RefundStatus.PROCESSED)),
     ("ck_sim_gateway_payouts_amount_positive", lambda s: f.make_payout(s, amount=D("0"))),
+    ("ck_refund_payouts_amount_positive", lambda s: f.make_refund_payout(s, amount=D("0"))),
     # governance
     ("ck_business_policies_version_positive", lambda s: f.make_policy(s, version=0)),
     ("ck_approval_requests_payload_hash_sha256", lambda s: f.make_approval(s, payload_hash="xyz")),

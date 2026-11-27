@@ -39,6 +39,7 @@ from app.models import (
     Product,
     Quote,
     QuoteLine,
+    RefundPayout,
     RefundRequest,
     SimGatewayPayout,
     SupportTicket,
@@ -57,6 +58,7 @@ from app.models.enums import (
     LlmPurpose,
     OrderType,
     PaymentMethod,
+    PayoutMethod,
     PolicyDomain,
     RunChannel,
     StepStatus,
@@ -239,6 +241,15 @@ def make_payout(s: Session, **o: Any) -> SimGatewayPayout:
     return _add(s, SimGatewayPayout(**{  # type: ignore[no-any-return]
         "idempotency_key": f"payout:RF-T{i}", "refund_number": f"RF-T{i}", "amount": D("100.00"),
         "status": GatewayPayoutStatus.SUCCEEDED, "gateway_reference": f"GW-{i}"} | o))
+
+
+def make_refund_payout(s: Session, **o: Any) -> RefundPayout:
+    """A bank payout recorded for a refund (manual payout mode)."""
+    if "refund_request_id" not in o:
+        o["refund_request_id"] = make_refund(s).id
+    return _add(s, RefundPayout(**{  # type: ignore[no-any-return]
+        "reference": f"UTR{unique():012d}", "method": PayoutMethod.NEFT, "amount": D("100.00"),
+        "paid_on": dt.date(2026, 10, 20), "recorded_by": user_id(s)} | o))
 
 
 def make_policy(s: Session, **o: Any) -> BusinessPolicy:

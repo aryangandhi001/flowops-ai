@@ -98,6 +98,25 @@ def settle_refund(refund_number: str, request: Request, session: UnitSessionDep,
                 {"refund_number": refund_number}, f"settle refund {refund_number}")
 
 
+@router.post("/finance/refunds/{refund_number}/payout", **TYPED)
+def record_refund_payout(refund_number: str, request: Request, body: JsonBody,
+                         session: UnitSessionDep, user: CurrentUser, clock: ClockDep,
+                         executor: DirectExecutorDep) -> JSONResponse:
+    """Manual payout mode: finance paid the refund from the bank; record the UTR."""
+    return _act(request, session, user, clock, executor, "record_refund_payout",
+                {**body, "refund_number": refund_number}, f"record payout {refund_number}")
+
+
+@router.post("/finance/refunds/{refund_number}/payout/correction", **TYPED)
+def correct_refund_payout_reference(refund_number: str, request: Request, body: JsonBody,
+                                    session: UnitSessionDep, user: CurrentUser, clock: ClockDep,
+                                    executor: DirectExecutorDep) -> JSONResponse:
+    """A finance manager corrects a mistyped bank reference, with a reason (audited)."""
+    return _act(request, session, user, clock, executor, "correct_refund_payout_reference",
+                {**body, "refund_number": refund_number},
+                f"correct payout reference {refund_number}")
+
+
 @router.post("/escalations/{escalation_id}/acknowledge", **TYPED)
 def acknowledge_escalation(escalation_id: int, request: Request, body: JsonBody,
                            session: UnitSessionDep, user: CurrentUser, clock: ClockDep,

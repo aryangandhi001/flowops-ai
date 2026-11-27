@@ -37,6 +37,7 @@ class AuthConfig(BaseModel):
     password_login: bool
     dev_login: bool
     version: str
+    payout_mode: str = "simulated"   # "manual" in production: finance records bank payouts
 
 
 class UserRead(BaseModel):

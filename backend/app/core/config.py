@@ -66,6 +66,12 @@ class Settings(BaseSettings):
     db_statement_timeout_ms: int = Field(default=15_000, ge=0) # app role only; 0 = no limit
     retry_after_seconds: int = Field(default=5, ge=1)          # sent with every 503
 
+    # Refund payouts (Phase 12, gap P2). "simulated" pays into a stand-in provider (development,
+    # tests, the benchmark); "manual" means finance pays from the bank and records the UTR.
+    # Production refuses "simulated": a refund would be marked paid while no money moved.
+    payout_mode: Literal["simulated", "manual"] = "simulated"
+    payout_overdue_hours: int = Field(default=48, ge=1)        # then one escalation to finance
+
     # LLM (Phase 4)
     llm_provider: Literal["none", "scripted", "openai_compatible", "anthropic"] = "none"
     # Dev/test only: pin the API clock, e.g. to the seed world's date (2026-10-20T10:00:00+00:00),
@@ -108,6 +114,9 @@ class Settings(BaseSettings):
                 raise ValueError(f"set real values for {', '.join(placeholders)} in production")
             if self.llm_provider == "scripted":
                 raise ValueError("FLOWOPS_LLM_PROVIDER=scripted is a test double, not for prod")
+            if self.payout_mode == "simulated":
+                raise ValueError("FLOWOPS_PAYOUT_MODE=simulated is not for prod: refunds would be "
+                                 "marked paid while no money moved; set it to manual")
         return self
 
     @model_validator(mode="after")

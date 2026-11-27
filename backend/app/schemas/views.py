@@ -291,6 +291,17 @@ class InvoiceRow(_Row):
     reconciliation_status: str
 
 
+class RefundPayoutView(_Row):
+    """A refund paid from the bank and recorded by finance (manual payout mode, gap P2)."""
+    reference: str
+    method: str
+    amount: Money
+    paid_on: dt.date
+    note: str | None
+    recorded_by_name: str
+    created_at: dt.datetime
+
+
 class RefundRow(_Row):
     id: int
     refund_number: str
@@ -303,6 +314,10 @@ class RefundRow(_Row):
     failure_reason: str | None
     created_at: dt.datetime
     processed_at: dt.datetime | None
+    # Manual payout mode: approved (processing) and nobody has recorded paying it from the bank.
+    # Always false in simulated mode, where `processing` means the reconciler will finish it.
+    awaiting_payout: bool = False
+    payout: RefundPayoutView | None = None
 
 
 class CreditNoteRow(_Row):

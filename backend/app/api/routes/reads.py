@@ -14,10 +14,10 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import Select, and_, or_, select
+from sqlalchemy import Select, and_, false, or_, select
 from sqlalchemy.orm import aliased
 
-from app.api.deps import CurrentUser, SessionDep, require_permission
+from app.api.deps import CurrentUser, SessionDep, SettingsDep, require_permission
 from app.api.labels import audit_rows
 from app.core.config import REPO_ROOT
 from app.core.errors import ForbiddenError, NotFoundError, ValidationFailedError
@@ -36,10 +36,13 @@ from app.models import (
     Product,
     Quote,
     QuoteLine,
+    RefundPayout,
     RefundRequest,
     SupportTicket,
+    User,
     WorkflowRun,
 )
+from app.models.enums import RefundStatus
 from app.schemas.views import (
     AuditRow,
     CreditNoteRow,
@@ -53,6 +56,7 @@ from app.schemas.views import (
     Page,
     QuoteDetail,
     QuoteRow,
+    RefundPayoutView,
     RefundRow,
     ReportDetail,
     ReportSummary,
@@ -266,16 +270,33 @@ def list_invoices(session: SessionDep, limit: Limit = 50, cursor: Cursor = None,
 
 @router.get("/finance/refunds", response_model=Page[RefundRow],
             dependencies=[_reader(Permission.FINANCE_READ)])
-def list_refunds(session: SessionDep, limit: Limit = 50, cursor: Cursor = None,
-                 q: Search = None, status: Status = None) -> Page[RefundRow]:
-    query = select(RefundRequest, Invoice.invoice_number, SupportTicket.ticket_number) \
+def list_refunds(session: SessionDep, settings: SettingsDep, limit: Limit = 50,
+                 cursor: Cursor = None, q: Search = None, status: Status = None,
+                 due: Annotated[bool, Query(description="only refunds waiting for a bank "
+                                            "payout (manual payout mode)")] = False,
+                 ) -> Page[RefundRow]:
+    manual = settings.payout_mode == "manual"
+    query = select(RefundRequest, Invoice.invoice_number, SupportTicket.ticket_number,
+                   RefundPayout, User.display_name) \
         .join(Invoice, RefundRequest.invoice_id == Invoice.id) \
-        .outerjoin(SupportTicket, RefundRequest.ticket_id == SupportTicket.id)
-    query = _filter(query, q, (RefundRequest.refund_number, Invoice.invoice_number),
-                RefundRequest.status, status)
-    return _page(session, query, RefundRequest.id, cursor, limit,
-                 lambda r: RefundRow.model_validate(
-                     {**_cols(r[0]), "invoice_number": r[1], "ticket_number": r[2]}))
+        .outerjoin(SupportTicket, RefundRequest.ticket_id == SupportTicket.id) \
+        .outerjoin(RefundPayout, RefundPayout.refund_request_id == RefundRequest.id) \
+        .outerjoin(User, RefundPayout.recorded_by == User.id)
+    query = _filter(query, q, (RefundRequest.refund_number, Invoice.invoice_number,
+                               RefundPayout.reference), RefundRequest.status, status)
+    if due:
+        query = query.where(RefundRequest.status == RefundStatus.PROCESSING,
+                            RefundPayout.id.is_(None)) if manual else query.where(false())
+
+    def row(r: Any) -> RefundRow:
+        payout = None if r[3] is None else RefundPayoutView.model_validate(
+            {**_cols(r[3]), "recorded_by_name": r[4]})
+        return RefundRow.model_validate({
+            **_cols(r[0]), "invoice_number": r[1], "ticket_number": r[2], "payout": payout,
+            "awaiting_payout": manual and r[3] is None
+            and r[0].status == RefundStatus.PROCESSING})
+
+    return _page(session, query, RefundRequest.id, cursor, limit, row)
 
 
 @router.get("/finance/credit-notes", response_model=Page[CreditNoteRow],

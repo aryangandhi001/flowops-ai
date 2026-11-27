@@ -448,6 +448,11 @@
       "title": "Password Login",
       "type": "boolean"
      },
+     "payout_mode": {
+      "default": "simulated",
+      "title": "Payout Mode",
+      "type": "string"
+     },
      "version": {
       "title": "Version",
       "type": "string"
@@ -2743,11 +2748,69 @@
     "title": "Rate",
     "type": "object"
    },
+   "RefundPayoutView": {
+    "description": "A refund paid from the bank and recorded by finance (manual payout mode, gap P2).",
+    "properties": {
+     "amount": {
+      "title": "Amount",
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "method": {
+      "title": "Method",
+      "type": "string"
+     },
+     "note": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Note"
+     },
+     "paid_on": {
+      "format": "date",
+      "title": "Paid On",
+      "type": "string"
+     },
+     "recorded_by_name": {
+      "title": "Recorded By Name",
+      "type": "string"
+     },
+     "reference": {
+      "title": "Reference",
+      "type": "string"
+     }
+    },
+    "required": [
+     "reference",
+     "method",
+     "amount",
+     "paid_on",
+     "note",
+     "recorded_by_name",
+     "created_at"
+    ],
+    "title": "RefundPayoutView",
+    "type": "object"
+   },
    "RefundRow": {
     "properties": {
      "amount": {
       "title": "Amount",
       "type": "string"
+     },
+     "awaiting_payout": {
+      "default": false,
+      "title": "Awaiting Payout",
+      "type": "boolean"
      },
      "created_at": {
       "format": "date-time",
@@ -2783,6 +2846,16 @@
      "invoice_number": {
       "title": "Invoice Number",
       "type": "string"
+     },
+     "payout": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RefundPayoutView"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "processed_at": {
       "anyOf": [
@@ -6136,6 +6209,18 @@
        ],
        "title": "Status"
       }
+     },
+     {
+      "description": "only refunds waiting for a bank payout (manual payout mode)",
+      "in": "query",
+      "name": "due",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "only refunds waiting for a bank payout (manual payout mode)",
+       "title": "Due",
+       "type": "boolean"
+      }
      }
     ],
     "responses": {
@@ -6212,6 +6297,126 @@
      }
     ],
     "summary": "Request Refund",
+    "tags": [
+     "direct actions"
+    ]
+   }
+  },
+  "/api/v1/finance/refunds/{refund_number}/payout": {
+   "post": {
+    "description": "Manual payout mode: finance paid the refund from the bank; record the UTR.",
+    "operationId": "record_refund_payout_api_v1_finance_refunds__refund_number__payout_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "refund_number",
+      "required": true,
+      "schema": {
+       "title": "Refund Number",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DirectActionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Record Refund Payout",
+    "tags": [
+     "direct actions"
+    ]
+   }
+  },
+  "/api/v1/finance/refunds/{refund_number}/payout/correction": {
+   "post": {
+    "description": "A finance manager corrects a mistyped bank reference, with a reason (audited).",
+    "operationId": "correct_refund_payout_reference_api_v1_finance_refunds__refund_number__payout_correction_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "refund_number",
+      "required": true,
+      "schema": {
+       "title": "Refund Number",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DirectActionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Correct Refund Payout Reference",
     "tags": [
      "direct actions"
     ]

@@ -82,7 +82,7 @@ def test_admin_without_a_terminal_or_password_refuses() -> None:
 
 def test_api_app_factory_imports_in_production_mode() -> None:
     code = ("from app.core.config import Settings; from app.main import create_app; "
-            "import os; s = Settings(env='prod', jwt_secret='p' * 40, "
+            "import os; s = Settings(env='prod', payout_mode='manual', jwt_secret='p' * 40, "
             "db_owner_password='o' * 20, db_app_password='a' * 20); "
             "app = create_app(s); "
             "assert app.docs_url is None; "
@@ -90,5 +90,6 @@ def test_api_app_factory_imports_in_production_mode() -> None:
             "assert '/api/v1/auth/dev-token' in app.openapi()['paths']; print('ok')")
     r = subprocess.run([sys.executable, "-c", code], cwd=BACKEND, capture_output=True, text=True,
                        timeout=60, env={**os.environ, "FLOWOPS_ENV": "prod",
+                                        "FLOWOPS_PAYOUT_MODE": "manual",
                                         "FLOWOPS_FROZEN_NOW": ""}, check=False)
     assert r.returncode == 0 and "ok" in r.stdout, r.stderr

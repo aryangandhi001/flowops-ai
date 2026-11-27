@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from app.core.errors import DependencyUnavailableError
 from app.core.security import Permission
-from app.models import CreditNote, Invoice, RefundRequest, SimGatewayPayout
+from app.models import CreditNote, Invoice, RefundPayout, RefundRequest, SimGatewayPayout
 from app.models.enums import ApprovalActionType, RefundStatus
 from app.policies import engine as pe
 from app.services.finance import refunds
@@ -124,7 +124,11 @@ def payout_key(refund_number: str) -> str:
 
 
 def _settle_handler(ctx: ToolContext, a: RefundRefArgs) -> HandlerResult:
-    from app.gateway.simulated import GatewayRejectedError, GatewayTimeoutError
+    from app.gateway.base import (
+        GatewayRejectedError,
+        GatewayTimeoutError,
+        PayoutAwaitingManualError,
+    )
 
     refund = refunds.refund_by_number(ctx.session, a.refund_number, lock=True)
     if refund.status == RefundStatus.PROCESSED:
@@ -151,6 +155,13 @@ def _settle_handler(ctx: ToolContext, a: RefundRefArgs) -> HandlerResult:
     try:
         payout = ctx.gateway.payout(idempotency_key=payout_key(refund.refund_number),
                                     refund_number=refund.refund_number, amount=refund.amount)
+    except PayoutAwaitingManualError:
+        # Manual payout mode (production, gap P2): nobody has recorded paying it from the bank
+        # yet. Not a failure: the refund stays in `processing`, shown under "Payouts to make",
+        # until finance records the UTR (record_refund_payout), which completes it.
+        return HandlerResult("refund_request", refund.id, {
+            "refund_number": refund.refund_number, "status": refund.status,
+            "amount": refund.amount, "awaiting_payout": True})
     except GatewayTimeoutError as exc:
         # Unknown outcome: leave the refund in `processing`; a retry uses the same key.
         raise DependencyUnavailableError("payout gateway did not respond; retry later") from exc
@@ -174,13 +185,23 @@ def _settle_post(ctx: ToolContext, a: RefundRefArgs, r: HandlerResult) -> list[s
         return ["refund vanished"]
     if refund.status == RefundStatus.FAILED:
         return []
+    if r.data.get("awaiting_payout"):
+        # Manual mode, nothing paid yet: still processing, and no payout recorded for it.
+        recorded = s.scalar(select(RefundPayout.id).where(
+            RefundPayout.refund_request_id == refund.id))
+        return [] if refund.status == RefundStatus.PROCESSING and recorded is None else [
+            "refund awaiting payout is not in processing, or a payout is already recorded"]
     problems = []
-    payout = s.scalar(select(SimGatewayPayout).where(
+    manual = getattr(ctx.gateway, "manual", False)
+    payout = s.scalar(select(RefundPayout).where(RefundPayout.refund_request_id == refund.id)
+                      ) if manual else s.scalar(select(SimGatewayPayout).where(
         SimGatewayPayout.idempotency_key == payout_key(refund.refund_number)))
     if refund.status != RefundStatus.PROCESSED or refund.gateway_reference is None:
         problems.append("refund is not processed with a gateway reference")
     if payout is None or payout.amount != refund.amount:
         problems.append("gateway ledger does not show a payout of the refund amount")
+    elif manual and getattr(payout, "reference", None) != refund.gateway_reference:
+        problems.append("refund reference differs from the recorded bank reference")
     invoice = s.get(Invoice, refund.invoice_id, populate_existing=True)
     if invoice is None or invoice.status != derive_invoice_status(
             total=invoice.total_amount, paid=invoice.amount_paid,

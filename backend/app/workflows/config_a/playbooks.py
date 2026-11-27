@@ -475,6 +475,16 @@ def _process_refund(act: Actions, ctx: dict[str, Any], wt: WorkflowType) -> Outc
     if not settled.succeeded:
         return _refused(settled, act, wt, ("refund_request", number), "finance_manager")
     assert settled.result is not None
+    if settled.result.get("awaiting_payout"):
+        # Manual payout mode (production, gap P2): approved and ready, but FlowOps moves no
+        # money. Finance pays from the bank and records the UTR (record_refund_payout), which
+        # completes the refund and resolves the ticket; so the ticket stays open here. Only the
+        # manual gateway returns this; the benchmark runs on the simulated one.
+        return Outcome(RunStatus.COMPLETED, "refund",
+                       f"Refund {number} of ₹{ctx['amount']} approved; finance pays it from the "
+                       "bank and records the bank reference; the ticket closes then.", wt,
+                       {"ticket_number": ticket, "refund_number": number,
+                        "amount": ctx["amount"], "awaiting_payout": True})
     if settled.result["status"] != "processed":
         act.escalate("refund_request", number, "tool_failure", "finance_manager",
                      f"payout failed: {settled.result.get('failure_reason')}")

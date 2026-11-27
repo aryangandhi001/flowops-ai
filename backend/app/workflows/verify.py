@@ -25,6 +25,7 @@ from app.models import (
     Opportunity,
     Order,
     PaymentAllocation,
+    RefundPayout,
     RefundRequest,
     SupportTicket,
 )
@@ -61,7 +62,34 @@ def _replacement(s: Session, d: dict[str, Any]) -> list[str]:
     return problems
 
 
+def _awaiting_payout(s: Session, d: dict[str, Any]) -> list[str]:
+    """Manual payout mode: approved, not yet paid from the bank. Expect the refund still in
+    ``processing`` with no payout recorded, and the ticket linked and **not** resolved (it
+    resolves when finance records the UTR)."""
+    problems: list[str] = []
+    refund = s.scalar(select(RefundRequest).where(
+        RefundRequest.refund_number == d.get("refund_number")))
+    if refund is None:
+        return [f"refund {d.get('refund_number')} not found"]
+    if refund.status != RefundStatus.PROCESSING or refund.gateway_reference is not None:
+        problems.append(f"refund {refund.refund_number} is {refund.status}, expected processing "
+                        "and waiting for its bank payout")
+    if s.scalar(select(RefundPayout.id).where(RefundPayout.refund_request_id == refund.id)):
+        problems.append(f"refund {refund.refund_number} already has a recorded payout")
+    ticket = s.scalar(select(SupportTicket).where(
+        SupportTicket.ticket_number == d.get("ticket_number")))
+    if ticket is None:
+        problems.append(f"ticket {d.get('ticket_number')} not found")
+    elif refund.ticket_id != ticket.id or ticket.status == TicketStatus.RESOLVED:
+        problems.append(f"ticket {ticket.ticket_number} should be linked to the refund and open")
+    if "amount" in d and refund.amount != Decimal(d["amount"]):
+        problems.append(f"refund amount {refund.amount} differs from the reported {d['amount']}")
+    return problems
+
+
 def _refund(s: Session, d: dict[str, Any]) -> list[str]:
+    if d.get("awaiting_payout"):
+        return _awaiting_payout(s, d)
     problems: list[str] = []
     ticket = _ticket(s, d.get("ticket_number"), ResolutionType.REFUND, problems)
     refund = s.scalar(select(RefundRequest).where(

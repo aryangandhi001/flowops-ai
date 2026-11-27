@@ -614,6 +614,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/refunds/{refund_number}/payout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Refund Payout
+         * @description Manual payout mode: finance paid the refund from the bank; record the UTR.
+         */
+        post: operations["record_refund_payout_api_v1_finance_refunds__refund_number__payout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/refunds/{refund_number}/payout/correction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Correct Refund Payout Reference
+         * @description A finance manager corrects a mistyped bank reference, with a reason (audited).
+         */
+        post: operations["correct_refund_payout_reference_api_v1_finance_refunds__refund_number__payout_correction_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/finance/refunds/{refund_number}/process": {
         parameters: {
             query?: never;
@@ -1127,6 +1167,11 @@ export interface components {
             dev_login: boolean;
             /** Password Login */
             password_login: boolean;
+            /**
+             * Payout Mode
+             * @default simulated
+             */
+            payout_mode: string;
             /** Version */
             version: string;
         };
@@ -1853,10 +1898,41 @@ export interface components {
             /** Value */
             value: number;
         };
+        /**
+         * RefundPayoutView
+         * @description A refund paid from the bank and recorded by finance (manual payout mode, gap P2).
+         */
+        RefundPayoutView: {
+            /** Amount */
+            amount: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Method */
+            method: string;
+            /** Note */
+            note: string | null;
+            /**
+             * Paid On
+             * Format: date
+             */
+            paid_on: string;
+            /** Recorded By Name */
+            recorded_by_name: string;
+            /** Reference */
+            reference: string;
+        };
         /** RefundRow */
         RefundRow: {
             /** Amount */
             amount: string;
+            /**
+             * Awaiting Payout
+             * @default false
+             */
+            awaiting_payout: boolean;
             /**
              * Created At
              * Format: date-time
@@ -1870,6 +1946,7 @@ export interface components {
             id: number;
             /** Invoice Number */
             invoice_number: string;
+            payout?: components["schemas"]["RefundPayoutView"] | null;
             /** Processed At */
             processed_at: string | null;
             /** Reason Code */
@@ -3470,6 +3547,8 @@ export interface operations {
                 /** @description text search */
                 q?: string | null;
                 status?: string | null;
+                /** @description only refunds waiting for a bank payout (manual payout mode) */
+                due?: boolean;
             };
             header?: never;
             path?: never;
@@ -3502,6 +3581,80 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectActionResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_refund_payout_api_v1_finance_refunds__refund_number__payout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                refund_number: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectActionResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    correct_refund_payout_reference_api_v1_finance_refunds__refund_number__payout_correction_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                refund_number: string;
+            };
             cookie?: never;
         };
         requestBody: {

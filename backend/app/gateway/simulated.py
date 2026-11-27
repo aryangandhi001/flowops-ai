@@ -11,31 +11,21 @@ response was lost" (the caller sees a timeout although the payout was committed)
 """
 
 import secrets
-from dataclasses import dataclass
 from decimal import Decimal
 
 from sqlalchemy import Engine, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.gateway.base import (  # re-exported: callers import the errors from here
+    GatewayRejectedError,
+    GatewayTimeoutError,
+    PayoutResult,
+)
 from app.models import SimGatewayPayout
 from app.models.enums import GatewayPayoutStatus
 
-
-class GatewayTimeoutError(Exception):
-    """No response. The payout may or may not have happened; retry with the same key."""
-
-
-class GatewayRejectedError(Exception):
-    """The provider definitively refused the payout."""
-
-
-@dataclass(frozen=True)
-class PayoutResult:
-    gateway_reference: str
-    status: GatewayPayoutStatus
-    amount: Decimal
-    replayed: bool
+__all__ = ["GatewayRejectedError", "GatewayTimeoutError", "PayoutResult", "SimulatedGateway"]
 
 
 class SimulatedGateway:
