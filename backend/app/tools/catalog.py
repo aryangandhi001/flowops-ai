@@ -4,13 +4,14 @@
   it; Config B's prompt lists every tool in it, so it changes only with a benchmark-aware decision.
 * ``direct_action_registry``: the workflow tools plus human-only tools (the escalation queue and
   master data: products, companies, contacts, customers, imports; recording refund payouts made
-  from the bank), for the API's direct actions. Same ToolExecutor guarantees, never visible to
-  a model.
+  from the bank; shipping and delivering orders), for the API's direct actions. Same
+  ToolExecutor guarantees, never visible to a model.
 """
 
 from app.tools.common_tools import ESCALATE_CASE
 from app.tools.credit_note_tools import ISSUE_CREDIT_NOTE
 from app.tools.escalation_tools import ACKNOWLEDGE_ESCALATION, RESOLVE_ESCALATION
+from app.tools.fulfilment_tools import FULFILMENT_TOOLS
 from app.tools.lead_tools import CREATE_LEAD
 from app.tools.logistics_tools import CANCEL_ORDER, MARK_ORDER_DELIVERED, MARK_ORDER_SHIPPED
 from app.tools.master_data_tools import MASTER_DATA_TOOLS
@@ -45,7 +46,8 @@ def default_registry() -> ToolRegistry:
     ])
 
 
-HUMAN_ONLY_TOOLS = (ACKNOWLEDGE_ESCALATION, RESOLVE_ESCALATION, *MASTER_DATA_TOOLS, *PAYOUT_TOOLS)
+HUMAN_ONLY_TOOLS = (ACKNOWLEDGE_ESCALATION, RESOLVE_ESCALATION, *MASTER_DATA_TOOLS, *PAYOUT_TOOLS,
+                    *FULFILMENT_TOOLS)
 
 
 def direct_action_registry() -> ToolRegistry:

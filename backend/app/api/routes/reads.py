@@ -33,6 +33,8 @@ from app.models import (
     Opportunity,
     Order,
     OrderLine,
+    Payment,
+    PaymentAllocation,
     Product,
     Quote,
     QuoteLine,
@@ -56,6 +58,7 @@ from app.schemas.views import (
     Page,
     QuoteDetail,
     QuoteRow,
+    RefundDetail,
     RefundPayoutView,
     RefundRow,
     ReportDetail,
@@ -268,6 +271,27 @@ def list_invoices(session: SessionDep, limit: Limit = 50, cursor: Cursor = None,
          "outstanding": invoice_outstanding(r[0])}))
 
 
+def _refunds_query() -> Select[Any]:
+    return select(RefundRequest, Invoice.invoice_number, SupportTicket.ticket_number,
+                  RefundPayout, User.display_name, Customer.customer_number, Company.name) \
+        .join(Invoice, RefundRequest.invoice_id == Invoice.id) \
+        .join(Customer, Invoice.customer_id == Customer.id) \
+        .join(Company, Customer.company_id == Company.id) \
+        .outerjoin(SupportTicket, RefundRequest.ticket_id == SupportTicket.id) \
+        .outerjoin(RefundPayout, RefundPayout.refund_request_id == RefundRequest.id) \
+        .outerjoin(User, RefundPayout.recorded_by == User.id)
+
+
+def _refund_fields(r: Any, manual: bool) -> dict[str, Any]:
+    refund, payout = r[0], r[3]
+    return {**_cols(refund), "invoice_number": r[1], "ticket_number": r[2],
+            "customer_number": r[5], "company": r[6],
+            "payout": None if payout is None else RefundPayoutView.model_validate(
+                {**_cols(payout), "recorded_by_name": r[4]}),
+            "awaiting_payout": manual and payout is None
+            and refund.status == RefundStatus.PROCESSING}
+
+
 @router.get("/finance/refunds", response_model=Page[RefundRow],
             dependencies=[_reader(Permission.FINANCE_READ)])
 def list_refunds(session: SessionDep, settings: SettingsDep, limit: Limit = 50,
@@ -276,27 +300,33 @@ def list_refunds(session: SessionDep, settings: SettingsDep, limit: Limit = 50,
                                             "payout (manual payout mode)")] = False,
                  ) -> Page[RefundRow]:
     manual = settings.payout_mode == "manual"
-    query = select(RefundRequest, Invoice.invoice_number, SupportTicket.ticket_number,
-                   RefundPayout, User.display_name) \
-        .join(Invoice, RefundRequest.invoice_id == Invoice.id) \
-        .outerjoin(SupportTicket, RefundRequest.ticket_id == SupportTicket.id) \
-        .outerjoin(RefundPayout, RefundPayout.refund_request_id == RefundRequest.id) \
-        .outerjoin(User, RefundPayout.recorded_by == User.id)
-    query = _filter(query, q, (RefundRequest.refund_number, Invoice.invoice_number,
-                               RefundPayout.reference), RefundRequest.status, status)
+    query = _filter(_refunds_query(), q, (RefundRequest.refund_number, Invoice.invoice_number,
+                                          Company.name, RefundPayout.reference),
+                    RefundRequest.status, status)
     if due:
         query = query.where(RefundRequest.status == RefundStatus.PROCESSING,
                             RefundPayout.id.is_(None)) if manual else query.where(false())
+    return _page(session, query, RefundRequest.id, cursor, limit,
+                 lambda r: RefundRow.model_validate(_refund_fields(r, manual)))
 
-    def row(r: Any) -> RefundRow:
-        payout = None if r[3] is None else RefundPayoutView.model_validate(
-            {**_cols(r[3]), "recorded_by_name": r[4]})
-        return RefundRow.model_validate({
-            **_cols(r[0]), "invoice_number": r[1], "ticket_number": r[2], "payout": payout,
-            "awaiting_payout": manual and r[3] is None
-            and r[0].status == RefundStatus.PROCESSING})
 
-    return _page(session, query, RefundRequest.id, cursor, limit, row)
+@router.get("/finance/refunds/{refund_number}", response_model=RefundDetail,
+            dependencies=[_reader(Permission.FINANCE_READ)])
+def get_refund(refund_number: str, session: SessionDep, settings: SettingsDep) -> RefundDetail:
+    found = session.execute(_refunds_query().where(
+        RefundRequest.refund_number == refund_number)).first()
+    if found is None:
+        raise NotFoundError(f"no refund {refund_number}")
+    paid = session.execute(
+        select(Payment.payment_reference, Payment.method, Payment.payer_name,
+               PaymentAllocation.amount, Payment.received_at)
+        .join(PaymentAllocation, PaymentAllocation.payment_id == Payment.id)
+        .where(PaymentAllocation.invoice_id == found[0].invoice_id)
+        .order_by(Payment.received_at, Payment.id)).all()
+    return RefundDetail.model_validate({
+        **_refund_fields(found, settings.payout_mode == "manual"),
+        "paid_with": [dict(zip(("payment_reference", "method", "payer_name", "amount",
+                                "received_at"), row, strict=True)) for row in paid]})
 
 
 @router.get("/finance/credit-notes", response_model=Page[CreditNoteRow],

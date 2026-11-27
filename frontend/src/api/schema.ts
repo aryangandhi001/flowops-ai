@@ -614,6 +614,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/refunds/{refund_number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Refund */
+        get: operations["get_refund_api_v1_finance_refunds__refund_number__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/finance/refunds/{refund_number}/payout": {
         parameters: {
             query?: never;
@@ -756,6 +773,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/{order_number}/deliver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deliver Order */
+        post: operations["deliver_order_api_v1_orders__order_number__deliver_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/{order_number}/invoice": {
         parameters: {
             query?: never;
@@ -767,6 +801,23 @@ export interface paths {
         put?: never;
         /** Generate Invoice */
         post: operations["generate_invoice_api_v1_orders__order_number__invoice_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{order_number}/ship": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ship Order */
+        post: operations["ship_order_api_v1_orders__order_number__ship_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1163,6 +1214,8 @@ export interface components {
          * @description What the sign-in page should offer. ``dev_login`` is false in production.
          */
         AuthConfig: {
+            /** Business Date */
+            business_date?: string | null;
             /** Dev Login */
             dev_login: boolean;
             /** Password Login */
@@ -1790,6 +1843,26 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /**
+         * PaidWith
+         * @description A customer payment allocated to the refund's invoice: how the money came in, so finance
+         *     can send the refund back the same way (bank transfer reference, UPI ID, cheque).
+         */
+        PaidWith: {
+            /** Amount */
+            amount: string;
+            /** Method */
+            method: string;
+            /** Payer Name */
+            payer_name: string;
+            /** Payment Reference */
+            payment_reference: string;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+        };
         /** ProductRow */
         ProductRow: {
             /**
@@ -1898,6 +1971,46 @@ export interface components {
             /** Value */
             value: number;
         };
+        /** RefundDetail */
+        RefundDetail: {
+            /** Amount */
+            amount: string;
+            /**
+             * Awaiting Payout
+             * @default false
+             */
+            awaiting_payout: boolean;
+            /** Company */
+            company: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Customer Number */
+            customer_number: string;
+            /** Failure Reason */
+            failure_reason: string | null;
+            /** Gateway Reference */
+            gateway_reference: string | null;
+            /** Id */
+            id: number;
+            /** Invoice Number */
+            invoice_number: string;
+            /** Paid With */
+            paid_with: components["schemas"]["PaidWith"][];
+            payout?: components["schemas"]["RefundPayoutView"] | null;
+            /** Processed At */
+            processed_at: string | null;
+            /** Reason Code */
+            reason_code: string;
+            /** Refund Number */
+            refund_number: string;
+            /** Status */
+            status: string;
+            /** Ticket Number */
+            ticket_number: string | null;
+        };
         /**
          * RefundPayoutView
          * @description A refund paid from the bank and recorded by finance (manual payout mode, gap P2).
@@ -1933,11 +2046,15 @@ export interface components {
              * @default false
              */
             awaiting_payout: boolean;
+            /** Company */
+            company: string;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Customer Number */
+            customer_number: string;
             /** Failure Reason */
             failure_reason: string | null;
             /** Gateway Reference */
@@ -3611,6 +3728,37 @@ export interface operations {
             };
         };
     };
+    get_refund_api_v1_finance_refunds__refund_number__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                refund_number: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     record_refund_payout_api_v1_finance_refunds__refund_number__payout_post: {
         parameters: {
             query?: never;
@@ -3853,7 +4001,75 @@ export interface operations {
             };
         };
     };
+    deliver_order_api_v1_orders__order_number__deliver_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_number: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectActionResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     generate_invoice_api_v1_orders__order_number__invoice_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_number: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectActionResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ship_order_api_v1_orders__order_number__ship_post: {
         parameters: {
             query?: never;
             header?: never;

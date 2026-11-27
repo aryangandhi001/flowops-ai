@@ -8,6 +8,11 @@
 //   3. The analyst replaces the password, invoices the order (or finds it already invoiced by the
 //      worker), and records the customer's payment from the invoice.
 //
+//   4. (Phase 12, with the worker) The support agent marks the order shipped and delivered, opens
+//      a ticket and requests a refund; the analyst processes it, finds it under "Payout due" (manual
+//      payout mode: FlowOps moves no money), records the bank UTR, and the refund, credit note,
+//      invoice and ticket all show the result.
+//
 // No free text and no model anywhere. Run against the production stack like dashboard.spec.ts:
 //   E2E_BASE_URL=https://... E2E_ADMIN_EMAIL=... E2E_ADMIN_PASSWORD=... npx playwright test
 // With the worker running (as in production), the payment is matched to the invoice
@@ -26,6 +31,8 @@ const COMPANY = `Godavari Prints ${id}`;
 const DOMAIN = `godavari-${id.toLowerCase()}.example`;
 const REP = { email: `rep.${id.toLowerCase()}@example.com`, name: "Ravi Rep", temp: "temporary passphrase 2", own: "ravi's own long passphrase" };
 const FIN = { email: `fin.${id.toLowerCase()}@example.com`, name: "Farah Finance", temp: "temporary passphrase 3", own: "farah's own long passphrase" };
+const AGENT = { email: `agent.${id.toLowerCase()}@example.com`, name: "Sunil Support", temp: "temporary passphrase 4", own: "sunil's own long passphrase" };
+const UTR = `HDFCN5${id}0001`.slice(0, 22);
 
 const PRICE_LIST = `sku,name,unit_price,is_physical\n${SKU},Laser Printer 4000 (black),18500.00,yes\nSVC-${id},On-site setup,3000.00,no\n`;
 const CUSTOMERS = "company_name,domain,industry,contact_name,contact_email,contact_phone,contact_title,customer,payment_terms_days\n"
@@ -38,6 +45,8 @@ const consoleErrors: string[] = [];
 let page: Page;
 let orderNumber = "";
 let invoiceNumber = "";
+let ticketNumber = "";
+let refundNumber = "";
 
 test.beforeAll(async ({ browser }) => {
   page = await browser.newPage();
@@ -128,10 +137,11 @@ test("the admin imports the price list and the customer list", async () => {
   await shot("sale-02-customers-imported");
 });
 
-test("the admin adds a sales rep and a finance analyst", async () => {
+test("the admin adds a sales rep, a finance analyst and a support agent", async () => {
   await nav().getByRole("link", { name: "Users" }).click();
   await addUser(REP, "sales_rep");
   await addUser(FIN, "finance_analyst");
+  await addUser(AGENT, "support_agent");
   await signOut();
 });
 
@@ -209,6 +219,82 @@ test("with the worker running, the payment settles the invoice", async () => {
   }).toPass({ timeout: 60_000, intervals: [2000] });
   await expect(page.getByRole("row", { name: new RegExp(invoiceNumber) }).getByText("Paid", { exact: true })).toBeVisible();
   await shot("sale-06-invoice-paid", false);   // a drawer: the viewport
+});
+
+test("the support agent delivers the order, opens a ticket and requests a refund", async () => {
+  test.skip(!WORKER, "needs the paid invoice (worker)");
+  await page.goto("/");                           // close the invoice drawer left open above
+  await signOut();
+  await firstSignIn(AGENT);
+  await page.goto(`/support?tab=orders&open=${orderNumber}`);
+  const order = page.getByRole("dialog", { name: orderNumber });
+  await order.getByRole("button", { name: "Mark shipped" }).click();
+  await expect(toast(`${orderNumber} marked shipped`)).toBeVisible();
+  await order.getByRole("button", { name: "Mark delivered…" }).click();
+  await page.getByRole("dialog", { name: `Mark ${orderNumber} delivered` }).getByRole("button", { name: "Mark delivered" }).click();
+  await expect(toast(`${orderNumber} marked delivered`)).toBeVisible();
+
+  await page.goto("/tasks?action=ticket");
+  const ticket = page.getByRole("dialog", { name: "Open a support ticket" });
+  await pick("Customer", COMPANY, ticket);
+  await pick("Order", orderNumber, ticket);
+  await ticket.getByLabel("Subject").fill("One printer arrived with a cracked tray");
+  await ticket.getByLabel("What happened").fill("The paper tray of one of the four printers is cracked; the customer wants a refund for it.");
+  await ticket.getByRole("button", { name: "Open ticket" }).click();
+  const opened = toast(/Ticket TCK-\d+ opened/);
+  await expect(opened).toBeVisible();
+  ticketNumber = (await opened.textContent())!.match(/TCK-\d+/)![0];
+
+  await page.goto("/tasks?action=refund");
+  const refund = page.getByRole("dialog", { name: "Request a refund" });
+  await pick("Invoice", invoiceNumber, refund);
+  await refund.getByLabel("Amount (₹)").fill("5900.00");
+  await pick("Related ticket", ticketNumber, refund);
+  await refund.getByRole("button", { name: "Request refund" }).click();
+  await expect(page.getByRole("dialog", { name: "Request a refund" })).toHaveCount(0);
+  await page.goto(`/finance?tab=refunds`);
+  const row = page.getByRole("row").filter({ hasText: invoiceNumber }).first();
+  await expect(row).toBeVisible();
+  refundNumber = (await row.getByRole("cell").first().textContent())!.trim();
+  await signOut();
+});
+
+test("finance processes the refund and records the bank payout", async () => {
+  test.skip(!WORKER, "needs the paid invoice (worker)");
+  await signIn(FIN.email, FIN.own);
+  await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening), Farah/ })).toBeVisible();
+  await page.goto(`/finance?tab=refunds&open=${refundNumber}`);
+  await page.getByRole("dialog", { name: refundNumber }).getByRole("button", { name: "Process refund" }).click();
+  await expect(toast(`Refund ${refundNumber} processed`)).toBeVisible();     // within the limit: no approval
+
+  await page.goto("/finance?tab=refunds&filter=due");
+  await page.getByRole("row").filter({ hasText: refundNumber }).click();
+  const drawer = page.getByRole("dialog", { name: refundNumber });
+  await expect(drawer.getByText("Approved: pay it from your bank")).toBeVisible();
+  await expect(drawer.getByText(`UTR${id}`)).toBeVisible();                   // how the customer paid
+  await drawer.getByLabel("Bank reference (UTR)").fill(UTR);
+  await shot("sale-07-record-payout", false);
+  await drawer.getByRole("button", { name: "Record payout" }).click();
+  const confirm = page.getByRole("dialog", { name: `Record the payout for ${refundNumber}?` });
+  await expect(confirm.getByText(UTR)).toBeVisible();
+  await confirm.getByRole("button", { name: "Yes, mark it paid" }).click();
+  await expect(toast(`Refund ${refundNumber} marked paid`)).toBeVisible();
+
+  await page.goto(`/finance?tab=refunds&open=${refundNumber}`);
+  const paid = page.getByRole("dialog", { name: refundNumber });
+  await expect(paid.getByText("Bank payout")).toBeVisible();
+  await expect(paid.getByText(UTR)).toBeVisible();
+  await expect(paid.locator(".pill", { hasText: "Processed" })).toBeVisible();
+  await shot("sale-08-refund-paid", false);
+
+  await page.goto("/finance?tab=credit");
+  await expect(page.getByRole("row").filter({ hasText: refundNumber })).toBeVisible();   // the paired credit note
+  await page.goto(`/finance?tab=invoices&open=${invoiceNumber}`);
+  await expect(page.getByRole("dialog", { name: invoiceNumber }).getByText("₹5,900.00")).toHaveCount(2);   // refunded and credited
+  await page.goto(`/support?tab=tickets&open=${ticketNumber}`);
+  const resolved = page.getByRole("dialog", { name: /One printer arrived/ });
+  await expect(resolved.locator(".pill", { hasText: "Resolved" })).toBeVisible();     // the status, not the row label
+  await expect(resolved.getByText("Refund", { exact: true })).toBeVisible();        // resolution type
 });
 
 test("no console errors or Content-Security-Policy violations", async () => {

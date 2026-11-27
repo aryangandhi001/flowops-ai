@@ -70,6 +70,21 @@ def create_ticket(request: Request, body: JsonBody, session: UnitSessionDep, use
                 f"open ticket · {subject}" if subject else "create ticket")
 
 
+@router.post("/orders/{order_number}/ship", **TYPED)
+def ship_order(order_number: str, request: Request, session: UnitSessionDep, user: CurrentUser,
+               clock: ClockDep, executor: DirectExecutorDep) -> JSONResponse:
+    return _act(request, session, user, clock, executor, "ship_order",
+                {"order_number": order_number}, f"ship order {order_number}")
+
+
+@router.post("/orders/{order_number}/deliver", **TYPED)
+def deliver_order(order_number: str, request: Request, body: JsonBody, session: UnitSessionDep,
+                  user: CurrentUser, clock: ClockDep,
+                  executor: DirectExecutorDep) -> JSONResponse:
+    return _act(request, session, user, clock, executor, "deliver_order",
+                {**body, "order_number": order_number}, f"deliver order {order_number}")
+
+
 @router.post("/finance/payments", **TYPED)
 def record_payment(request: Request, body: JsonBody, session: UnitSessionDep,
                    user: CurrentUser, clock: ClockDep, executor: DirectExecutorDep) -> JSONResponse:

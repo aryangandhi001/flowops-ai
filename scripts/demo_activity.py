@@ -152,6 +152,25 @@ def guided_sale() -> None:
                                        "source": "event"}, "lead Godavari Paper")
 
 
+def payouts() -> None:
+    """Manual payout mode (production, Phase 12): a small refund processed within the limit and
+    paid from the bank with its UTR recorded; the larger approved one stays under "Payouts to
+    make". Skipped when the API runs the simulated gateway."""
+    s, config = call("GET", "/auth/config", "admin")
+    if (config or {}).get("payout_mode") != "manual":
+        print("payout mode is not manual: no bank payouts to record")
+        return
+    body = act("support.agent2", "/finance/refunds", {"invoice_number": "INV-1005", "amount": "2360.00",
+                                                     "reason_code": "missing_item"}, "refund request INV-1005")
+    number = ((body or {}).get("result") or {}).get("refund_number")
+    if not number:
+        return
+    act("finance.analyst1", f"/finance/refunds/{number}/process", {}, f"process {number}")
+    act("finance.analyst1", f"/finance/refunds/{number}/payout", {
+        "reference": "ICICN52026102000418873", "method": "neft", "amount": "2360.00",
+        "paid_on": "2026-10-20", "note": "Paid from the ICICI current account"}, f"record bank payout {number}")
+
+
 def spread(days: int) -> None:
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
     from sqlalchemy import text
@@ -197,6 +216,7 @@ def main() -> None:
         say("finance.manager1: approve " + str(a.get("subject")), *call(
             "POST", f"/approvals/{a['id']}/decision", "finance.manager1",
             {"decision": "approve", "note": "Photos checked; within policy."}))
+    payouts()
     s, esc = call("GET", "/escalations?status=open&limit=5", "support.agent1")
     for e in (esc or {}).get("items", [])[:1]:
         if e["assigned_role"] == "support_agent":

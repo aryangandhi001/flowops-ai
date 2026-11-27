@@ -211,6 +211,8 @@ select.select, .field select { appearance: none; padding-right: 34px; cursor: po
 @keyframes pop { from { transform: translate(-50%, -48%); opacity: 0; } }
 .dialog h2 { font-size: var(--fs-xl); }
 .dialog .dialog-text { color: var(--muted); margin-top: var(--s2); }
+.dialog .dialog-text p + p { margin-top: var(--s2); }
+.dialog .dialog-text .lead { color: var(--text); }
 .dialog .form-actions { margin-top: var(--s6); }
 .toasts { position: fixed; right: var(--s5); bottom: var(--s5); z-index: 90; display: flex; flex-direction: column; gap: var(--s2); width: min(380px, calc(100vw - 32px)); }
 .toast {

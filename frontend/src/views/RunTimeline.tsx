@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ArrowLeft, Check, CircleDot, Clock, ShieldCheck, ShieldX, Wrench, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, CircleDot, Clock, Landmark, ShieldCheck, ShieldX, Wrench, X } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../api/client";
 import type { RunDetail, StepView, ToolExecutionView } from "../api/types";
@@ -70,7 +70,10 @@ function duration(run: RunDetail): string | null {
 }
 
 export function RunTimelineView({ run }: { run: RunDetail }) {
-  const outcome = (run.outcome ?? {}) as { summary?: string; explanation?: string; explanation_source?: string; decision?: string };
+  const outcome = (run.outcome ?? {}) as { summary?: string; explanation?: string; explanation_source?: string; decision?: string;
+    awaiting_payout?: boolean; refund_number?: string; result?: { awaiting_payout?: boolean; refund_number?: string } | null };
+  const waiting = outcome.awaiting_payout || outcome.result?.awaiting_payout
+    ? outcome.refund_number ?? outcome.result?.refund_number : undefined;
   const verified = verification(run.steps);
   const direct = run.system_config === "direct";
   return (
@@ -94,6 +97,15 @@ export function RunTimelineView({ run }: { run: RunDetail }) {
               )}
               {run.error_code && (
                 <div className="alert warning"><AlertTriangle aria-hidden="true" /><div><div className="alert-title">Stopped: {codeName(run.error_code)}</div><div className="alert-meta">Reference: {run.error_code}</div></div></div>
+              )}
+              {waiting && (
+                <div className="alert info">
+                  <Landmark aria-hidden="true" />
+                  <div>
+                    <div className="alert-title">Approved; waiting for the bank payout</div>
+                    <div className="alert-text">Finance pays {waiting} from the bank and records the bank reference; that completes the refund{outcome.awaiting_payout ? " and closes the ticket" : ""}. <Link to={`/finance?tab=refunds&open=${waiting}`}>Open the refund</Link></div>
+                  </div>
+                </div>
               )}
               {outcome.summary ? <p style={{ fontSize: 15 }}>{moneyInText(outcome.summary)}</p> : <p className="muted">No outcome yet.</p>}
               {outcome.explanation && outcome.explanation !== outcome.summary && (

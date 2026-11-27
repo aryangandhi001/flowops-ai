@@ -1,16 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
-import { LifeBuoy, Receipt } from "lucide-react";
-import { useState } from "react";
+import { LifeBuoy, PackageCheck, Receipt, Truck } from "lucide-react";
+import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import type { OrderDetail, OrderRow, TicketRow } from "../api/types";
 import { useAuth } from "../auth";
 import { DataTable, FilterSelect } from "../components/DataTable";
-import { PageError } from "../components/errors";
-import { useAction } from "../components/forms";
-import { Drawer } from "../components/overlays";
+import { ErrorAlert, PageError } from "../components/errors";
+import { Field, useAction } from "../components/forms";
+import { Dialog, Drawer } from "../components/overlays";
 import { Tabs } from "../components/Tabs";
 import { Button, ButtonLink, KeyValue, LoadingRows, Money, PageHeader, StatusPill, When } from "../components/ui";
+import { useAuthConfig } from "../lib/config";
 import { formatDateTime, label } from "../lib/format";
 import { useOpenParam, useRowByNumber } from "../lib/useOpen";
 
@@ -60,18 +61,50 @@ function Tickets() {
   );
 }
 
+/** Record the delivery date (the return window for refunds and replacements counts from it). */
+function DeliverDialog({ number, open, onClose }: { number: string; open: boolean; onClose: () => void }) {
+  const today = useAuthConfig().data?.business_date ?? new Date().toISOString().slice(0, 10);
+  const [on, setOn] = useState(today);
+  const deliver = useAction<{ delivered_on: string }>(`/orders/${number}/deliver`, {
+    invalidate: ["/orders"], toastErrors: false, onDone: onClose, successTitle: () => `${number} marked delivered`,
+  });
+  return (
+    <Dialog open={open} onClose={onClose} title={`Mark ${number} delivered`}>
+      <form className="stack" onSubmit={(e: FormEvent) => { e.preventDefault(); deliver.mutate({ delivered_on: on }); }}>
+        <Field label="Delivered on" error={deliver.fieldErrors.delivered_on} hint="The return window for refunds and replacements counts from this date.">
+          {(id, d) => <input id={id} aria-describedby={d} type="date" value={on} max={today} onChange={(e) => setOn(e.target.value)} required />}
+        </Field>
+        {deliver.error && !Object.keys(deliver.fieldErrors).length ? <ErrorAlert error={deliver.error} /> : null}
+        <div className="form-actions">
+          <Button variant="secondary" type="button" onClick={onClose}>Cancel</Button>
+          <Button type="submit" icon={PackageCheck} loading={deliver.isPending}>Mark delivered</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
 function OrderDrawer({ number, onClose }: { number: string; onClose: () => void }) {
   const { user } = useAuth();
+  const [delivering, setDelivering] = useState(false);
   const q = useQuery({ queryKey: ["/orders", number], queryFn: () => api.get<OrderDetail>(`/orders/${number}`) });
   const invoice = useAction<Record<string, never>>(`/orders/${number}/invoice`, {
     invalidate: ["/orders", "/finance/invoices"], successTitle: (r) => `Invoice ${(r.result as { invoice_number?: string } | null)?.invoice_number ?? ""} created`,
   });
+  const ship = useAction<Record<string, never>>(`/orders/${number}/ship`, { invalidate: ["/orders"], successTitle: () => `${number} marked shipped` });
   const o = q.data;
+  const can = (p: string) => Boolean(user?.permissions.includes(p));
+  const canInvoice = o && !o.invoice_number && can("invoice.generate") && o.order_type === "standard";
+  const canShip = o?.status === "created" && can("order.fulfil");
+  const canDeliver = o?.status === "shipped" && can("order.fulfil");
   return (
     <Drawer open onClose={onClose} eyebrow="Order" title={number} wide
-      footer={o && !o.invoice_number && user?.permissions.includes("invoice.generate") && o.order_type === "standard" ? (
-        <Button icon={Receipt} loading={invoice.isPending} onClick={() => invoice.mutate({})}>Generate invoice</Button>
-      ) : undefined}>
+      footer={canInvoice || canShip || canDeliver ? <>
+        {canShip && <Button variant={canInvoice ? "secondary" : "primary"} icon={Truck} loading={ship.isPending} onClick={() => ship.mutate({})}>Mark shipped</Button>}
+        {canDeliver && <Button icon={PackageCheck} onClick={() => setDelivering(true)}>Mark delivered…</Button>}
+        {canInvoice && <Button icon={Receipt} loading={invoice.isPending} onClick={() => invoice.mutate({})}>Generate invoice</Button>}
+      </> : undefined}>
+      {canDeliver && <DeliverDialog number={number} open={delivering} onClose={() => setDelivering(false)} />}
       {q.isPending ? <LoadingRows /> : q.isError ? <PageError error={q.error} what="Order" /> : o && (
         <>
           <KeyValue items={[

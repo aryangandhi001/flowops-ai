@@ -306,6 +306,8 @@ class RefundRow(_Row):
     id: int
     refund_number: str
     invoice_number: str
+    customer_number: str
+    company: str
     ticket_number: str | None
     amount: Money
     reason_code: str
@@ -318,6 +320,20 @@ class RefundRow(_Row):
     # Always false in simulated mode, where `processing` means the reconciler will finish it.
     awaiting_payout: bool = False
     payout: RefundPayoutView | None = None
+
+
+class PaidWith(_Row):
+    """A customer payment allocated to the refund's invoice: how the money came in, so finance
+    can send the refund back the same way (bank transfer reference, UPI ID, cheque)."""
+    payment_reference: str
+    method: str
+    payer_name: str
+    amount: Money                 # the part allocated to this invoice
+    received_at: dt.datetime
+
+
+class RefundDetail(RefundRow):
+    paid_with: list[PaidWith]
 
 
 class CreditNoteRow(_Row):

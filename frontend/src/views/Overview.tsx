@@ -1,15 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import {
-  Activity, AlertTriangle, ArrowRight, CheckCircle2, ClipboardCheck, Clock, FilePlus2, LifeBuoy, Package, Siren,
-  Undo2, UserPlus, Workflow,
+  Activity, AlertTriangle, ArrowRight, CheckCircle2, ClipboardCheck, Clock, FilePlus2, Landmark, LifeBuoy, Package,
+  Siren, Undo2, UserPlus, Workflow,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
-import type { ApprovalView, EscalationRow, MetricsSummary, Page, RunSummary } from "../api/types";
+import type { ApprovalView, EscalationRow, MetricsSummary, Page, RefundRow, RunSummary } from "../api/types";
 import { useAuth } from "../auth";
 import { ErrorAlert } from "../components/errors";
 import { RunsChart } from "../components/RunsChart";
 import { ButtonLink, Card, EmptyState, LoadingRows, Money, PageHeader, StatCard, StatusPill, When } from "../components/ui";
+import { useManualPayouts } from "../lib/config";
 import { firstName, label } from "../lib/format";
 
 function greeting(): string {
@@ -36,6 +37,13 @@ export function Overview() {
     queryKey: ["/escalations", "overview"], enabled: canDomain,
     queryFn: () => api.get<Page<EscalationRow>>("/escalations?status=open&limit=50"),
   });
+  const manual = useManualPayouts();
+  const payer = Boolean(user?.permissions.includes("refund.process") && user.permissions.includes("finance.read"));
+  const payouts = useQuery({
+    queryKey: ["/finance/refunds", "payouts", "overview"], enabled: manual && payer,
+    queryFn: () => api.get<Page<RefundRow>>("/finance/refunds?due=true&limit=20"),
+  });
+  const due = manual && payer ? payouts.data?.items ?? [] : [];
   const runs = useQuery({ queryKey: ["runs", "recent"], queryFn: () => api.get<Page<RunSummary>>("/workflow-runs?limit=8") });
   const metrics = useQuery({ queryKey: ["metrics"], enabled: auditor, queryFn: () => api.get<MetricsSummary>("/metrics/summary") });
 
@@ -68,6 +76,10 @@ export function Overview() {
       <div className="stats">
         <StatCard icon={ClipboardCheck} tone="brand" label="Approvals waiting" to="/approvals"
           value={approvals.isPending ? "…" : approvals.data?.length ?? "—"} note="For your role to decide" />
+        {manual && payer && (
+          <StatCard icon={Landmark} tone={due.length ? "warning" : "success"} label="Payouts to make" to="/finance?tab=refunds&filter=due"
+            value={payouts.isPending ? "…" : due.length} note="Approved refunds to pay from the bank" />
+        )}
         {canDomain && (
           <StatCard icon={Siren} tone={myQueue.length ? "warning" : "success"} label="Escalations" to="/escalations"
             value={escalations.isPending ? "…" : myQueue.length} note="Open in your queue" />
@@ -95,7 +107,7 @@ export function Overview() {
       <div className="grid-2" style={{ marginTop: 16, alignItems: "start" }}>
         <Card title="Waiting for you" actions={<Link to="/approvals" className="small">All approvals</Link>} bodyless>
           {approvals.isPending ? <LoadingRows rows={3} /> : approvals.isError ? <div className="card-body"><ErrorAlert error={approvals.error} /></div>
-            : (approvals.data.length === 0 && myQueue.length === 0) ? (
+            : (approvals.data.length === 0 && myQueue.length === 0 && due.length === 0) ? (
               <EmptyState icon={CheckCircle2} title="You're all caught up">Nothing needs your decision right now.</EmptyState>
             ) : (
               <ul className="list">
@@ -109,6 +121,19 @@ export function Overview() {
                     <Money value={a.amount} className="strong" />
                   </li>
                 ))}
+                {due.slice(0, 4).map((r) => (
+                  <li key={`p${r.id}`} className="list-item">
+                    <div className="item-icon warning"><Landmark aria-hidden="true" /></div>
+                    <div className="grow">
+                      <Link to={`/finance?tab=refunds&open=${r.refund_number}`} className="title">Pay refund {r.refund_number} to {r.company}</Link>
+                      <div className="meta">Approved · pay from the bank, then record the UTR · requested <When at={r.created_at} /></div>
+                    </div>
+                    <Money value={r.amount} className="strong" />
+                  </li>
+                ))}
+                {due.length > 4 && (
+                  <li className="list-item"><Link to="/finance?tab=refunds&filter=due" className="small">All {due.length} payouts to make</Link></li>
+                )}
                 {myQueue.slice(0, 4).map((e) => (
                   <li key={`e${e.id}`} className="list-item">
                     <div className="item-icon warning"><AlertTriangle aria-hidden="true" /></div>

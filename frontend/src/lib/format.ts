@@ -76,6 +76,7 @@ const LABELS: Record<string, string> = {
   verification_failed: "Verification failed", rejected_unknown_tool: "Unknown tool",
   in_progress: "In progress", pending_approval: "Pending approval", no_action_needed: "No action needed",
   cannot_fix: "Cannot fix", partially_paid: "Partially paid", bank_transfer: "Bank transfer", upi: "UPI",
+  neft: "NEFT", rtgs: "RTGS", imps: "IMPS", payout_due: "Payout due", payout_overdue: "Payout overdue",
 };
 
 export function label(code: string | null | undefined): string {
@@ -93,7 +94,7 @@ for (const s of ["completed", "succeeded", "approved", "processed", "paid", "res
   TONES[s] = "success";
 for (const s of ["awaiting_approval", "pending", "pending_approval", "approval_required", "needs_clarification",
   "open", "acknowledged", "draft", "partially_paid", "prospecting", "quoted", "new", "requested", "unpaid",
-  "in_progress", "shipped", "processing", "unreconciled", "needs_review", "medium"])
+  "in_progress", "shipped", "processing", "unreconciled", "needs_review", "medium", "payout_due"])
   TONES[s] = "warning";
 for (const s of ["failed", "rejected", "escalated", "policy_denied", "unauthorized", "blocked", "validation_failed",
   "verification_failed", "lost", "disqualified", "cancelled", "dead", "expired", "inactive", "mismatch", "locked", "void", "urgent", "high"])
@@ -124,7 +125,9 @@ const NAMES: Record<string, string> = {
   create_product: "Add product", update_product: "Edit product", create_company: "Add company",
   update_company: "Edit company", create_contact: "Add contact", update_contact: "Edit contact",
   create_customer: "Make customer", update_customer: "Edit customer", import_products: "Import products",
-  import_companies: "Import companies",
+  import_companies: "Import companies", record_refund_payout: "Record bank payout",
+  correct_refund_payout_reference: "Correct payout reference", ship_order: "Mark shipped",
+  deliver_order: "Mark delivered",
 };
 
 export function stepName(code: string): string {

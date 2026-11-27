@@ -38,6 +38,7 @@ class AuthConfig(BaseModel):
     dev_login: bool
     version: str
     payout_mode: str = "simulated"   # "manual" in production: finance records bank payouts
+    business_date: dt.date | None = None   # today on the server's business clock (IST)
 
 
 class UserRead(BaseModel):

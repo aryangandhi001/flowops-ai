@@ -423,6 +423,21 @@ def test_api_payouts_due_record_and_replay(manual_client: TestClient, db: Sessio
     assert r.status_code == 201, r.text
 
 
+def test_api_refund_detail_shows_how_the_customer_paid(manual_client: TestClient, db: Session,
+                                                      executor: ToolExecutor) -> None:
+    number, _ = _awaiting(db, executor, ticket=False)
+    r = manual_client.get(f"/api/v1/finance/refunds/{number}", headers=_auth(db, ANALYST))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["awaiting_payout"] is True and body["amount"] == "900.00"
+    assert body["company"] and body["customer_number"].startswith("CUST-")
+    assert body["paid_with"], "INV-1001 is paid in the seed world"
+    first = body["paid_with"][0]
+    assert {"payment_reference", "method", "payer_name", "amount", "received_at"} <= first.keys()
+    assert manual_client.get("/api/v1/finance/refunds/RF-99999",
+                             headers=_auth(db, ANALYST)).status_code == 404
+
+
 def test_api_refused_payout_is_a_clear_error(manual_client: TestClient, db: Session,
                                              executor: ToolExecutor) -> None:
     number, _ = _awaiting(db, executor, ticket=False)

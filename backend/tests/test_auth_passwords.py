@@ -271,13 +271,13 @@ def prod_client(db: Session, settings: Settings) -> Iterator[TestClient]:
 
 def test_auth_config_reports_methods(client: TestClient, prod_client: TestClient) -> None:
     from app import __version__
-    assert client.get("/api/v1/auth/config").json() == {"password_login": True, "dev_login": True,
-                                                        "version": __version__,
-                                                        "payout_mode": "simulated"}
-    assert prod_client.get("/api/v1/auth/config").json() == {"password_login": True,
-                                                             "dev_login": False,
-                                                             "version": __version__,
-                                                             "payout_mode": "simulated"}
+    dev, prod = (c.get("/api/v1/auth/config").json() for c in (client, prod_client))
+    assert dt.date.fromisoformat(dev.pop("business_date"))        # the payout form's "today"
+    assert dt.date.fromisoformat(prod.pop("business_date"))
+    assert dev == {"password_login": True, "dev_login": True, "version": __version__,
+                   "payout_mode": "simulated"}
+    assert prod == {"password_login": True, "dev_login": False, "version": __version__,
+                    "payout_mode": "simulated"}
 
 
 def test_production_has_password_login_and_no_dev_token(prod_client: TestClient,

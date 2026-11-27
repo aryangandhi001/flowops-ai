@@ -440,6 +440,18 @@
    "AuthConfig": {
     "description": "What the sign-in page should offer. ``dev_login`` is false in production.",
     "properties": {
+     "business_date": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Business Date"
+     },
      "dev_login": {
       "title": "Dev Login",
       "type": "boolean"
@@ -2460,6 +2472,41 @@
     "title": "Page[TicketRow]",
     "type": "object"
    },
+   "PaidWith": {
+    "description": "A customer payment allocated to the refund's invoice: how the money came in, so finance\ncan send the refund back the same way (bank transfer reference, UPI ID, cheque).",
+    "properties": {
+     "amount": {
+      "title": "Amount",
+      "type": "string"
+     },
+     "method": {
+      "title": "Method",
+      "type": "string"
+     },
+     "payer_name": {
+      "title": "Payer Name",
+      "type": "string"
+     },
+     "payment_reference": {
+      "title": "Payment Reference",
+      "type": "string"
+     },
+     "received_at": {
+      "format": "date-time",
+      "title": "Received At",
+      "type": "string"
+     }
+    },
+    "required": [
+     "payment_reference",
+     "method",
+     "payer_name",
+     "amount",
+     "received_at"
+    ],
+    "title": "PaidWith",
+    "type": "object"
+   },
    "ProductRow": {
     "properties": {
      "created_at": {
@@ -2748,6 +2795,132 @@
     "title": "Rate",
     "type": "object"
    },
+   "RefundDetail": {
+    "properties": {
+     "amount": {
+      "title": "Amount",
+      "type": "string"
+     },
+     "awaiting_payout": {
+      "default": false,
+      "title": "Awaiting Payout",
+      "type": "boolean"
+     },
+     "company": {
+      "title": "Company",
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "customer_number": {
+      "title": "Customer Number",
+      "type": "string"
+     },
+     "failure_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Failure Reason"
+     },
+     "gateway_reference": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Gateway Reference"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "invoice_number": {
+      "title": "Invoice Number",
+      "type": "string"
+     },
+     "paid_with": {
+      "items": {
+       "$ref": "#/components/schemas/PaidWith"
+      },
+      "title": "Paid With",
+      "type": "array"
+     },
+     "payout": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RefundPayoutView"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "processed_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Processed At"
+     },
+     "reason_code": {
+      "title": "Reason Code",
+      "type": "string"
+     },
+     "refund_number": {
+      "title": "Refund Number",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "ticket_number": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ticket Number"
+     }
+    },
+    "required": [
+     "id",
+     "refund_number",
+     "invoice_number",
+     "customer_number",
+     "company",
+     "ticket_number",
+     "amount",
+     "reason_code",
+     "status",
+     "gateway_reference",
+     "failure_reason",
+     "created_at",
+     "processed_at",
+     "paid_with"
+    ],
+    "title": "RefundDetail",
+    "type": "object"
+   },
    "RefundPayoutView": {
     "description": "A refund paid from the bank and recorded by finance (manual payout mode, gap P2).",
     "properties": {
@@ -2812,9 +2985,17 @@
       "title": "Awaiting Payout",
       "type": "boolean"
      },
+     "company": {
+      "title": "Company",
+      "type": "string"
+     },
      "created_at": {
       "format": "date-time",
       "title": "Created At",
+      "type": "string"
+     },
+     "customer_number": {
+      "title": "Customer Number",
       "type": "string"
      },
      "failure_reason": {
@@ -2897,6 +3078,8 @@
      "id",
      "refund_number",
      "invoice_number",
+     "customer_number",
+     "company",
      "ticket_number",
      "amount",
      "reason_code",
@@ -6302,6 +6485,53 @@
     ]
    }
   },
+  "/api/v1/finance/refunds/{refund_number}": {
+   "get": {
+    "operationId": "get_refund_api_v1_finance_refunds__refund_number__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "refund_number",
+      "required": true,
+      "schema": {
+       "title": "Refund Number",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RefundDetail"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Refund",
+    "tags": [
+     "reads"
+    ]
+   }
+  },
   "/api/v1/finance/refunds/{refund_number}/payout": {
    "post": {
     "description": "Manual payout mode: finance paid the refund from the bank; record the UTR.",
@@ -6718,6 +6948,65 @@
     ]
    }
   },
+  "/api/v1/orders/{order_number}/deliver": {
+   "post": {
+    "operationId": "deliver_order_api_v1_orders__order_number__deliver_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "order_number",
+      "required": true,
+      "schema": {
+       "title": "Order Number",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DirectActionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Deliver Order",
+    "tags": [
+     "direct actions"
+    ]
+   }
+  },
   "/api/v1/orders/{order_number}/invoice": {
    "post": {
     "operationId": "generate_invoice_api_v1_orders__order_number__invoice_post",
@@ -6760,6 +7049,53 @@
      }
     ],
     "summary": "Generate Invoice",
+    "tags": [
+     "direct actions"
+    ]
+   }
+  },
+  "/api/v1/orders/{order_number}/ship": {
+   "post": {
+    "operationId": "ship_order_api_v1_orders__order_number__ship_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "order_number",
+      "required": true,
+      "schema": {
+       "title": "Order Number",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DirectActionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Ship Order",
     "tags": [
      "direct actions"
     ]

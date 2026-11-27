@@ -66,6 +66,7 @@ into acting for a user who lacks them.
 | `credit_note.issue` | | | ✔ | ✔ | ✔ | | |
 | `credit_note.approve` | | | | | ✔ | | |
 | `logistics.simulate` (mark delivered; simulation only) | | | | | | ✔ | ✔ |
+| `order.fulfil` (record shipped / delivered; human-only tools, Phase 12) | | ✔ | ✔ | | | ✔ | |
 | `escalation.create` | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ |
 | `escalation.acknowledge` (work the escalation queue assigned to one's own role: acknowledge, resolve with a note) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | |
 | `escalation.resolve` (act on any queue's escalations) | | ✔ | | | ✔ | ✔ | |

@@ -109,6 +109,28 @@ test("support agent: tasks, refund form, escalations, tickets", async ({ page })
   await shot(page, "18-support-tickets");
 });
 
+test("finance: payouts to make (manual payout mode)", async ({ page }) => {
+  await signIn(page, "finance.manager1");
+  await page.goto("/finance?tab=refunds&filter=due");
+  await expect(page.getByRole("row").filter({ hasText: "Payout due" }).first()).toBeVisible();
+  await shot(page, "26-payouts-due");
+  await axe(page, "payouts due");
+  await page.getByRole("row").filter({ hasText: "Payout due" }).first().click();
+  await expect(page.getByText("Approved: pay it from your bank")).toBeVisible();
+  await expect(page.getByText("How the customer paid")).toBeVisible();
+  await shot(page, "27-record-payout", false);
+  await axe(page, "record payout drawer");
+  await page.getByLabel("Bank reference (UTR)").fill("HDFCN52026102012345678");
+  await page.getByRole("button", { name: "Record payout" }).click();
+  await expect(page.getByRole("dialog", { name: /Record the payout for/ })).toBeVisible();
+  await shot(page, "28-record-payout-confirm", false);
+  await page.getByRole("button", { name: "Cancel" }).click();           // the demo keeps it due
+  await page.goto("/finance?tab=refunds");
+  await page.getByRole("row").filter({ hasText: "Processed" }).first().click();
+  await expect(page.getByText("Bank payout")).toBeVisible();
+  await shot(page, "29-refund-paid", false);
+});
+
 test("admin: users; error pages", async ({ page }) => {
   await signIn(page, "admin");
   await page.goto("/users");
@@ -142,5 +164,9 @@ test.describe("phone", () => {
     await page.goto("/approvals");
     await shot(page, "25-phone-approvals", false);
     await axe(page, "phone approvals");
+    await page.goto("/finance?tab=refunds&filter=due");
+    await page.getByRole("row").filter({ hasText: "Payout due" }).first().click();   // not the filter's <option>
+    await expect(page.getByText("Approved: pay it from your bank")).toBeVisible();
+    await shot(page, "30-phone-record-payout", false);
   });
 });

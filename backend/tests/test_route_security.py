@@ -93,6 +93,8 @@ ROUTES: dict[tuple[str, str], Rule] = {
     ("GET", "/api/v1/support/tickets"): Rule("/api/v1/support/tickets", None),
     ("GET", "/api/v1/finance/invoices"): Rule("/api/v1/finance/invoices", "sales.rep1"),
     ("GET", "/api/v1/finance/refunds"): Rule("/api/v1/finance/refunds", "sales.rep1"),
+    ("GET", "/api/v1/finance/refunds/{refund_number}"): Rule(
+        "/api/v1/finance/refunds/RF-1001", "sales.rep1"),
     ("GET", "/api/v1/finance/credit-notes"): Rule("/api/v1/finance/credit-notes", "sales.rep1"),
     ("POST", "/api/v1/sales/leads"): Rule("/api/v1/sales/leads", "support.agent1",
                                           {"company_name": "Acme Widgets",
@@ -102,6 +104,10 @@ ROUTES: dict[tuple[str, str], Rule] = {
     ("POST", "/api/v1/support/tickets"): Rule(
         "/api/v1/support/tickets", "finance.analyst1",
         {"channel": "portal", "subject": "Printer jams", "description": "jams daily"}),
+    ("POST", "/api/v1/orders/{order_number}/ship"): Rule(
+        "/api/v1/orders/ORD-1002/ship", "finance.analyst1"),
+    ("POST", "/api/v1/orders/{order_number}/deliver"): Rule(
+        "/api/v1/orders/ORD-1002/deliver", "finance.analyst1", {"delivered_on": "2026-10-19"}),
     ("POST", "/api/v1/finance/payments"): Rule(
         "/api/v1/finance/payments", "support.agent1",
         {"payment_reference": "SEC-PAY-12345", "amount": "10.00",

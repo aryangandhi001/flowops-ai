@@ -8,14 +8,15 @@ import {
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
-import type { ApprovalView, AuthConfig, EscalationRow, Page } from "../api/types";
+import type { ApprovalView, EscalationRow, Page, RefundRow } from "../api/types";
 import { useAuth } from "../auth";
+import { useAuthConfig } from "../lib/config";
 import { label } from "../lib/format";
 import { OfflineBanner } from "./errors";
 import { GlobalSearch } from "./GlobalSearch";
 import { Avatar, Button } from "./ui";
 
-type Item = { to: string; label: string; icon: LucideIcon; needs?: string; count?: "approvals" | "escalations" };
+type Item = { to: string; label: string; icon: LucideIcon; needs?: string; count?: "approvals" | "escalations" | "payouts" };
 const GROUPS: { label: string; items: Item[] }[] = [
   { label: "Work", items: [
     { to: "/", label: "Overview", icon: LayoutDashboard },
@@ -29,7 +30,7 @@ const GROUPS: { label: string; items: Item[] }[] = [
     { to: "/customers", label: "Customers", icon: Building2, needs: "sales.read" },
     { to: "/catalog", label: "Catalog", icon: Package, needs: "sales.read" },
     { to: "/support", label: "Support", icon: LifeBuoy, needs: "support.read" },
-    { to: "/finance", label: "Finance", icon: Receipt, needs: "finance.read" },
+    { to: "/finance", label: "Finance", icon: Receipt, needs: "finance.read", count: "payouts" },
   ] },
   { label: "Admin", items: [
     { to: "/users", label: "Users", icon: Users, needs: "user.manage" },
@@ -38,7 +39,7 @@ const GROUPS: { label: string; items: Item[] }[] = [
   ] },
 ];
 
-function useCounts(enabled: boolean) {
+function useCounts(enabled: boolean, payoutsEnabled: boolean) {
   const approvals = useQuery({
     queryKey: ["approvals", "count"], enabled, refetchInterval: 60_000,
     queryFn: () => api.get<ApprovalView[]>("/approvals?status=pending"),
@@ -47,7 +48,15 @@ function useCounts(enabled: boolean) {
     queryKey: ["/escalations", "count"], enabled, refetchInterval: 60_000,
     queryFn: () => api.get<Page<EscalationRow>>("/escalations?status=open&limit=100"),
   });
-  return { approvals: approvals.data?.length ?? 0, escalations: escalations.data?.items.length ?? 0 };
+  // Manual payout mode: approved refunds still to be paid from the bank (for people who pay them).
+  const payouts = useQuery({
+    queryKey: ["/finance/refunds", "payouts", "count"], enabled: enabled && payoutsEnabled, refetchInterval: 60_000,
+    queryFn: () => api.get<Page<RefundRow>>("/finance/refunds?due=true&limit=100"),
+  });
+  return {
+    approvals: approvals.data?.length ?? 0, escalations: escalations.data?.items.length ?? 0,
+    payouts: payoutsEnabled ? payouts.data?.items.length ?? 0 : 0,
+  };
 }
 
 export function AppShell() {
@@ -56,8 +65,9 @@ export function AppShell() {
   const location = useLocation();
   const [navOpen, setNavOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const counts = useCounts(Boolean(user));
-  const config = useQuery({ queryKey: ["auth-config"], queryFn: () => api.get<AuthConfig>("/auth/config"), staleTime: Infinity });
+  const config = useAuthConfig();
+  const payer = Boolean(user?.permissions.includes("refund.process") && user.permissions.includes("finance.read"));
+  const counts = useCounts(Boolean(user), payer && config.data?.payout_mode === "manual");
   useEffect(() => { setNavOpen(false); setMenuOpen(false); }, [location.pathname]);
   const can = (p?: string) => !p || Boolean(user?.permissions.includes(p));
   const canDomain = ["sales.read", "support.read", "finance.read"].some((p) => can(p));
@@ -86,7 +96,7 @@ export function AppShell() {
                     <NavLink key={i.to} to={i.to} end={i.to === "/"} className="nav-link" title={i.label}>
                       <i.icon aria-hidden="true" />
                       <span className="nav-label">{i.label}</span>
-                      {n > 0 && <span className={`nav-count ${i.count === "escalations" ? "warn" : ""}`} aria-label={`${n} waiting`}>{n > 99 ? "99+" : n}</span>}
+                      {n > 0 && <span className={`nav-count ${i.count === "escalations" ? "warn" : ""}`} aria-label={i.count === "payouts" ? `${n} payout${n === 1 ? "" : "s"} to make` : `${n} waiting`}>{n > 99 ? "99+" : n}</span>}
                     </NavLink>
                   );
                 })}

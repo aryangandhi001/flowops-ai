@@ -15,13 +15,14 @@ real time. Lockout uses the real clock for the same reason.
 """
 
 import datetime as dt
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter
 from sqlalchemy import select
 
 from app import __version__
-from app.api.deps import CurrentUser, SessionDep, SettingsDep, UnitSessionDep
-from app.core.clock import SystemClock
+from app.api.deps import ClockDep, CurrentUser, SessionDep, SettingsDep, UnitSessionDep
+from app.core.clock import BUSINESS_TIMEZONE, SystemClock
 from app.core.config import Settings
 from app.core.errors import NotFoundError, UnauthenticatedError, ValidationFailedError
 from app.core.security import ROLE_PERMISSIONS, create_access_token
@@ -59,9 +60,10 @@ def _policy(settings: Settings) -> accounts.LoginPolicy:
 
 
 @router.get("/auth/config", response_model=AuthConfig)
-def auth_config(settings: SettingsDep) -> AuthConfig:
+def auth_config(settings: SettingsDep, clock: ClockDep) -> AuthConfig:
     return AuthConfig(password_login=True, dev_login=settings.env != "prod", version=__version__,
-                      payout_mode=settings.payout_mode)
+                      payout_mode=settings.payout_mode,
+                      business_date=clock.now().astimezone(ZoneInfo(BUSINESS_TIMEZONE)).date())
 
 
 @router.post("/auth/login", response_model=TokenResponse)
