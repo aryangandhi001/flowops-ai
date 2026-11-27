@@ -149,6 +149,14 @@ class PayoutMethod(StrEnum):
     OTHER = "other"
 
 
+class NotificationStatus(StrEnum):
+    """An outgoing email (Phase 12, gap P5): pending -> sent, or failed (retried) -> dead."""
+    PENDING = "pending"
+    SENT = "sent"
+    FAILED = "failed"
+    DEAD = "dead"
+
+
 # --- Governance ----------------------------------------------------------------------------
 
 class PolicyDomain(StrEnum):

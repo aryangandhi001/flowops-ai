@@ -25,6 +25,7 @@ from app.models.governance import (
     PolicyDocument,
 )
 from app.models.identity import RateLimitBucket, User
+from app.models.messaging import Notification, PasswordResetToken
 from app.models.sales import (
     Company,
     Contact,
@@ -52,9 +53,11 @@ __all__ = [
     "Invoice",
     "Lead",
     "LlmCall",
+    "Notification",
     "Opportunity",
     "Order",
     "OrderLine",
+    "PasswordResetToken",
     "Payment",
     "PaymentAllocation",
     "PolicyChunk",

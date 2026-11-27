@@ -16,11 +16,14 @@ import time
 from dataclasses import dataclass
 
 import structlog
+from sqlalchemy.orm import Session
 
 from app.core.clock import SystemClock
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.database.session import get_engine, make_session_factory
 from app.gateway.factory import build_gateway
+from app.notifications.planner import plan_notifications
+from app.notifications.sender import send_due, transport_for
 from app.observability.logging import configure_logging, get_logger
 from app.outbox.dispatcher import OutboxDispatcher
 from app.outbox.reconciler import reconcile_stuck_payouts
@@ -34,9 +37,24 @@ log = get_logger("worker")
 class Tick:
     events: int
     payouts_settled: int
+    emails_sent: int = 0
 
 
-def tick(*, test: bool = False, reconcile: bool = True) -> Tick:
+def notify(session: Session, settings: Settings, clock: SystemClock) -> int:
+    """Plan new emails (approvals, escalations, payouts due) and send the due ones. A failure here
+    is logged and never stops the worker's other duties."""
+    try:
+        now = clock.now()
+        plan_notifications(session, now=now, settings=settings)
+        session.commit()
+        return send_due(session, transport_for(settings), now=now, settings=settings).sent
+    except Exception:
+        session.rollback()
+        log.exception("notifications_failed")
+        return 0
+
+
+def tick(*, test: bool = False, reconcile: bool = True, emails: bool = True) -> Tick:
     structlog.contextvars.clear_contextvars()       # nothing carries over from the last tick
     engine = get_engine("app", test=test)
     clock = SystemClock()
@@ -50,7 +68,8 @@ def tick(*, test: bool = False, reconcile: bool = True) -> Tick:
             settled = len(reconcile_stuck_payouts(
                 session, executor, clock=clock,
                 overdue_after=dt.timedelta(hours=settings.payout_overdue_hours)).settled)
-    return Tick(events, settled)
+        sent = notify(session, settings, clock) if emails else 0
+    return Tick(events, settled, sent)
 
 
 def main() -> None:
@@ -59,6 +78,8 @@ def main() -> None:
     parser.add_argument("--interval", type=float, default=2.0, help="seconds between ticks")
     parser.add_argument("--reconcile-every", type=int, default=30, help="ticks between payout "
                         "reconciliations")
+    parser.add_argument("--notify-every", type=int, default=8, help="ticks between email "
+                        "planning and sending (about 15 s at the default interval)")
     args = parser.parse_args()
     configure_logging()
     test = get_settings().env == "test"
@@ -72,9 +93,11 @@ def main() -> None:
     signal.signal(signal.SIGINT, _stop)
     n = 0
     while not stop:
-        result = tick(test=test, reconcile=n % args.reconcile_every == 0)
-        if result.events or result.payouts_settled:
-            log.info("worker_tick", events=result.events, payouts_settled=result.payouts_settled)
+        result = tick(test=test, reconcile=n % args.reconcile_every == 0,
+                      emails=n % args.notify_every == 0)
+        if result.events or result.payouts_settled or result.emails_sent:
+            log.info("worker_tick", events=result.events, payouts_settled=result.payouts_settled,
+                     emails_sent=result.emails_sent)
         n += 1
         if args.once:
             break

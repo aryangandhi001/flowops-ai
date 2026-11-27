@@ -31,6 +31,7 @@ from app.models import (
     Invoice,
     Lead,
     LlmCall,
+    Notification,
     Opportunity,
     Order,
     OrderLine,
@@ -250,6 +251,12 @@ def make_refund_payout(s: Session, **o: Any) -> RefundPayout:
     return _add(s, RefundPayout(**{  # type: ignore[no-any-return]
         "reference": f"UTR{unique():012d}", "method": PayoutMethod.NEFT, "amount": D("100.00"),
         "paid_on": dt.date(2026, 10, 20), "recorded_by": user_id(s)} | o))
+
+
+def make_notification(s: Session, **o: Any) -> Notification:
+    return _add(s, Notification(**{  # type: ignore[no-any-return]
+        "kind": "test", "dedupe_key": f"test:{unique()}", "recipient_email": "x@test.local",
+        "subject": "Test", "body_text": "Hello", "body_html": "<p>Hello</p>"} | o))
 
 
 def make_policy(s: Session, **o: Any) -> BusinessPolicy:

@@ -16,18 +16,13 @@ from sqlalchemy.orm import Session
 from app.api.deps import ClockDep, CurrentUser, UnitSessionDep
 from app.api.routes.actions import ExecutorDep
 from app.api.routes.workflow_runs import ConfigADep, get_config_c
+from app.approvals.labels import approval_subject
 from app.approvals.service import APPROVER_PERMISSION, decide
 from app.core.canonical import to_jsonable
 from app.core.errors import ForbiddenError, NotFoundError
 from app.core.security import Permission, Role, has_permission
 from app.models import (
     ApprovalRequest,
-    Company,
-    Customer,
-    Invoice,
-    Opportunity,
-    Quote,
-    RefundRequest,
     User,
     WorkflowRun,
 )
@@ -43,31 +38,7 @@ class DecisionBody(BaseModel):
     note: str | None = Field(default=None, max_length=1000)
 
 
-def _subject(session: Session, a: ApprovalRequest) -> str | None:
-    """What the approval is about, in the words people use: numbers and the company."""
-    if a.entity_type == "refund_request":
-        row = session.execute(
-            select(RefundRequest.refund_number, Invoice.invoice_number, Company.name)
-            .join(Invoice, RefundRequest.invoice_id == Invoice.id)
-            .join(Customer, Invoice.customer_id == Customer.id)
-            .join(Company, Customer.company_id == Company.id)
-            .where(RefundRequest.id == a.entity_id)).first()
-        return f"Refund {row[0]} · {row[1]} · {row[2]}" if row else None
-    if a.entity_type == "quote":
-        quote = session.execute(
-            select(Quote.quote_number, Company.name)
-            .join(Opportunity, Quote.opportunity_id == Opportunity.id)
-            .join(Company, Opportunity.company_id == Company.id)
-            .where(Quote.id == a.entity_id)).first()
-        return f"Quote {quote[0]} · {quote[1]}" if quote else None
-    if a.entity_type == "invoice":
-        invoice = session.execute(
-            select(Invoice.invoice_number, Company.name)
-            .join(Customer, Invoice.customer_id == Customer.id)
-            .join(Company, Customer.company_id == Company.id)
-            .where(Invoice.id == a.entity_id)).first()
-        return f"Credit note on {invoice[0]} · {invoice[1]}" if invoice else None
-    return None
+_subject = approval_subject
 
 
 def _name(session: Session, user_id: int | None) -> str | None:

@@ -72,6 +72,18 @@ class Settings(BaseSettings):
     payout_mode: Literal["simulated", "manual"] = "simulated"
     payout_overdue_hours: int = Field(default=48, ge=1)        # then one escalation to finance
 
+    # Email (Phase 12, gap P5): approvals, escalations, payouts due, password-reset links and
+    # alerts. On when smtp_host is set. Without it, development logs each email instead, and in
+    # production the server still starts (it warns in the log and on the System page).
+    smtp_host: str = ""
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_username: str = ""
+    smtp_password: SecretStr = SecretStr("")
+    smtp_from: str = ""                          # e.g. FlowOps <flowops@yourcompany.in>
+    smtp_security: Literal["starttls", "ssl", "none"] = "starttls"
+    smtp_timeout_seconds: float = Field(default=10.0, gt=0, le=120)
+    public_url: str = ""                         # https://flowops.yourcompany.in (links in emails)
+
     # LLM (Phase 4)
     llm_provider: Literal["none", "scripted", "openai_compatible", "anthropic"] = "none"
     # Dev/test only: pin the API clock, e.g. to the seed world's date (2026-10-20T10:00:00+00:00),
@@ -117,6 +129,16 @@ class Settings(BaseSettings):
             if self.payout_mode == "simulated":
                 raise ValueError("FLOWOPS_PAYOUT_MODE=simulated is not for prod: refunds would be "
                                  "marked paid while no money moved; set it to manual")
+        return self
+
+    @property
+    def email_enabled(self) -> bool:
+        return bool(self.smtp_host)
+
+    @model_validator(mode="after")
+    def _email_needs_a_sender(self) -> "Settings":
+        if self.smtp_host and not self.smtp_from:
+            raise ValueError("set FLOWOPS_SMTP_FROM (the sender address) with FLOWOPS_SMTP_HOST")
         return self
 
     @model_validator(mode="after")
