@@ -216,6 +216,7 @@ test("the finance manager must set up two-step sign-in, then signs in with a cod
 test("the finance manager imports an invoice still open in Tally and it gets paid", async () => {
   // Opening balances (Phase 13): bring receivables from the accounting software, then a payment
   // naming the accounting number settles it.
+  test.setTimeout(120_000);                       // two-step sign-in + import + up to 60 s for the worker
   await signIn(MGR.email, MGR.own);
   await finishSignIn(page, mgrSecret);
   await page.goto("/finance?tab=invoices");
@@ -229,6 +230,9 @@ test("the finance manager imports an invoice still open in Tally and it gets pai
   const drawer = page.getByRole("dialog").filter({ hasText: EXT });
   await expect(drawer.getByText("from your accounting software")).toBeVisible();
   const opening = (await drawer.textContent())!.match(/INV-\d+/)![0];   // FlowOps' own number
+  const imported = toast("Open invoices imported");
+  if (await imported.isVisible()) await imported.getByRole("button", { name: "Dismiss" }).click();
+  await expect(imported).toHaveCount(0);           // it would cover the drawer's Record payment button
   await shot("sale-02e-opening-balance", false);
   await drawer.getByRole("link", { name: "Record payment" }).click();
   const payment = page.getByRole("dialog", { name: "Record a payment" });
@@ -243,6 +247,7 @@ test("the finance manager imports an invoice still open in Tally and it gets pai
       await expect(page.getByRole("dialog", { name: opening }).getByText("₹30,000.00 of ₹30,000.00")).toBeVisible({ timeout: 2000 });
     }).toPass({ timeout: 60_000, intervals: [2000] });
   }
+  await page.goto("/");                           // close the invoice drawer (its overlay covers the user menu)
   await signOut();
 });
 
