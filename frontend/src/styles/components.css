@@ -338,7 +338,7 @@ kbd.hint-key { font-size: 11px; color: var(--subtle); border: 1px solid var(--bo
 .qr { border: 1px solid var(--border); border-radius: 8px; padding: 6px; background: #fff; flex-shrink: 0; }
 .secret-key { display: inline-block; font-family: var(--mono); font-size: 14px; letter-spacing: 0.06em; word-break: break-all; padding: 6px 10px; background: var(--surface-sunken); border-radius: 6px; }
 .recovery-codes { list-style: none; margin: 0; padding: var(--s3); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; background: var(--surface-sunken); border-radius: 8px; }
-.recovery-codes code { font-family: var(--mono); font-size: 14px; letter-spacing: 0.04em; }
+.recovery-codes code { font-family: var(--mono); font-size: 13px; white-space: nowrap; }   /* never split a code */
 .steps-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s3); }
 .steps-list li { display: flex; gap: var(--s3); align-items: flex-start; font-size: var(--fs-sm); color: var(--text-2); }
 .steps-list svg { width: 20px; height: 20px; flex-shrink: 0; color: var(--brand-600); }
