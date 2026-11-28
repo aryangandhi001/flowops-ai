@@ -1,6 +1,6 @@
 # FlowOps AI — Start Here
 
-*What matters, in what order: read this before the handbook · built 2026-11-22*
+*What matters, in what order: read this before the handbook · built 2026-11-28*
 
 # How to use this guide
 
@@ -8,7 +8,7 @@ The FlowOps handbook is long on purpose: it records every detail so nothing has 
 reconstructed later. **Nobody should read it cover to cover.** This guide tells you what matters,
 in what order, and where the full explanation is. It is rewritten at the end of every phase.
 
-**Edition:** after Phase 11 (2026-11-22). Phase 10 completed the MVP; the owner then judged the dashboard not professional enough and asked for every gap before calling it production-ready (`docs/reports/production-gaps-2026-11-22.md`). Phase 11 fixed the blockers a business would hit: no way to create products or customers on a fresh install (P1), the UI (P3), free text without a model (P6, guided forms), releases and scanning (P8, P9), and the error and overload experience (P14). 1,404 backend tests on real PostgreSQL, 35 dashboard tests and 17 real-browser tests, all in CI, including **the first sale on a fresh install**. Still open (Phase 12): refunds pay into a simulated gateway (manual payout mode next), notifications, alerting.
+**Edition:** after Phase 12 (2026-11-28, release 1.1.0). Phase 10 completed the MVP; the owner then judged the dashboard not professional enough and asked for every gap before calling it production-ready (`docs/reports/production-gaps-2026-11-22.md`). Phase 11 fixed the blockers a business would hit: no way to create products or customers on a fresh install (P1), the UI (P3), free text without a model (P6, guided forms), releases and scanning (P8, P9), and the error and overload experience (P14). Phase 12 made refunds real (finance pays from the bank and records the UTR; production refuses the simulator, P2), added email notifications and forgot-password by email (P5), and health checks with alerts and outside monitoring (P7). 1,478 backend tests on real PostgreSQL, 46 dashboard tests and real-browser tests, all in CI, including **the first sale and the first refund on a fresh install**, with the emails read from a mail catcher. Still open: data retention, MFA for approvers, opening balances, off-site backups, and the install on the owner's server.
 
 ## The three volumes
 
@@ -90,11 +90,12 @@ required (Chapter 12 §12.15–12.16). These are numbers for a small synthetic s
 | Hash-chained audit log, transactional outbox, worker, stuck-payout reconciler | |
 | Phase 7: failure matrix, payout crash points, guard sweep, injection corpus (23 attacks), `run_id` logs, `/metrics/summary`, import-linter contracts, latency profile | |
 | Config A: rule parser and playbooks, with workflow runs and approval resume | Installation on a real server and domain (needs the owner's server; one command, §17.7) |
-| Production stack (`deploy/`): Caddy HTTPS, password sign-in, rate limits, backups + restore drill, installer, runbook; verified in CI with an HTTPS smoke, real-browser tests and the first sale on a fresh install (§17.7, §14.9) | Single sign-on / MFA; high availability; real payouts (manual payout mode is Phase 12); email notifications |
+| Production stack (`deploy/`): Caddy HTTPS, password sign-in, rate limits, backups + restore drill, installer, runbook; verified in CI with an HTTPS smoke, real-browser tests and the first sale on a fresh install (§17.7, §14.9) | Single sign-on / MFA; high availability; off-site backups (a runbook step today) |
 | Docker images, docker compose, GitHub Actions CI (green on a private repository; Docker path verified in CI) | |
-| React dashboard, rebuilt in Phase 11: design system, 15 screens, desktop and phone, guided forms for the whole sale, CSV imports, one error model; axe-checked (§15) | |
+| React dashboard, rebuilt in Phase 11: design system, 16 screens, desktop and phone, guided forms for the whole sale, CSV imports, one error model; axe-checked (§15) | |
 | Master data: products, companies, contacts, customers created by people (human-only tools through the executor), CSV imports all or nothing (§15.5) | Opening balances (existing open invoices) |
-| Overload and outages: concurrency guard, pool and statement timeouts, `Retry-After` on every 503, Caddy error handling; load-tested (§13.12, RUNBOOK §10) | Alerting (Phase 12) |
+| Overload and outages: concurrency guard, pool and statement timeouts, `Retry-After` on every 503, Caddy error handling; load-tested (§13.12, RUNBOOK §10) | |
+| Phase 12: manual refund payouts with the UTR (§11.8), email notifications (§13.14), forgot password by email (§14.10), health checks, alerts and healthchecks.io (§13.13), System health page (§15.13) | Payouts through a bank API (recorded by hand today) |
 | LLM client: local and hosted adapters, structured calls with retry, repair and fallback, cost records | |
 | Four LLM tasks with grounding checks | |
 | Config C: LangGraph workflow with bounded LLM choices, durable pause for approval, restart-safe | |
@@ -437,6 +438,7 @@ Every section marked ★ in the handbook, in order. Generated from `docs/handboo
 | 10.14 | What B did on the benchmark: an agent without a control layer |
 | 11.1 | The shape every workflow shares |
 | 11.6 | Config A: the same workflows from text |
+| 11.8 | Refunds in production: manual payouts (Phase 12) |
 | 12.1 | Why LLM applications need evaluation |
 | 12.3 | FlowOps-Bench: what it is and is not |
 | 12.11 | Results |
@@ -449,11 +451,13 @@ Every section marked ★ in the handbook, in order. Generated from `docs/handboo
 | 13.10 | What Phase 3 implemented: the ToolExecutor as the reliability core |
 | 13.11 | What Phase 7 found and fixed |
 | 13.12 | Overload: answer fast, never hang (Phase 11) |
+| 13.13 | Knowing when something is wrong: heartbeats, checks, alerts (Phase 12) |
 | 14.1 | The core idea: the LLM is on the untrusted side |
 | 14.2 | Defence in depth, ranked |
 | 14.4 | Approvals: payload-bound, single-use, four-eyes (ADR-0009) |
 | 14.8 | Prompt-injection corpus against a compromised model (Phase 7) |
 | 14.9 | Authentication, revocation and rate limiting (Implemented · Tested; 2026-11-22) |
+| 14.10 | Password reset by email, and what an email may contain (Phase 12) |
 | 15.1 | What the dashboard is for |
 | 15.2 | Architecture and the design system |
 | 15.3 | Types generated from the API |
@@ -474,5 +478,5 @@ Every section marked ★ in the handbook, in order. Generated from `docs/handboo
 | 20.5 | What not to claim |
 | 20.6 | Difficult follow-ups to prepare |
 
-94 sections are ★ must know, 132 ☆ good to know, 28 ▫ reference.
+97 sections are ★ must know, 134 ☆ good to know, 28 ▫ reference.
 

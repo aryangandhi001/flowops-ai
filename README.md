@@ -9,18 +9,22 @@ tool-calling agent) and C (FlowOps: the LLM inside a controlled LangGraph workfl
 
 ## Status
 
-Version 1.0.0. The system is **ready to deploy on one Linux server with Docker** (`deploy/`):
+Version 1.1.0. The system is **ready to deploy on one Linux server with Docker** (`deploy/`):
 HTTPS with automatic certificates, email + password sign-in with lockout and revocation, admin
 user management, rate limiting, overload and outage handling (fast, typed answers with
 `Retry-After`; measured capacity in the runbook), nightly backups with a tested restore, and a
 runbook. A business can start from an empty install: import its price list and customers from
-CSV, then sell from lead to paid invoice with guided forms (no language model needed). CI
-installs the stack exactly as an operator would and checks it end to end over HTTPS on every
-change, including that first sale in a real browser (`docs/PROGRESS.md` is the live status).
+CSV, then sell from lead to paid invoice with guided forms (no language model needed). Refunds
+are real: finance pays from the bank and records the UTR, and production refuses the simulated
+gateway. Approvers, escalation queues and finance get emails; people reset forgotten passwords by
+email link; admins are alerted when a backup fails, the worker stops or a disk fills, and
+healthchecks.io notices when the server goes silent (RUNBOOK §11-14). CI installs the stack
+exactly as an operator would and checks it end to end over HTTPS on every change, including the
+first sale and the first refund in a real browser, with the emails read from a mail catcher
+(`docs/PROGRESS.md` is the live status).
 
-Not yet done (Phase 12, decided by the owner): refunds still pay into a **simulated** gateway (a
-manual payout mode with bank UTR entry comes next), no email notifications, and no alerting
-beyond `/healthz` and the logs.
+Not yet done: data retention and erasure, MFA for approvers, opening balances, built-in off-site
+backups, and the install on a real server and domain (one command; needs the owner's server).
 
 On the 121 held-out
 benchmark scenarios, with the same local 3B model for B and C: **C 87.6 %, A 76.9 %, B 23.4 %**
@@ -132,6 +136,6 @@ scripts/          env.sh, db.sh, handbook build, end-to-end smoke
 
 ## Limitations
 
-One server (no high availability); email + password accounts managed by an admin (no single
-sign-on, no email delivery); a simulated payout gateway; synthetic data; a benchmark run on one
-small local model. `docs/handbook/` Chapter 18 lists them all honestly.
+One server (no high availability); email + password accounts (no single sign-on or MFA);
+refund payouts recorded by hand from the bank (no bank API); synthetic data; a benchmark run on
+one small local model. `docs/handbook/` Chapter 18 lists them all honestly.

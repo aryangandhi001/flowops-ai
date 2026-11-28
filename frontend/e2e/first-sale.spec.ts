@@ -341,7 +341,7 @@ test("the rep forgot the password and resets it from the emailed link", async ()
   await form.getByLabel("New password", { exact: true }).fill(renewed);
   await form.getByLabel("Repeat new password").fill(renewed);
   await form.getByRole("button", { name: "Save new password" }).click();
-  await expect(page.getByText("Password changed")).toBeVisible();
+  await expect(page.getByText("Password changed", { exact: true })).toBeVisible();   // title, not the message
   await page.getByRole("button", { name: "Sign in" }).click();
   await signIn(REP.email, renewed);
   await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening), Ravi/ })).toBeVisible();

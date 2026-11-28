@@ -1,0 +1,19 @@
+flowchart LR
+  subgraph server["FlowOps server"]
+    BK["backup service (no internet)"] -- "psql: ok / error + free space" --> HB[("system_heartbeats")]
+    W["worker"] -- "heartbeat every 30 s" --> HB
+    HB --> CK["checks.py, every minute: worker, backup, backup disk, outbox, email, payouts, disk"]
+    CK --> AL["alerts.py: system_alerts (firing? since? last told?)"]
+    CK -- "same checks" --> UI["Admin > System health page"]
+    AL -- "email (notifications outbox)" --> AD["active admins"]
+  end
+  subgraph outside["Outside the server"]
+    HC["healthchecks.io: server check"]
+    HC2["healthchecks.io: backup check"]
+    SL["team chat (optional webhook)"]
+  end
+  W -- "ping every minute" --> HC
+  W -- "ping once per new good backup" --> HC2
+  AL -- "Slack-compatible post" --> SL
+  HC -- "pings stopped" --> OW["owner: email / SMS"]
+  HC2 -- "no ping for a day" --> OW

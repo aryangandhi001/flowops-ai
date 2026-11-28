@@ -8,17 +8,17 @@ the product day to day.
 
 Each finding was checked against the code on `main` at `f9369f2`.
 
-## Status after Phase 11 (2026-11-22, branch `phase-11-production-gaps`)
+## Status after Phase 12 (2026-11-28, branch `phase-12-payouts-notifications`, release 1.1.0)
 
 | # | Status | Where it was fixed and how it is checked |
 |---|---|---|
 | P1 | **Fixed** (opening balances not built: open invoices still come only from FlowOps' own orders) | Products, companies, contacts, customers as human-only tools; CSV imports, all or nothing (`1c057d2`). CI's production job runs the first sale on a fresh install in a real browser: imports, lead → paid invoice (`first-sale.spec.ts`, `cf5fb7e`) |
-| P2 | Open: Phase 12 (manual payout mode, owner's decision) | — |
+| P2 | **Fixed** (Phase 12): manual payout mode; a production server refuses the simulator | `ManualPayoutGateway`, `record_refund_payout` (UTR checked, unique, amount must match), audited correction, overdue escalation (`bd7ce1f`); payout UI and order fulfilment buttons (`f5109c6`); `test_manual_payouts.py`; the fresh-install browser test pays the first refund in CI |
 | P3 | **Fixed** | Design system, every view rebuilt, phone layouts, en-IN formats, readable timeline and audit (`c0297b0`); axe 0 serious/critical; 31 screenshots on realistic data (`406ede6`) |
 | P4 | Decided: invoices come from the accounting software; import/sync is later work | — |
-| P5 | Open: Phase 12 | — |
+| P5 | **Fixed** (Phase 12): email for approvals requested and decided, escalations, payouts due, alerts; forgot password by email link | `app/notifications/` (`d026ab2`), `password_reset.py` (`82a500f`); `test_notifications.py`, `test_password_reset.py`; CI reads the refund email and the reset link from Mailpit |
 | P6 | **Fixed** by guided forms for every step of the sale, pickers instead of typed numbers; free text secondary (`c0297b0`) | `first-sale.spec.ts` uses forms only |
-| P7 | Open: Phase 12 | — |
+| P7 | **Fixed** (Phase 12): heartbeats, checks every minute, alerts to admins (once, repeat 6 h, resolved), optional webhook, healthchecks.io pings for the server and the backup, Admin > System health | `app/health/`, `backup.sh` (`82a500f`); `test_health.py`; CI checks the backup's heartbeat. API 5xx rates are in the JSON logs and `/metrics/summary`, not alerted |
 | P8 | **Fixed** (the `v1.0.0` tag is created when this phase merges, with the owner's OK) | Version 1.0.0 in `/healthz` and the user menu, CHANGELOG, tag-based upgrade and rollback in RUNBOOK §7 (`de82eda`) |
 | P9 | **Fixed** | Dependabot; CI job `security`: pip-audit, npm audit, Trivy on both images (`de82eda`) |
 | P10, P11, P13 | Open: later | — |

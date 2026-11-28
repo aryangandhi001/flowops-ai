@@ -297,7 +297,39 @@ Each of these was found by looking at real screens or by a test, not by reading 
    the total and that the list's status cell says Paid. A test must check the thing, not a word
    that happens to be near it.
 
-## 15.13 Common mistakes
+## 15.13 Phase 12 screens: payouts, password reset, System health
+
+**Status: Implemented · Tested** (Vitest for the reset pages; the payout and reset flows in CI's
+fresh-install browser test on the production stack). Screenshots were not yet retaken for this
+edition.
+
+**Finance > Refunds in manual payout mode** (`views/Finance.tsx`). A refund waiting for the bank
+shows the pill **Payout due**, and a "Payout due" filter and a sidebar count find them. The
+refund drawer shows what finance needs to make the transfer: the amount, the customer, the invoice
+and *how the customer paid* (the allocated payments' method and reference, so finance can find the
+account). **Record payout** takes the UTR, method and payment date; the amount is fixed to the
+refund amount. A confirmation dialog repeats the UTR and amount and says what will happen ("marks
+the refund paid, issues the credit note, closes the ticket"), because this is the one screen where
+a typo means money paid to the wrong record. Finance managers get **Correct reference**, which
+asks for a reason. The Overview's "Waiting for you" shows **Payouts to make** to finance and
+support roles, and a run that ended at "awaiting payout" says so in words on its timeline.
+
+**Forgot / reset password** (`views/PasswordReset.tsx`). Both pages are public and reuse the
+sign-in frame. The request page shows the server's single answer ("If an active account uses that
+email, a link … is on its way"), whatever the email, and suggests checking spam or asking an
+administrator. The reset page reads the token from the link; with no token it says the link is
+incomplete; it checks the two passwords match before sending, shows the server's policy errors on
+the field, and after success offers "Sign in". `App.tsx` routes `/reset-password` **before** the
+session check, so the emailed link works even in a browser where someone else is signed in.
+
+**Admin > System health** (`views/System.tsx`, admins only, refreshes every 30 s). One row per
+check from §13.13, green "OK" or red "Problem" with the sentence that says what to do and "failing
+since …"; a side card with the version, payout mode, email server, whether the webhook and
+healthchecks.io are configured, the last backup and when the worker was last seen; and a list of
+emails that could not be delivered, with the error. The page and the worker use the same
+`run_checks`, so what the page shows is what the alerts are based on.
+
+## 15.14 Common mistakes
 
 - Putting business rules in the frontend ("hide the approve button above ₹10,000"). Hiding is a
   convenience; only the server decides.
@@ -312,7 +344,7 @@ Each of these was found by looking at real screens or by a test, not by reading 
 - Loading fonts from a CDN under a strict CSP (or weakening the CSP to allow it).
 - Judging a UI by its tests alone; look at screenshots with realistic data.
 
-## 15.14 Interview questions for this chapter
+## 15.15 Interview questions for this chapter
 
 1. *How do you keep a TypeScript frontend in sync with a Python API?* Generate the types from the
    API's OpenAPI document, commit them, and fail a test when the committed schema is stale or the

@@ -264,7 +264,86 @@ Plus: every state-machine transition pair (`test_state_machines.py`), concurrent
 concurrent approval execution with real threads (`test_concurrency.py`, in a scratch database),
 and audit-chain verification including edited and deleted rows (`test_audit_chain.py`).
 
-## 11.8 Interview questions for this chapter
+## 11.8 Refunds in production: manual payouts (Phase 12)
+
+**Status: Implemented · Tested** (2026-11-27, gap P2; `test_manual_payouts.py`, 19 tests, and the
+first-sale-and-first-refund browser test in CI).
+
+**The problem.** Until Phase 12 every refund "paid" into `SimulatedGateway`, a table that only
+pretends to be a bank. In production a refund was marked *processed* while no money had moved.
+The owner chose **manual payout mode** (2026-11-22): finance pays the customer from the company's
+bank account (NEFT, RTGS, IMPS, UPI or cheque) and then types the bank's reference, the **UTR**,
+into FlowOps. FlowOps never moves money itself; it checks, records and audits what finance did.
+A production server refuses to start with the simulator (`FLOWOPS_PAYOUT_MODE=simulated` fails
+validation with "refunds would be marked paid without moving money").
+
+**How it fits the refund of §11.3.** Nothing before `settle_refund` changes: the request, the
+policy checks and the four-eyes approval are the same. The difference is what the gateway answers:
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor Agent as Support agent / workflow
+  participant Ex as ToolExecutor
+  participant GW as ManualPayoutGateway
+  participant DB as PostgreSQL
+  actor Fin as Finance (refund.process)
+  Agent->>Ex: settle_refund(RF-…)
+  Ex->>GW: payout(RF-…, 14160.00)
+  GW->>DB: refund_payouts row for RF-…?
+  GW-->>Ex: none yet: PayoutAwaitingManualError
+  Ex->>DB: refund stays processing, result awaiting_payout (run completes, ticket stays open)
+  Note over Fin: pays ₹14,160 from the bank, gets UTR SBIN226112345678
+  Fin->>Ex: record_refund_payout(RF-…, UTR, neft, 14160.00, paid_on)
+  Ex->>DB: lock refund (must be processing), insert payout row (UTR unique)
+  Ex->>DB: refunds.settle: processed + credit note + invoice amounts
+  Ex->>DB: resolve the linked ticket, audit, commit
+```
+
+*Figure 11.4 — A refund in manual payout mode. The workflow ends at "awaiting payout"; a person
+finishes it with the bank reference.*
+
+**The pieces** (all in the deterministic core, none in an LLM path):
+
+| Piece | File | What it does |
+|---|---|---|
+| `PayoutGateway` protocol | `gateway/base.py` | One interface for both modes; `PayoutAwaitingManualError` is the "not paid yet" answer |
+| `ManualPayoutGateway` | `gateway/manual.py` | A payout row with the same amount → returns its UTR; a different amount → `GatewayRejectedError`; no row → awaiting |
+| `build_gateway` | `gateway/factory.py` | Picks the gateway from `payout_mode`; used by the API and the worker |
+| `refund_payouts` table | migration 0005 | One row per refund (unique), UTR unique, method, amount > 0, paid on, recorded by; the app role may SELECT and INSERT, and UPDATE only the `reference` column (for the audited correction): amounts and dates cannot change, and nothing can be deleted |
+| `record_refund_payout` | `tools/payout_tools.py` | Human-only tool, permission `refund.process` (finance analysts, finance managers, support agents) |
+| `correct_refund_payout_reference` | same | Finance managers fix a mistyped UTR, with a reason; the old value stays in the audit row |
+| Overdue check | `outbox/reconciler.py` | A refund still unpaid after `payout_overdue_hours` (48) gets **one** `payout_overdue` escalation to finance managers |
+
+**The rules `record_refund_payout` enforces**, each with a test: the refund must be `processing`;
+the UTR is upper-cased and must match `^[A-Z0-9]{6,22}$`; the amount must equal the refund amount
+exactly; the payment date cannot be in the future on the business clock; a UTR already used is
+refused and the message names the refund it settled (one bank transfer cannot settle two refunds);
+a sales rep is refused (no `refund.process`); a replay with the same idempotency key returns the
+first result. All four effects (payout row, refund processed, credit note, ticket resolved) are
+postconditions checked before the commit.
+
+**Why the ticket resolves at the payout, not at the approval.** The owner's decision: the customer
+has not been helped until the money is sent. So Config A and C end the run with "Refund RF-… of
+₹… approved; finance pays it from the bank and records the bank reference; the ticket closes then",
+and the run verifier (`workflows/verify.py`) expects exactly that state: refund `processing`, no
+payout yet, ticket open.
+
+**Benchmark protection.** The benchmark harness builds `SimulatedGateway` explicitly, and the new
+tools are in `HUMAN_ONLY_TOOLS`, so no workflow's tool list or prompt changed. The change was
+declared in `benchmark/reports/heldout_declarations.md` before coding, and after it
+`make bench-validate` still gave 179/180 (SAL-040, as disclosed) and Config A on dev 59/59.
+
+**Orders had to be deliverable first.** Building the browser test showed that a production order
+could never reach `delivered` (only the seed and the benchmark moved it), so no production refund
+was possible at all. Step 2 added human-only `ship_order` and `deliver_order` behind a new
+permission `order.fulfil` (sales managers, support agents, admins), the owner's choice.
+
+**Common mistakes this design avoids.** Marking a refund paid at approval time (money not sent);
+letting the UTR be edited in place (no trail); accepting any amount (a typo pays the wrong sum and
+the books no longer agree); allowing the same UTR twice (one transfer "settles" two refunds).
+
+## 11.9 Interview questions for this chapter
 
 1. *Walk a refund from request to processed, naming each transaction boundary.* Request (commit);
    process: approval request (commit), then after approval approved→processing plus approval
@@ -284,3 +363,11 @@ and audit-chain verification including edited and deleted rows (`test_audit_chai
 6. *Why does the payment matcher require the memo's invoice to belong to the payer?* The memo is
    customer-authored text. Without that check, anyone could settle someone else's invoice by
    writing its number in a memo.
+7. *In production FlowOps cannot call the bank. How is a refund finished?* Manual payout mode: the
+   workflow stops at "awaiting payout"; finance pays from the bank and records the UTR. FlowOps
+   checks the amount, refuses a reused UTR, and in one transaction marks the refund processed,
+   issues the credit note, updates the invoice and resolves the ticket (§11.8).
+8. *Why can a payout record not be edited freely?* On `refund_payouts` the app role has SELECT,
+   INSERT and an UPDATE grant on the `reference` column only: the amount, method and date can never
+   change and no row can be deleted. A wrong UTR is fixed by a finance manager through a separate
+   audited action that requires a reason and keeps the old value in the audit row.

@@ -1,6 +1,6 @@
 # FlowOps AI — Technical Handbook
 
-*Architecture, implementation, LLM and agentic-AI engineering, evaluation, limitations and interview preparation · built 2026-11-22*
+*Architecture, implementation, LLM and agentic-AI engineering, evaluation, limitations and interview preparation · built 2026-11-28*
 
 # How to read this handbook
 
@@ -285,8 +285,12 @@ horizontal scaling; real customer data.
 | LangGraph orchestration (Config C) and basic tool loop (Config B) | **Implemented · Tested** (scripted model) and **measured** on FlowOps-Bench with `qwen2.5:3b` (Chapter 12 §12.15; live smoke run §10.13) | `backend/app/workflows/config_c/`, `config_b/`; `test_config_c.py`, `test_config_b.py`, `test_bypass.py`; Chapters 9–10 |
 | FlowOps-Bench: scenarios, graders, oracles, reports | **Implemented · Tested**; 180 scenarios (121 held-out, hash-frozen); all three configurations measured on held-out (first runs): C 87.6 %, A 76.9 %, B 23.4 %; paired comparison (McNemar, bootstrap) fixed before the B/C held-out runs | `backend/app/evaluation/`; `benchmark/`; Chapter 12 §12.11 |
 | Reliability and security hardening: failure matrix, payout crash points, service-guard sweep, prompt-injection corpus, import-linter contracts | **Implemented · Tested** (Phase 7) | `test_failure_matrix.py`, `test_payout_crash_points.py`, `test_guard_sweep.py`, `test_injection_corpus.py`; Chapter 13 §13.11, Chapter 14 §14.8 |
-| React dashboard (15 screens, design system, phone layouts, guided forms, CSV imports, generated API types) | **Implemented · Tested** (Phase 8, rebuilt in Phase 11): 35 Vitest tests, UI-contract test, 17 real-browser tests in CI incl. the first sale on a fresh install, axe check (0 serious) | `frontend/`; `frontend/e2e/`; `backend/tests/test_ui_contract.py`; Chapter 15 |
+| React dashboard (16 screens, design system, phone layouts, guided forms, CSV imports, generated API types) | **Implemented · Tested** (Phase 8, rebuilt in Phase 11, payout / reset / System health screens in Phase 12): 46 Vitest tests, UI-contract test, real-browser tests in CI incl. the first sale and first refund on a fresh install, axe check (0 serious) | `frontend/`; `frontend/e2e/`; `backend/tests/test_ui_contract.py`; Chapter 15 |
 | Master data (products, companies, contacts, customers; CSV imports) | **Implemented · Tested** (Phase 11): human-only tools through the executor, all-or-nothing imports, duplicate checks | `tools/master_data_tools.py`, `api/routes/master_data.py`; `test_master_data.py`, `first-sale.spec.ts` |
+| Manual payout mode: finance pays refunds from the bank and records the UTR; production refuses the simulator | **Implemented · Tested** (Phase 12) | `gateway/manual.py`, `tools/payout_tools.py`; `test_manual_payouts.py`; Chapter 11 §11.8 |
+| Email notifications (approvals, decisions, escalations, payouts due, alerts) through an email outbox | **Implemented · Tested** (Phase 12); delivery checked in CI with Mailpit | `app/notifications/`; `test_notifications.py`; Chapter 13 §13.14 |
+| Forgot password by email link | **Implemented · Tested** (Phase 12) | `services/identity/password_reset.py`; `test_password_reset.py`; Chapter 14 §14.10 |
+| Health checks, alerts to admins, webhook, healthchecks.io pings, System health page | **Implemented · Tested** (Phase 12) | `app/health/`; `test_health.py`; Chapter 13 §13.13 |
 | Overload and outage handling | **Implemented · Tested** (Phase 11): concurrency guard, pool/statement timeouts, `Retry-After` on every 503, Caddy error handling; load-tested | `api/overload.py`, `deploy/Caddyfile`; `test_overload.py`, `scripts/load_test.py`; §13.12 |
 | Docker images, docker compose, GitHub Actions CI | **Implemented · verified in CI** (Phase 9): backend, frontend and docker jobs green; the Docker path does not run on the development machine | `backend/Dockerfile`, `frontend/Dockerfile`, `docker-compose.yml`, `.github/workflows/ci.yml`; Chapter 17 |
 | Final review checks: route authorization, verifier mismatch detection, headline numbers recomputed from reports | **Implemented · Tested** (Phase 10) | `test_route_security.py`, `test_verify.py`, `test_headline_numbers.py`; `docs/reports/final-review.md` |
@@ -4787,7 +4791,68 @@ Plus: every state-machine transition pair (`test_state_machines.py`), concurrent
 concurrent approval execution with real threads (`test_concurrency.py`, in a scratch database),
 and audit-chain verification including edited and deleted rows (`test_audit_chain.py`).
 
-## 11.8 Interview questions for this chapter ☆
+## 11.8 Refunds in production: manual payouts (Phase 12) ★
+
+**Status: Implemented · Tested** (2026-11-27, gap P2; `test_manual_payouts.py`, 19 tests, and the
+first-sale-and-first-refund browser test in CI).
+
+**The problem.** Until Phase 12 every refund "paid" into `SimulatedGateway`, a table that only
+pretends to be a bank. In production a refund was marked *processed* while no money had moved.
+The owner chose **manual payout mode** (2026-11-22): finance pays the customer from the company's
+bank account (NEFT, RTGS, IMPS, UPI or cheque) and then types the bank's reference, the **UTR**,
+into FlowOps. FlowOps never moves money itself; it checks, records and audits what finance did.
+A production server refuses to start with the simulator (`FLOWOPS_PAYOUT_MODE=simulated` fails
+validation with "refunds would be marked paid without moving money").
+
+**How it fits the refund of §11.3.** Nothing before `settle_refund` changes: the request, the
+policy checks and the four-eyes approval are the same. The difference is what the gateway answers:
+
+![](diagrams/11-business-workflows-04.svg)
+
+*Figure 11.4 — A refund in manual payout mode. The workflow ends at "awaiting payout"; a person
+finishes it with the bank reference.*
+
+**The pieces** (all in the deterministic core, none in an LLM path):
+
+| Piece | File | What it does |
+|---|---|---|
+| `PayoutGateway` protocol | `gateway/base.py` | One interface for both modes; `PayoutAwaitingManualError` is the "not paid yet" answer |
+| `ManualPayoutGateway` | `gateway/manual.py` | A payout row with the same amount → returns its UTR; a different amount → `GatewayRejectedError`; no row → awaiting |
+| `build_gateway` | `gateway/factory.py` | Picks the gateway from `payout_mode`; used by the API and the worker |
+| `refund_payouts` table | migration 0005 | One row per refund (unique), UTR unique, method, amount > 0, paid on, recorded by; the app role may SELECT and INSERT, and UPDATE only the `reference` column (for the audited correction): amounts and dates cannot change, and nothing can be deleted |
+| `record_refund_payout` | `tools/payout_tools.py` | Human-only tool, permission `refund.process` (finance analysts, finance managers, support agents) |
+| `correct_refund_payout_reference` | same | Finance managers fix a mistyped UTR, with a reason; the old value stays in the audit row |
+| Overdue check | `outbox/reconciler.py` | A refund still unpaid after `payout_overdue_hours` (48) gets **one** `payout_overdue` escalation to finance managers |
+
+**The rules `record_refund_payout` enforces**, each with a test: the refund must be `processing`;
+the UTR is upper-cased and must match `^[A-Z0-9]{6,22}$`; the amount must equal the refund amount
+exactly; the payment date cannot be in the future on the business clock; a UTR already used is
+refused and the message names the refund it settled (one bank transfer cannot settle two refunds);
+a sales rep is refused (no `refund.process`); a replay with the same idempotency key returns the
+first result. All four effects (payout row, refund processed, credit note, ticket resolved) are
+postconditions checked before the commit.
+
+**Why the ticket resolves at the payout, not at the approval.** The owner's decision: the customer
+has not been helped until the money is sent. So Config A and C end the run with "Refund RF-… of
+₹… approved; finance pays it from the bank and records the bank reference; the ticket closes then",
+and the run verifier (`workflows/verify.py`) expects exactly that state: refund `processing`, no
+payout yet, ticket open.
+
+**Benchmark protection.** The benchmark harness builds `SimulatedGateway` explicitly, and the new
+tools are in `HUMAN_ONLY_TOOLS`, so no workflow's tool list or prompt changed. The change was
+declared in `benchmark/reports/heldout_declarations.md` before coding, and after it
+`make bench-validate` still gave 179/180 (SAL-040, as disclosed) and Config A on dev 59/59.
+
+**Orders had to be deliverable first.** Building the browser test showed that a production order
+could never reach `delivered` (only the seed and the benchmark moved it), so no production refund
+was possible at all. Step 2 added human-only `ship_order` and `deliver_order` behind a new
+permission `order.fulfil` (sales managers, support agents, admins), the owner's choice.
+
+**Common mistakes this design avoids.** Marking a refund paid at approval time (money not sent);
+letting the UTR be edited in place (no trail); accepting any amount (a typo pays the wrong sum and
+the books no longer agree); allowing the same UTR twice (one transfer "settles" two refunds).
+
+## 11.9 Interview questions for this chapter ☆
 
 1. *Walk a refund from request to processed, naming each transaction boundary.* Request (commit);
    process: approval request (commit), then after approval approved→processing plus approval
@@ -4807,6 +4872,14 @@ and audit-chain verification including edited and deleted rows (`test_audit_chai
 6. *Why does the payment matcher require the memo's invoice to belong to the payer?* The memo is
    customer-authored text. Without that check, anyone could settle someone else's invoice by
    writing its number in a memo.
+7. *In production FlowOps cannot call the bank. How is a refund finished?* Manual payout mode: the
+   workflow stops at "awaiting payout"; finance pays from the bank and records the UTR. FlowOps
+   checks the amount, refuses a reused UTR, and in one transaction marks the refund processed,
+   issues the credit note, updates the invoice and resolves the ticket (§11.8).
+8. *Why can a payout record not be edited freely?* On `refund_payouts` the app role has SELECT,
+   INSERT and an UPDATE grant on the `reference` column only: the amount, method and date can never
+   change and no row can be deleted. A wrong UTR is fixed by a finance manager through a separate
+   audited action that requires a reason and keeps the old value in the audit row.
 
 
 # 12. Evaluation and Benchmarking
@@ -5646,7 +5719,7 @@ dashboard can say "try again in N s", Chapter 15 §15.4):
 that finds no free slot **waits briefly** (2 s, so a burst is absorbed), then gets `503 OVERLOADED`.
 Waiting a little and then refusing is the point: queueing forever turns overload into timeouts for
 everyone, refusing at once turns every burst into errors. Liveness and readiness probes skip the
-guard, so a busy server is not restarted by its own health check (§13.13, question 5).
+guard, so a busy server is not restarted by its own health check (§13.15, question 5).
 
 **Timeouts at the database.** `get_engine` sets `pool_timeout` (5 s) and, for the application role
 only, PostgreSQL's `statement_timeout` (15 s); migrations run as the owner and are not limited.
@@ -5666,7 +5739,116 @@ pool-exhaustion test has a negative control: with its handler removed it fails. 
 job stops the API container and checks the typed 503 while pages still load, and sends a body over
 1 MB to check the 413.
 
-## 13.13 Interview questions for this chapter ☆
+## 13.13 Knowing when something is wrong: heartbeats, checks, alerts (Phase 12) ★
+
+**Status: Implemented · Tested** (2026-11-28, gap P7; `test_health.py`, 12 cases; CI's production
+job runs a real backup and checks its heartbeat).
+
+**The problem.** Before Phase 12 a failed nightly backup, a stopped worker or a full disk went
+unnoticed until someone happened to look. Monitoring has two halves, and FlowOps needs both:
+
+- **from inside**: the application knows things no outside probe can see (the last backup failed,
+  events are dying, refunds wait too long to be paid);
+- **from outside**: when the whole server, the worker or the database is down, nothing inside can
+  send an alert, so a monitor elsewhere must notice the *silence*.
+
+![](diagrams/13-reliability-and-production-engineering-04.svg)
+
+*Figure 13.4 — Monitoring from inside (checks and alerts) and from outside (pings that stop).*
+
+**Heartbeats.** `system_heartbeats` has one row per component. The worker upserts `worker` every
+15 ticks (about 30 s). The backup container has no internet by design (`internal: true` in the
+compose file), so `deploy/backup.sh` writes its own row through `psql` as the owner role after each
+run: `ok` with the file name, or `error`, with the free space of `/backups` either way. The worker,
+which can reach the internet, reports on its behalf. Recording never fails the backup itself.
+
+**The checks** (`app/health/checks.py`), each returning ok or not plus a sentence an administrator
+can act on:
+
+| Check | Fails when | Why that threshold |
+|---|---|---|
+| Background worker | no heartbeat for 2 min | 4 missed beats; one slow tick is not an outage |
+| Nightly backup | last good backup older than 26 h, or a failure since it | a daily job plus 2 h of slack; the first 26 h after install are allowed to have none |
+| Backup disk space | under 10 % free where backups are written | room for the next dump |
+| Undelivered events | a dead outbox event in the last 7 days | each already has an escalation; old ones stop firing |
+| Event delivery | an event pending more than 10 min | normal delivery takes seconds |
+| Email | SMTP not configured (production only), or a dead email in the last 7 days | without email nobody hears about approvals or alerts |
+| Refund payouts | an approved refund unpaid after 48 h (manual mode only) | the same limit as the escalation |
+| Server disk space | under 10 % free | logs, images and dumps fill disks slowly, then suddenly |
+
+Time and disk are parameters (`now`, `statvfs`), so every row of the table has a test that sets
+the clock or the free space and asserts the answer, without waiting or filling a disk.
+
+**Alerts without spam** (`app/health/alerts.py`). An alert system that repeats itself every minute
+is soon ignored, and one that forgets its state resends everything after a restart. So each
+condition has a row in `system_alerts` (`firing`, `since`, `last_notified_at`), locked while it
+is evaluated:
+
+- a check that starts failing → `firing`, admins emailed and the webhook posted **once**;
+- still failing → repeated at most every **6 hours**;
+- recovered → **one** "Resolved" message, row back to not firing.
+
+The test drives one condition through fail → fail → fail 6 h later → recover → recover and checks
+exactly three webhook posts and three emails per admin. Emails go through the same notifications
+outbox as every other email (§13.14), so a broken SMTP server delays an alert but cannot lose it.
+
+**Outside monitors.** With `FLOWOPS_HEALTHCHECK_PING_URL` set (a free healthchecks.io check), the
+worker sends a GET every minute while it can reach the database; healthchecks.io alerts the owner
+when the pings stop, which covers server down, worker dead and database dead together.
+`FLOWOPS_BACKUP_PING_URL` is pinged once per *new* good backup (remembered in a `backup_ping`
+heartbeat row), so a second healthchecks.io check with a 1-day period alerts when backups stop.
+Calls use the standard library with 5 s timeouts; a failure is logged with the host name only
+(the URL contains a secret) and never stops the worker.
+
+**Never fatal.** The health step runs inside `try/except Exception` with a rollback: a bug in a
+check must not stop event delivery or emails, the things it is there to watch. The worker's
+direct `tick()` (used by tests) runs only the outbox and reconciler; the periodic steps are chosen
+by `main()` (`--heartbeat-every`, `--checks-every`).
+
+**Found while testing.** A test passed alone but failed in the full suite: `test_entry_points`
+runs the real `python -m app.worker --once` against the test database, its first tick runs the
+real checks, and the development machine's disk was 94 % full, so a real "disk" alert was
+committed before the alert test ran. The test now uses its own condition key. The lesson: health
+code reads the real machine, so tests must inject the machine or isolate their state.
+
+## 13.14 Email notifications: an outbox for mail (Phase 12) ☆
+
+**Status: Implemented · Tested** (2026-11-27, gap P5; `test_notifications.py`, 10 tests; CI reads
+the emails from a Mailpit container).
+
+**Who gets what** (`app/notifications/planner.py`, a worker step about every 15 s):
+
+| Event | Recipients |
+|---|---|
+| Approval requested | active users whose role may decide it, except the requester |
+| Approval decided | the requester, with the decision note |
+| Escalation opened | users of the assigned role (contact details stripped from the summary) |
+| Refund payout due (manual mode) | finance analysts and finance managers |
+| Health alert | active admins (§13.13) |
+| Password reset link | the account's owner (Chapter 14 §14.10) |
+
+**The design choice: read the database, don't touch the executor.** Approvals and escalations are
+created inside the benchmarked `ToolExecutor`. Adding "send an email" there would change the code
+the benchmark measures. Instead the planner *scans* for new rows and inserts one `notifications`
+row per message with a unique `dedupe_key` (for example `approval_requested:42:7`) using
+`INSERT … ON CONFLICT DO NOTHING RETURNING id`. However often the planner runs, each email is
+created exactly once. It looks back only 24 h, so a worker that was down for a week does not send
+a flood of stale mail when it returns.
+
+**Delivery** (`app/notifications/sender.py`) is the outbox pattern again (§13.2): rows are claimed
+with `FOR UPDATE SKIP LOCKED` (two workers never send the same email), sent over one SMTP
+connection per batch with a timeout, and retried after 1 min, 5 min, 30 min and 2 h; after the
+fifth failure the row is `dead` and shows on the System health page. Each message has plain text
+and escaped HTML, rupee amounts in Indian grouping (₹1,23,456.00), a link to the exact record, and
+an `Auto-Submitted: auto-generated` header so auto-responders do not reply. Without SMTP
+configured, a `LogTransport` logs the recipient and subject (never the body).
+
+**Two bugs found by the tests.** The row count of an `INSERT … ON CONFLICT DO NOTHING` was not a
+reliable "was it new?" signal through the driver, so the code uses `RETURNING id`; and the due
+time in a payout email used the wall clock instead of the planner's clock, which mattered on the
+demo's frozen business date.
+
+## 13.15 Interview questions for this chapter ☆
 
 1. *Why add jitter to exponential backoff?* Clients that failed at the same moment would otherwise
    retry at the same moments, synchronizing load spikes. Randomizing spreads them out.
@@ -5699,6 +5881,16 @@ job stops the API container and checks the typed 503 while pages still load, and
    bursts, then `503` with `Retry-After`, not a hang; clients back off by the header. Put timeouts
    on everything that can wait (pool, statements, upstream dial), and check that errors raised in
    middleware are mapped too, since exception handlers do not cover middleware.
+10. *Why does FlowOps need an outside monitor when it already sends alerts?* An alert from inside
+    needs a running server, worker and database. When those are down, the only signal is silence,
+    so the worker pings healthchecks.io every minute and healthchecks.io alerts when the pings stop
+    (§13.13).
+11. *How do you stop an alerting system from spamming?* Keep state per condition: alert once
+    when it starts failing, repeat only after a quiet period (6 h here), send one "resolved", and
+    store that state in the database so a restart does not resend everything.
+12. *How can a planner that runs every 15 s create each email exactly once?* Give every message a
+    deterministic key (event + record + recipient) with a unique constraint and insert with
+    `ON CONFLICT DO NOTHING RETURNING id`: a repeat finds the key and inserts nothing (§13.14).
 
 
 # 14. AI Safety and Security
@@ -5923,7 +6115,54 @@ across a boundary; a sliding log would cost a row per request.
 | `test_route_security.py` | the new routes are classified (public: `/auth/login`, `/auth/config`) and refuse missing or bad tokens and the wrong role |
 | `scripts/prod_smoke.py`, `frontend/e2e/` | the same behaviour over HTTPS and in a real browser on the production stack |
 
-## 14.10 Interview questions for this chapter ☆
+## 14.10 Password reset by email, and what an email may contain (Phase 12) ★
+
+**Status: Implemented · Tested** (2026-11-28, gap P5; `test_password_reset.py`, 9 tests;
+`PasswordReset.test.tsx`, 5; CI's browser test reads the link from Mailpit, resets and signs in).
+
+**The flow.** "Forgot your password?" on the sign-in page (shown only when `/auth/config` says
+email is configured) → `POST /auth/password-reset/request {email}` → an email with a link
+`/reset-password?token=…` → `POST /auth/password-reset/confirm {token, new_password}`.
+Code: `app/services/identity/password_reset.py`, routes in `app/api/routes/auth.py`.
+
+**Each rule, and the attack it stops:**
+
+| Rule | Stops |
+|---|---|
+| The request always answers `202` with the same sentence, for any email | finding out which emails have accounts (enumeration) |
+| Token = `secrets.token_urlsafe(32)`: 256 random bits | guessing a valid link |
+| Only the token's SHA-256 is stored | a database leak handing out working links |
+| Valid 30 minutes, once; using one link kills every other open link of that account | an old email in a mailbox being used later |
+| 3 requests per account per hour; per IP, the sign-in budget (10 a minute) | mail-bombing a person, or spraying requests |
+| Confirm applies the normal password policy (§14.9) | a reset as a way around the rules |
+| Confirm bumps `token_version` and clears the lockout | an attacker who stole a session keeping it after the owner resets |
+| Every request and confirm is in the audit chain (succeeded, failed, blocked) | silent abuse |
+| The stored email body is blanked once the email is sent or given up | the link surviving in the `notifications` table |
+| Real time, not the business clock | a frozen demo clock making links live forever |
+
+**Why SHA-256 and not scrypt here?** Slow hashes exist because human passwords have little
+entropy and can be guessed offline. A 256-bit random token cannot be guessed, so a fast hash is
+enough, and it lets the lookup be an indexed equality on `token_hash`.
+
+**Why the link is in a query string, and why that is acceptable.** The production Caddyfile sends
+`Referrer-Policy: no-referrer`, and the reset page loads no third-party resources, so the token is
+not leaked to other sites; it is single-use and short-lived in any case.
+
+**An honest limit.** The request path does slightly more work for an existing account (an insert
+and an email row) than for an unknown one, so a careful attacker might measure a timing
+difference. The rate limits make that slow, and the answer itself never differs; equalising the
+work (for example, queueing every request) is listed in Chapter 18.
+
+**What an email may contain** (`app/notifications/content.py`, `planner.py`):
+
+- **no secrets**, except the reset link, whose stored copy is erased after sending;
+- **no customer contact details**: escalation summaries can quote what a customer wrote, so
+  emails, phone numbers and similar are replaced with "[contact removed]";
+- **links, not data**: an email says what happened and links to the record, which needs sign-in
+  and the right role to open;
+- **escaped HTML**: customer-authored text cannot inject markup or links into the HTML part.
+
+## 14.11 Interview questions for this chapter ☆
 
 1. *How do you stop an LLM from issuing an unauthorized refund?* It cannot: it has no credentials
    and no approval tool. Its output is a proposal validated against a schema and a candidate list.
@@ -5954,6 +6193,13 @@ across a boundary; a sliding log would cost a row per request.
    replacement the customer refused) or create a large request that waits for approval. It cannot
    move money above the limit, change policies, act outside the user's role, or get a false claim
    into the stored outcome.
+9. *How do you build "forgot password" without revealing which emails have accounts?* The request
+   endpoint gives the same answer and status for every email, the per-IP limit is shared with
+   sign-in, and only a real, active account gets the email. The audit chain records the true
+   outcome for administrators (§14.10).
+10. *Why hash a reset token at all, and why is SHA-256 enough?* So a copy of the database cannot be
+    used to reset anyone's password. Slow hashing protects low-entropy human passwords; a 256-bit
+    random token cannot be guessed, so a fast hash suffices.
 
 
 # 15. Frontend Engineering
@@ -6244,7 +6490,39 @@ Each of these was found by looking at real screens or by a test, not by reading 
    the total and that the list's status cell says Paid. A test must check the thing, not a word
    that happens to be near it.
 
-## 15.13 Common mistakes ☆
+## 15.13 Phase 12 screens: payouts, password reset, System health ☆
+
+**Status: Implemented · Tested** (Vitest for the reset pages; the payout and reset flows in CI's
+fresh-install browser test on the production stack). Screenshots were not yet retaken for this
+edition.
+
+**Finance > Refunds in manual payout mode** (`views/Finance.tsx`). A refund waiting for the bank
+shows the pill **Payout due**, and a "Payout due" filter and a sidebar count find them. The
+refund drawer shows what finance needs to make the transfer: the amount, the customer, the invoice
+and *how the customer paid* (the allocated payments' method and reference, so finance can find the
+account). **Record payout** takes the UTR, method and payment date; the amount is fixed to the
+refund amount. A confirmation dialog repeats the UTR and amount and says what will happen ("marks
+the refund paid, issues the credit note, closes the ticket"), because this is the one screen where
+a typo means money paid to the wrong record. Finance managers get **Correct reference**, which
+asks for a reason. The Overview's "Waiting for you" shows **Payouts to make** to finance and
+support roles, and a run that ended at "awaiting payout" says so in words on its timeline.
+
+**Forgot / reset password** (`views/PasswordReset.tsx`). Both pages are public and reuse the
+sign-in frame. The request page shows the server's single answer ("If an active account uses that
+email, a link … is on its way"), whatever the email, and suggests checking spam or asking an
+administrator. The reset page reads the token from the link; with no token it says the link is
+incomplete; it checks the two passwords match before sending, shows the server's policy errors on
+the field, and after success offers "Sign in". `App.tsx` routes `/reset-password` **before** the
+session check, so the emailed link works even in a browser where someone else is signed in.
+
+**Admin > System health** (`views/System.tsx`, admins only, refreshes every 30 s). One row per
+check from §13.13, green "OK" or red "Problem" with the sentence that says what to do and "failing
+since …"; a side card with the version, payout mode, email server, whether the webhook and
+healthchecks.io are configured, the last backup and when the worker was last seen; and a list of
+emails that could not be delivered, with the error. The page and the worker use the same
+`run_checks`, so what the page shows is what the alerts are based on.
+
+## 15.14 Common mistakes ☆
 
 - Putting business rules in the frontend ("hide the approve button above ₹10,000"). Hiding is a
   convenience; only the server decides.
@@ -6259,7 +6537,7 @@ Each of these was found by looking at real screens or by a test, not by reading 
 - Loading fonts from a CDN under a strict CSP (or weakening the CSP to allow it).
 - Judging a UI by its tests alone; look at screenshots with realistic data.
 
-## 15.14 Interview questions for this chapter ☆
+## 15.15 Interview questions for this chapter ☆
 
 1. *How do you keep a TypeScript frontend in sync with a Python API?* Generate the types from the
    API's OpenAPI document, commit them, and fail a test when the committed schema is stale or the
@@ -6670,8 +6948,12 @@ internet ──80/443──> caddy ──/api/*──> api (uvicorn, 2 workers) 
 | Backups | `backup` service: `pg_dump -Fc` daily at `FLOWOPS_BACKUP_TIME`, archive listing check, files root-only, 14-day rotation, prunes old rate-limit rows (as the owner; the app role cannot delete). `backup.sh verify` restores a dump into a scratch database and checks it | `deploy/backup.sh` |
 | Restore | `deploy/restore.sh FILE`: confirm, stop api + worker, drop and restore the database, re-run migrations, start, wait healthy | `deploy/restore.sh` |
 | Overload and outages (Phase 11) | Caddy retries a restarting API for 5 s, answers `503 SERVICE_UNAVAILABLE` (problem+json, `Retry-After`) when it stays down, `413` over 1 MB, a branded page for other errors, and turns uvicorn's plain 503 (`--limit-concurrency 200`) into problem+json; the API's concurrency guard, pool and statement timeouts (§13.12). Capacity measured with `scripts/load_test.py` | `deploy/Caddyfile`, RUNBOOK §10 |
-| Releases (Phase 11) | Version 1.0.0 in `/healthz` and the user menu; `CHANGELOG.md`; upgrades and rollbacks by release tag (RUNBOOK §7); Dependabot; CI job `security` (pip-audit, npm audit, Trivy on both images) | `.github/` |
-| Operations | Install, first day (users, catalog, customers), logs, health, backups off the server, restore, upgrades, secret rotation, enabling a model, capacity and overload, and what the deployment does not do | `deploy/RUNBOOK.md` |
+| Releases (Phase 11) | Version (1.1.0 since Phase 12) in `/healthz` and the user menu; `CHANGELOG.md`; upgrades and rollbacks by release tag (RUNBOOK §7); Dependabot; CI job `security` (pip-audit, npm audit, Trivy on both images) | `.github/` |
+| Refund payouts (Phase 12) | `FLOWOPS_PAYOUT_MODE=manual`: finance pays from the bank and records the UTR; a production server refuses the simulator (§11.8) | `deploy/compose.yaml`, RUNBOOK §11 |
+| Email (Phase 12) | `FLOWOPS_SMTP_*` from `deploy/.env` (examples for Zoho Mail, Google Workspace, Amazon SES, Brevo); `FLOWOPS_PUBLIC_URL=https://<domain>` for links; without SMTP the server runs and System health says so (§13.14) | `deploy/env.example`, RUNBOOK §12 |
+| Alerts and monitoring (Phase 12) | Worker heartbeat, checks every minute, emails to admins, optional Slack-compatible webhook, healthchecks.io pings for the server and the backup; `backup.sh` records each result in `system_heartbeats` (§13.13) | `app/health/`, RUNBOOK §13 |
+| Forgot password (Phase 12) | Email link, 30 min, single use; offered only when SMTP is configured (§14.10) | RUNBOOK §14 |
+| Operations | Install, first day (users, catalog, customers), logs, health, backups off the server, restore, upgrades, secret rotation, enabling a model, capacity and overload, payouts, email, alerts, forgotten passwords, and what the deployment does not do | `deploy/RUNBOOK.md` |
 
 **How it is verified (CI job `production`, every push).** The runner installs with
 `./deploy/install.sh` non-interactively (domain `localhost`), checks `deploy/.env` is mode 600 and
@@ -6683,7 +6965,13 @@ action and a workflow run, deactivation revoking the token at once, the audit ch
 and the login rate limit answering 429 with `Retry-After`). Then the Playwright browser tests run
 against the same stack (screenshots uploaded): the 11 dashboard flows and, since Phase 11, **the
 first sale on this fresh install** (`first-sale.spec.ts`: CSV imports, a rep takes a lead to an
-accepted quote, finance invoices and records the payment, the worker marks the invoice paid). Then
+accepted quote, finance invoices and records the payment, the worker marks the invoice paid; since
+Phase 12 also the first refund, paid in manual mode with a UTR, and two email checks). **Email in
+CI:** a Mailpit container (a mail catcher with an HTTP API) joins the stack's outbound network as
+`mailpit`, the SMTP settings are appended to `deploy/.env`, and the browser test reads the mailbox:
+the finance analyst must receive "Refund to pay: RF-…", and the rep resets a forgotten password
+from the emailed link and signs in with the new one. Before the restore drill, the backup's own
+heartbeat row must exist with its free-space figure. Then
 the edge-error check: the API container is stopped and `/api` must answer a typed 503 with
 `Retry-After` while the dashboard still loads; after it restarts, a 1.1 MB body must get `413`. Then the restore drill: back up, verify the dump in
 a scratch database, create a user *after* the backup, restore, and check that the smoke's ticket is
@@ -6691,13 +6979,13 @@ there, the later user is gone and the audit chain still verifies; then sign in a
 installer is re-run and must leave `deploy/.env` unchanged. The first push passed all of it.
 
 **Still not done (and why).** A real server and domain (needs the owner's infrastructure; one
-command). High availability (one server by decision: a server failure means a restore, losing at
-most a day unless dumps are taken more often or WAL archiving is added). Single sign-on and email
-delivery (accounts are admin-managed; resets go through an admin). Off-server backup copies are
-the operator's job (`rsync`/`rclone` example in the runbook). Monitoring beyond `/healthz` and the
-JSON logs (an uptime monitor is suggested; alerts are Phase 12). Images are scanned by Trivy in
-CI, but their digests are not pinned. The payout gateway is simulated; Phase 12 adds a manual
-payout mode in which finance pays from the bank and enters the UTR (§18.2).
+command, plus an SMTP account and two free healthchecks.io checks). High availability (one
+server by decision: a server failure means a restore, losing at most a day unless dumps are taken
+more often or WAL archiving is added). Single sign-on (accounts are admin-managed; since Phase 12
+people can reset their own password by email). Off-server backup copies are the operator's job
+(`rsync`/`rclone` example in the runbook). Metrics dashboards and log search (alerts cover the
+conditions in §13.13; anything else is in the JSON logs). Images are scanned by Trivy in CI, but
+their digests are not pinned. Payouts are recorded by hand, not sent through a bank API (§11.8).
 
 ## 17.8 Common problems and fixes ▫
 
@@ -6779,8 +7067,10 @@ the table). SAL-040 and retrieval-not-in-prompts remain, on purpose.
 | Limitation | Why it exists | Impact | Acceptable for MVP? | Improvement | Cost of improving |
 |---|---|---|---|---|---|
 | Synthetic data and a self-designed benchmark | No real customers; privacy | Results may not transfer to real businesses; author bias in scenarios | Yes, if stated in every report | External scenario authors; real anonymized cases | Access to real data; time |
-| Simulated payout gateway | No real payment integration | Real providers have webhooks, partial failures, settlement delays not modelled | Yes | Integrate a sandbox provider | Integration work; asynchronous callbacks |
-| Email + password accounts only: no single sign-on, no MFA, no email delivery | Owner decision for the first deployment (2026-11-21); admins create accounts and reset passwords | Each organisation's identity provider is not used; a forgotten password needs an admin | Yes for a small team | OIDC with an identity provider (MFA comes with it); password-reset email | New dependency; token refresh flows; an email provider |
+| Payouts are recorded by hand (manual mode, Phase 12); development and the benchmark use a simulated gateway | No bank or payment-provider API; the owner chose manual payouts (2026-11-22) | Finance makes each transfer in the bank's own portal and types the UTR; a payout API's webhooks, partial failures and settlement delays are not modelled | Yes for a small team | A bank or payout-provider API behind the same `PayoutGateway` interface | Integration work; asynchronous callbacks; a provider contract |
+| Email + password accounts only: no single sign-on, no MFA | Owner decision for the first deployment (2026-11-21); admins create accounts; since Phase 12 people reset forgotten passwords by email link | Each organisation's identity provider is not used | Yes for a small team | OIDC with an identity provider (MFA comes with it) | New dependency; token refresh flows |
+| Password-reset requests are not timing-equalised | The request path inserts a token and an email only for a real account | A careful attacker might measure which emails have accounts; the answer itself never differs, and per-IP and per-account limits slow it (§14.10) | Yes | Queue every request and do the work in the worker | Small |
+| Email depends on the operator's SMTP account | FlowOps sends through a provider (Zoho, Google Workspace, SES, Brevo), it does not run a mail server | Without SMTP there are no notifications, alerts or self-service resets (System health says so) | Yes | — | — |
 | Fixed one-minute rate-limit windows | Simple, one upserted row per client | Up to 2× a limit across a window boundary; a flood from many IPs needs an upstream filter | Yes | Sliding window or token bucket; a CDN/WAF in front | Small / a service |
 | Single currency, flat 18 % GST | Scope | Not usable for multi-currency or real tax rules | Yes | Currency per document, FX, tax engine | Significant model and arithmetic changes |
 | One invoice per order (no instalments) | Simplicity; it is also the duplicate-invoicing guard | Partial invoicing impossible | Yes | Invoice schedules with their own uniqueness rules | Redesign of the invoice idempotency rule |
@@ -6803,10 +7093,15 @@ the table). SAL-040 and retrieval-not-in-prompts remain, on purpose.
 **Resolved on 2026-11-22 (Phase 11, production gaps).** A fresh install can now create products
 and customers (CSV imports) and sell from lead to paid invoice with guided forms, checked in CI in
 a real browser; the dashboard was rebuilt to a professional standard (Chapter 15); overload and
-outages give fast typed answers (§13.12); releases are versioned and dependencies scanned. Still
-open, in the owner's order: manual payout mode (refunds are paid by finance from the bank and the
-UTR recorded; the simulator stays for development), email notifications, alerting (Phase 12);
-then data retention, MFA, opening balances, off-site backups.
+outages give fast typed answers (§13.12); releases are versioned and dependencies scanned.
+
+**Resolved in Phase 12 (2026-11-27/28, release 1.1.0).** Refunds in production are real: finance
+pays from the bank and records the UTR, and a production server refuses the simulator (§11.8,
+gap P2). Approvers, escalation queues and finance are emailed, and people can reset a forgotten
+password by email link (§13.14, §14.10, gap P5). Admins are alerted when a backup fails, the
+worker stops, events die, payouts are overdue or a disk fills, and healthchecks.io alerts when the
+server goes silent (§13.13, gap P7). Still open, in the owner's order: data retention and erasure,
+MFA for approvers, opening balances, off-site backups, and the install on the owner's server.
 
 **Resolved on 2026-11-22 (production-readiness pass, PR #2).** The final review's minor items
 M2-M6, M8 and M9 were fixed, not just recorded: production deployment stack (M2), real-browser tests
@@ -6870,8 +7165,9 @@ outbox polling frequency. Each has a stated trigger for change (Chapter 2 §2.13
 In rough order of value for a real deployment: password sign-in, rate limiting, a production
 stack with HTTPS and backups (done 2026-11-22) → Docker and CI (done in Phase 9) → JSON access logs
 and metrics (done in Phase 7) → single sign-on (OIDC) with MFA → point-in-time recovery and
-off-site backups → external audit anchoring → async run execution or a job queue → integrations with a real payment sandbox, email
-and a CRM → multi-currency and real tax → MCP server exposing the tools (`STRETCH`) → LoRA/QLoRA
+off-site backups → external audit anchoring → async run execution or a job queue → email
+notifications, alerting and manual payouts (done in Phase 12) → a bank or payout-provider API and
+a CRM integration → multi-currency and real tax → MCP server exposing the tools (`STRETCH`) → LoRA/QLoRA
 fine-tuning of the `understand` step on dev-family scenarios only (`STRETCH`, leakage-controlled).
 
 ## 18.8 Interview questions for this chapter ☆

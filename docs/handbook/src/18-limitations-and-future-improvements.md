@@ -31,8 +31,10 @@ the table). SAL-040 and retrieval-not-in-prompts remain, on purpose.
 | Limitation | Why it exists | Impact | Acceptable for MVP? | Improvement | Cost of improving |
 |---|---|---|---|---|---|
 | Synthetic data and a self-designed benchmark | No real customers; privacy | Results may not transfer to real businesses; author bias in scenarios | Yes, if stated in every report | External scenario authors; real anonymized cases | Access to real data; time |
-| Simulated payout gateway | No real payment integration | Real providers have webhooks, partial failures, settlement delays not modelled | Yes | Integrate a sandbox provider | Integration work; asynchronous callbacks |
-| Email + password accounts only: no single sign-on, no MFA, no email delivery | Owner decision for the first deployment (2026-11-21); admins create accounts and reset passwords | Each organisation's identity provider is not used; a forgotten password needs an admin | Yes for a small team | OIDC with an identity provider (MFA comes with it); password-reset email | New dependency; token refresh flows; an email provider |
+| Payouts are recorded by hand (manual mode, Phase 12); development and the benchmark use a simulated gateway | No bank or payment-provider API; the owner chose manual payouts (2026-11-22) | Finance makes each transfer in the bank's own portal and types the UTR; a payout API's webhooks, partial failures and settlement delays are not modelled | Yes for a small team | A bank or payout-provider API behind the same `PayoutGateway` interface | Integration work; asynchronous callbacks; a provider contract |
+| Email + password accounts only: no single sign-on, no MFA | Owner decision for the first deployment (2026-11-21); admins create accounts; since Phase 12 people reset forgotten passwords by email link | Each organisation's identity provider is not used | Yes for a small team | OIDC with an identity provider (MFA comes with it) | New dependency; token refresh flows |
+| Password-reset requests are not timing-equalised | The request path inserts a token and an email only for a real account | A careful attacker might measure which emails have accounts; the answer itself never differs, and per-IP and per-account limits slow it (§14.10) | Yes | Queue every request and do the work in the worker | Small |
+| Email depends on the operator's SMTP account | FlowOps sends through a provider (Zoho, Google Workspace, SES, Brevo), it does not run a mail server | Without SMTP there are no notifications, alerts or self-service resets (System health says so) | Yes | — | — |
 | Fixed one-minute rate-limit windows | Simple, one upserted row per client | Up to 2× a limit across a window boundary; a flood from many IPs needs an upstream filter | Yes | Sliding window or token bucket; a CDN/WAF in front | Small / a service |
 | Single currency, flat 18 % GST | Scope | Not usable for multi-currency or real tax rules | Yes | Currency per document, FX, tax engine | Significant model and arithmetic changes |
 | One invoice per order (no instalments) | Simplicity; it is also the duplicate-invoicing guard | Partial invoicing impossible | Yes | Invoice schedules with their own uniqueness rules | Redesign of the invoice idempotency rule |
@@ -55,10 +57,15 @@ the table). SAL-040 and retrieval-not-in-prompts remain, on purpose.
 **Resolved on 2026-11-22 (Phase 11, production gaps).** A fresh install can now create products
 and customers (CSV imports) and sell from lead to paid invoice with guided forms, checked in CI in
 a real browser; the dashboard was rebuilt to a professional standard (Chapter 15); overload and
-outages give fast typed answers (§13.12); releases are versioned and dependencies scanned. Still
-open, in the owner's order: manual payout mode (refunds are paid by finance from the bank and the
-UTR recorded; the simulator stays for development), email notifications, alerting (Phase 12);
-then data retention, MFA, opening balances, off-site backups.
+outages give fast typed answers (§13.12); releases are versioned and dependencies scanned.
+
+**Resolved in Phase 12 (2026-11-27/28, release 1.1.0).** Refunds in production are real: finance
+pays from the bank and records the UTR, and a production server refuses the simulator (§11.8,
+gap P2). Approvers, escalation queues and finance are emailed, and people can reset a forgotten
+password by email link (§13.14, §14.10, gap P5). Admins are alerted when a backup fails, the
+worker stops, events die, payouts are overdue or a disk fills, and healthchecks.io alerts when the
+server goes silent (§13.13, gap P7). Still open, in the owner's order: data retention and erasure,
+MFA for approvers, opening balances, off-site backups, and the install on the owner's server.
 
 **Resolved on 2026-11-22 (production-readiness pass, PR #2).** The final review's minor items
 M2-M6, M8 and M9 were fixed, not just recorded: production deployment stack (M2), real-browser tests
@@ -122,8 +129,9 @@ outbox polling frequency. Each has a stated trigger for change (Chapter 2 §2.13
 In rough order of value for a real deployment: password sign-in, rate limiting, a production
 stack with HTTPS and backups (done 2026-11-22) → Docker and CI (done in Phase 9) → JSON access logs
 and metrics (done in Phase 7) → single sign-on (OIDC) with MFA → point-in-time recovery and
-off-site backups → external audit anchoring → async run execution or a job queue → integrations with a real payment sandbox, email
-and a CRM → multi-currency and real tax → MCP server exposing the tools (`STRETCH`) → LoRA/QLoRA
+off-site backups → external audit anchoring → async run execution or a job queue → email
+notifications, alerting and manual payouts (done in Phase 12) → a bank or payout-provider API and
+a CRM integration → multi-currency and real tax → MCP server exposing the tools (`STRETCH`) → LoRA/QLoRA
 fine-tuning of the `understand` step on dev-family scenarios only (`STRETCH`, leakage-controlled).
 
 ## 18.8 Interview questions for this chapter

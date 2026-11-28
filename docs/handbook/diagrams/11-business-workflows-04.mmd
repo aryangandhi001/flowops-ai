@@ -1,0 +1,17 @@
+sequenceDiagram
+  autonumber
+  actor Agent as Support agent / workflow
+  participant Ex as ToolExecutor
+  participant GW as ManualPayoutGateway
+  participant DB as PostgreSQL
+  actor Fin as Finance (refund.process)
+  Agent->>Ex: settle_refund(RF-…)
+  Ex->>GW: payout(RF-…, 14160.00)
+  GW->>DB: refund_payouts row for RF-…?
+  GW-->>Ex: none yet: PayoutAwaitingManualError
+  Ex->>DB: refund stays processing, result awaiting_payout (run completes, ticket stays open)
+  Note over Fin: pays ₹14,160 from the bank, gets UTR SBIN226112345678
+  Fin->>Ex: record_refund_payout(RF-…, UTR, neft, 14160.00, paid_on)
+  Ex->>DB: lock refund (must be processing), insert payout row (UTR unique)
+  Ex->>DB: refunds.settle: processed + credit note + invoice amounts
+  Ex->>DB: resolve the linked ticket, audit, commit

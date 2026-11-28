@@ -191,8 +191,12 @@ internet ──80/443──> caddy ──/api/*──> api (uvicorn, 2 workers) 
 | Backups | `backup` service: `pg_dump -Fc` daily at `FLOWOPS_BACKUP_TIME`, archive listing check, files root-only, 14-day rotation, prunes old rate-limit rows (as the owner; the app role cannot delete). `backup.sh verify` restores a dump into a scratch database and checks it | `deploy/backup.sh` |
 | Restore | `deploy/restore.sh FILE`: confirm, stop api + worker, drop and restore the database, re-run migrations, start, wait healthy | `deploy/restore.sh` |
 | Overload and outages (Phase 11) | Caddy retries a restarting API for 5 s, answers `503 SERVICE_UNAVAILABLE` (problem+json, `Retry-After`) when it stays down, `413` over 1 MB, a branded page for other errors, and turns uvicorn's plain 503 (`--limit-concurrency 200`) into problem+json; the API's concurrency guard, pool and statement timeouts (§13.12). Capacity measured with `scripts/load_test.py` | `deploy/Caddyfile`, RUNBOOK §10 |
-| Releases (Phase 11) | Version 1.0.0 in `/healthz` and the user menu; `CHANGELOG.md`; upgrades and rollbacks by release tag (RUNBOOK §7); Dependabot; CI job `security` (pip-audit, npm audit, Trivy on both images) | `.github/` |
-| Operations | Install, first day (users, catalog, customers), logs, health, backups off the server, restore, upgrades, secret rotation, enabling a model, capacity and overload, and what the deployment does not do | `deploy/RUNBOOK.md` |
+| Releases (Phase 11) | Version (1.1.0 since Phase 12) in `/healthz` and the user menu; `CHANGELOG.md`; upgrades and rollbacks by release tag (RUNBOOK §7); Dependabot; CI job `security` (pip-audit, npm audit, Trivy on both images) | `.github/` |
+| Refund payouts (Phase 12) | `FLOWOPS_PAYOUT_MODE=manual`: finance pays from the bank and records the UTR; a production server refuses the simulator (§11.8) | `deploy/compose.yaml`, RUNBOOK §11 |
+| Email (Phase 12) | `FLOWOPS_SMTP_*` from `deploy/.env` (examples for Zoho Mail, Google Workspace, Amazon SES, Brevo); `FLOWOPS_PUBLIC_URL=https://<domain>` for links; without SMTP the server runs and System health says so (§13.14) | `deploy/env.example`, RUNBOOK §12 |
+| Alerts and monitoring (Phase 12) | Worker heartbeat, checks every minute, emails to admins, optional Slack-compatible webhook, healthchecks.io pings for the server and the backup; `backup.sh` records each result in `system_heartbeats` (§13.13) | `app/health/`, RUNBOOK §13 |
+| Forgot password (Phase 12) | Email link, 30 min, single use; offered only when SMTP is configured (§14.10) | RUNBOOK §14 |
+| Operations | Install, first day (users, catalog, customers), logs, health, backups off the server, restore, upgrades, secret rotation, enabling a model, capacity and overload, payouts, email, alerts, forgotten passwords, and what the deployment does not do | `deploy/RUNBOOK.md` |
 
 **How it is verified (CI job `production`, every push).** The runner installs with
 `./deploy/install.sh` non-interactively (domain `localhost`), checks `deploy/.env` is mode 600 and
@@ -204,7 +208,13 @@ action and a workflow run, deactivation revoking the token at once, the audit ch
 and the login rate limit answering 429 with `Retry-After`). Then the Playwright browser tests run
 against the same stack (screenshots uploaded): the 11 dashboard flows and, since Phase 11, **the
 first sale on this fresh install** (`first-sale.spec.ts`: CSV imports, a rep takes a lead to an
-accepted quote, finance invoices and records the payment, the worker marks the invoice paid). Then
+accepted quote, finance invoices and records the payment, the worker marks the invoice paid; since
+Phase 12 also the first refund, paid in manual mode with a UTR, and two email checks). **Email in
+CI:** a Mailpit container (a mail catcher with an HTTP API) joins the stack's outbound network as
+`mailpit`, the SMTP settings are appended to `deploy/.env`, and the browser test reads the mailbox:
+the finance analyst must receive "Refund to pay: RF-…", and the rep resets a forgotten password
+from the emailed link and signs in with the new one. Before the restore drill, the backup's own
+heartbeat row must exist with its free-space figure. Then
 the edge-error check: the API container is stopped and `/api` must answer a typed 503 with
 `Retry-After` while the dashboard still loads; after it restarts, a 1.1 MB body must get `413`. Then the restore drill: back up, verify the dump in
 a scratch database, create a user *after* the backup, restore, and check that the smoke's ticket is
@@ -212,13 +222,13 @@ there, the later user is gone and the audit chain still verifies; then sign in a
 installer is re-run and must leave `deploy/.env` unchanged. The first push passed all of it.
 
 **Still not done (and why).** A real server and domain (needs the owner's infrastructure; one
-command). High availability (one server by decision: a server failure means a restore, losing at
-most a day unless dumps are taken more often or WAL archiving is added). Single sign-on and email
-delivery (accounts are admin-managed; resets go through an admin). Off-server backup copies are
-the operator's job (`rsync`/`rclone` example in the runbook). Monitoring beyond `/healthz` and the
-JSON logs (an uptime monitor is suggested; alerts are Phase 12). Images are scanned by Trivy in
-CI, but their digests are not pinned. The payout gateway is simulated; Phase 12 adds a manual
-payout mode in which finance pays from the bank and enters the UTR (§18.2).
+command, plus an SMTP account and two free healthchecks.io checks). High availability (one
+server by decision: a server failure means a restore, losing at most a day unless dumps are taken
+more often or WAL archiving is added). Single sign-on (accounts are admin-managed; since Phase 12
+people can reset their own password by email). Off-server backup copies are the operator's job
+(`rsync`/`rclone` example in the runbook). Metrics dashboards and log search (alerts cover the
+conditions in §13.13; anything else is in the JSON logs). Images are scanned by Trivy in CI, but
+their digests are not pinned. Payouts are recorded by hand, not sent through a bank API (§11.8).
 
 ## 17.8 Common problems and fixes
 

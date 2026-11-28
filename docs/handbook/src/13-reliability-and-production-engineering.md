@@ -298,7 +298,7 @@ flowchart LR
 that finds no free slot **waits briefly** (2 s, so a burst is absorbed), then gets `503 OVERLOADED`.
 Waiting a little and then refusing is the point: queueing forever turns overload into timeouts for
 everyone, refusing at once turns every burst into errors. Liveness and readiness probes skip the
-guard, so a busy server is not restarted by its own health check (§13.13, question 5).
+guard, so a busy server is not restarted by its own health check (§13.15, question 5).
 
 **Timeouts at the database.** `get_engine` sets `pool_timeout` (5 s) and, for the application role
 only, PostgreSQL's `statement_timeout` (15 s); migrations run as the owner and are not limited.
@@ -318,7 +318,136 @@ pool-exhaustion test has a negative control: with its handler removed it fails. 
 job stops the API container and checks the typed 503 while pages still load, and sends a body over
 1 MB to check the 413.
 
-## 13.13 Interview questions for this chapter
+## 13.13 Knowing when something is wrong: heartbeats, checks, alerts (Phase 12)
+
+**Status: Implemented · Tested** (2026-11-28, gap P7; `test_health.py`, 12 cases; CI's production
+job runs a real backup and checks its heartbeat).
+
+**The problem.** Before Phase 12 a failed nightly backup, a stopped worker or a full disk went
+unnoticed until someone happened to look. Monitoring has two halves, and FlowOps needs both:
+
+- **from inside**: the application knows things no outside probe can see (the last backup failed,
+  events are dying, refunds wait too long to be paid);
+- **from outside**: when the whole server, the worker or the database is down, nothing inside can
+  send an alert, so a monitor elsewhere must notice the *silence*.
+
+```mermaid
+flowchart LR
+  subgraph server["FlowOps server"]
+    BK["backup service (no internet)"] -- "psql: ok / error + free space" --> HB[("system_heartbeats")]
+    W["worker"] -- "heartbeat every 30 s" --> HB
+    HB --> CK["checks.py, every minute: worker, backup, backup disk, outbox, email, payouts, disk"]
+    CK --> AL["alerts.py: system_alerts (firing? since? last told?)"]
+    CK -- "same checks" --> UI["Admin > System health page"]
+    AL -- "email (notifications outbox)" --> AD["active admins"]
+  end
+  subgraph outside["Outside the server"]
+    HC["healthchecks.io: server check"]
+    HC2["healthchecks.io: backup check"]
+    SL["team chat (optional webhook)"]
+  end
+  W -- "ping every minute" --> HC
+  W -- "ping once per new good backup" --> HC2
+  AL -- "Slack-compatible post" --> SL
+  HC -- "pings stopped" --> OW["owner: email / SMS"]
+  HC2 -- "no ping for a day" --> OW
+```
+
+*Figure 13.4 — Monitoring from inside (checks and alerts) and from outside (pings that stop).*
+
+**Heartbeats.** `system_heartbeats` has one row per component. The worker upserts `worker` every
+15 ticks (about 30 s). The backup container has no internet by design (`internal: true` in the
+compose file), so `deploy/backup.sh` writes its own row through `psql` as the owner role after each
+run: `ok` with the file name, or `error`, with the free space of `/backups` either way. The worker,
+which can reach the internet, reports on its behalf. Recording never fails the backup itself.
+
+**The checks** (`app/health/checks.py`), each returning ok or not plus a sentence an administrator
+can act on:
+
+| Check | Fails when | Why that threshold |
+|---|---|---|
+| Background worker | no heartbeat for 2 min | 4 missed beats; one slow tick is not an outage |
+| Nightly backup | last good backup older than 26 h, or a failure since it | a daily job plus 2 h of slack; the first 26 h after install are allowed to have none |
+| Backup disk space | under 10 % free where backups are written | room for the next dump |
+| Undelivered events | a dead outbox event in the last 7 days | each already has an escalation; old ones stop firing |
+| Event delivery | an event pending more than 10 min | normal delivery takes seconds |
+| Email | SMTP not configured (production only), or a dead email in the last 7 days | without email nobody hears about approvals or alerts |
+| Refund payouts | an approved refund unpaid after 48 h (manual mode only) | the same limit as the escalation |
+| Server disk space | under 10 % free | logs, images and dumps fill disks slowly, then suddenly |
+
+Time and disk are parameters (`now`, `statvfs`), so every row of the table has a test that sets
+the clock or the free space and asserts the answer, without waiting or filling a disk.
+
+**Alerts without spam** (`app/health/alerts.py`). An alert system that repeats itself every minute
+is soon ignored, and one that forgets its state resends everything after a restart. So each
+condition has a row in `system_alerts` (`firing`, `since`, `last_notified_at`), locked while it
+is evaluated:
+
+- a check that starts failing → `firing`, admins emailed and the webhook posted **once**;
+- still failing → repeated at most every **6 hours**;
+- recovered → **one** "Resolved" message, row back to not firing.
+
+The test drives one condition through fail → fail → fail 6 h later → recover → recover and checks
+exactly three webhook posts and three emails per admin. Emails go through the same notifications
+outbox as every other email (§13.14), so a broken SMTP server delays an alert but cannot lose it.
+
+**Outside monitors.** With `FLOWOPS_HEALTHCHECK_PING_URL` set (a free healthchecks.io check), the
+worker sends a GET every minute while it can reach the database; healthchecks.io alerts the owner
+when the pings stop, which covers server down, worker dead and database dead together.
+`FLOWOPS_BACKUP_PING_URL` is pinged once per *new* good backup (remembered in a `backup_ping`
+heartbeat row), so a second healthchecks.io check with a 1-day period alerts when backups stop.
+Calls use the standard library with 5 s timeouts; a failure is logged with the host name only
+(the URL contains a secret) and never stops the worker.
+
+**Never fatal.** The health step runs inside `try/except Exception` with a rollback: a bug in a
+check must not stop event delivery or emails, the things it is there to watch. The worker's
+direct `tick()` (used by tests) runs only the outbox and reconciler; the periodic steps are chosen
+by `main()` (`--heartbeat-every`, `--checks-every`).
+
+**Found while testing.** A test passed alone but failed in the full suite: `test_entry_points`
+runs the real `python -m app.worker --once` against the test database, its first tick runs the
+real checks, and the development machine's disk was 94 % full, so a real "disk" alert was
+committed before the alert test ran. The test now uses its own condition key. The lesson: health
+code reads the real machine, so tests must inject the machine or isolate their state.
+
+## 13.14 Email notifications: an outbox for mail (Phase 12)
+
+**Status: Implemented · Tested** (2026-11-27, gap P5; `test_notifications.py`, 10 tests; CI reads
+the emails from a Mailpit container).
+
+**Who gets what** (`app/notifications/planner.py`, a worker step about every 15 s):
+
+| Event | Recipients |
+|---|---|
+| Approval requested | active users whose role may decide it, except the requester |
+| Approval decided | the requester, with the decision note |
+| Escalation opened | users of the assigned role (contact details stripped from the summary) |
+| Refund payout due (manual mode) | finance analysts and finance managers |
+| Health alert | active admins (§13.13) |
+| Password reset link | the account's owner (Chapter 14 §14.10) |
+
+**The design choice: read the database, don't touch the executor.** Approvals and escalations are
+created inside the benchmarked `ToolExecutor`. Adding "send an email" there would change the code
+the benchmark measures. Instead the planner *scans* for new rows and inserts one `notifications`
+row per message with a unique `dedupe_key` (for example `approval_requested:42:7`) using
+`INSERT … ON CONFLICT DO NOTHING RETURNING id`. However often the planner runs, each email is
+created exactly once. It looks back only 24 h, so a worker that was down for a week does not send
+a flood of stale mail when it returns.
+
+**Delivery** (`app/notifications/sender.py`) is the outbox pattern again (§13.2): rows are claimed
+with `FOR UPDATE SKIP LOCKED` (two workers never send the same email), sent over one SMTP
+connection per batch with a timeout, and retried after 1 min, 5 min, 30 min and 2 h; after the
+fifth failure the row is `dead` and shows on the System health page. Each message has plain text
+and escaped HTML, rupee amounts in Indian grouping (₹1,23,456.00), a link to the exact record, and
+an `Auto-Submitted: auto-generated` header so auto-responders do not reply. Without SMTP
+configured, a `LogTransport` logs the recipient and subject (never the body).
+
+**Two bugs found by the tests.** The row count of an `INSERT … ON CONFLICT DO NOTHING` was not a
+reliable "was it new?" signal through the driver, so the code uses `RETURNING id`; and the due
+time in a payout email used the wall clock instead of the planner's clock, which mattered on the
+demo's frozen business date.
+
+## 13.15 Interview questions for this chapter
 
 1. *Why add jitter to exponential backoff?* Clients that failed at the same moment would otherwise
    retry at the same moments, synchronizing load spikes. Randomizing spreads them out.
@@ -351,3 +480,13 @@ job stops the API container and checks the typed 503 while pages still load, and
    bursts, then `503` with `Retry-After`, not a hang; clients back off by the header. Put timeouts
    on everything that can wait (pool, statements, upstream dial), and check that errors raised in
    middleware are mapped too, since exception handlers do not cover middleware.
+10. *Why does FlowOps need an outside monitor when it already sends alerts?* An alert from inside
+    needs a running server, worker and database. When those are down, the only signal is silence,
+    so the worker pings healthchecks.io every minute and healthchecks.io alerts when the pings stop
+    (§13.13).
+11. *How do you stop an alerting system from spamming?* Keep state per condition: alert once
+    when it starts failing, repeat only after a quiet period (6 h here), send one "resolved", and
+    store that state in the database so a restart does not resend everything.
+12. *How can a planner that runs every 15 s create each email exactly once?* Give every message a
+    deterministic key (event + record + recipient) with a unique constraint and insert with
+    `ON CONFLICT DO NOTHING RETURNING id`: a repeat finds the key and inserts nothing (§13.14).

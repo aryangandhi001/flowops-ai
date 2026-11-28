@@ -1,6 +1,6 @@
-*Generated from the PostgreSQL 16.15 catalogs of the migrated test database (Alembic revision `0004`) by `scripts/handbook/generate_reference.py`. Do not edit by hand.*
+*Generated from the PostgreSQL 16.15 catalogs of the migrated test database (Alembic revision `0007`) by `scripts/handbook/generate_reference.py`. Do not edit by hand.*
 
-**Totals:** 30 tables · 111 CHECK constraints · extensions: `pg_trgm` 1.6, `vector` 0.7.4.
+**Totals:** 35 tables · 116 CHECK constraints · extensions: `pg_trgm` 1.6, `vector` 0.7.4.
 
 Constraint names follow one convention (`backend/app/database/base.py`): `pk_<table>`, `fk_<table>_<column>`, `uq_<table>_<columns>`, `ck_<table>_<rule>`, `ix_<table>_<columns>`. Tests assert these names, so a test can only pass when the *intended* constraint fires.
 
@@ -884,7 +884,7 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 **CHECK constraints** (4)
 
 - `ck_escalations_assigned_role`: `assigned_role IN ('sales_rep', 'sales_manager', 'support_agent', 'finance_analyst', 'finance_manager', 'admin', 'system')`
-- `ck_escalations_reason_code`: `reason_code IN ('ambiguous_match', 'missing_information', 'possible_duplicate', 'suspected_duplicate_payment', 'low_confidence', 'llm_output_invalid', 'llm_unavailable', 'tool_failure', 'retry_exhausted', 'verification_failed', 'suspicious_input', 'event_dead_lettered')`
+- `ck_escalations_reason_code`: `reason_code IN ('ambiguous_match', 'missing_information', 'possible_duplicate', 'suspected_duplicate_payment', 'low_confidence', 'llm_output_invalid', 'llm_unavailable', 'tool_failure', 'retry_exhausted', 'verification_failed', 'suspicious_input', 'event_dead_lettered', 'payout_overdue')`
 - `ck_escalations_resolved_has_resolver`: `(status <> 'resolved') OR ((resolved_by IS NOT NULL) AND (resolved_at IS NOT NULL))`
 - `ck_escalations_status`: `status IN ('open', 'acknowledged', 'resolved')`
 
@@ -1233,6 +1233,77 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 ## Other tables
 
 
+### `notifications`
+
+| Column | Type | Null | Default / generation |
+|---|---|:-:|---|
+| `id` | bigint |  | identity (always) |
+| `kind` | varchar(40) |  |  |
+| `dedupe_key` | varchar(200) |  |  |
+| `recipient_user_id` | bigint | yes |  |
+| `recipient_email` | varchar(254) |  |  |
+| `subject` | varchar(200) |  |  |
+| `body_text` | text |  |  |
+| `body_html` | text |  |  |
+| `status` | varchar(7) |  |  |
+| `attempts` | integer |  | `0` |
+| `next_attempt_at` | timestamptz |  | `now()` |
+| `last_error` | varchar(500) | yes |  |
+| `sent_at` | timestamptz | yes |  |
+| `created_at` | timestamptz |  | `now()` |
+| `updated_at` | timestamptz |  | `now()` |
+
+**Primary key** (1)
+
+- `pk_notifications`: `(id)`
+
+**Foreign keys** (1)
+
+- `fk_notifications_recipient_user_id_users`: `(recipient_user_id) REFERENCES users(id)`
+
+**Unique constraints** (1)
+
+- `uq_notifications_dedupe_key`: `(dedupe_key)`
+
+**CHECK constraints** (3)
+
+- `ck_notifications_attempts_nonnegative`: `attempts >= 0`
+- `ck_notifications_sent_has_timestamp`: `(status <> 'sent') OR (sent_at IS NOT NULL)`
+- `ck_notifications_status`: `status IN ('pending', 'sent', 'failed', 'dead')`
+
+**Indexes** (2, excluding those backing PK/unique constraints)
+
+- `ix_notifications_due`: `notifications USING btree (next_attempt_at) WHERE (status IN ('pending', 'failed'))`
+- `ix_notifications_recipient_user_id`: `notifications USING btree (recipient_user_id)`
+
+### `password_reset_tokens`
+
+| Column | Type | Null | Default / generation |
+|---|---|:-:|---|
+| `id` | bigint |  | identity (always) |
+| `user_id` | bigint |  |  |
+| `token_hash` | varchar(64) |  |  |
+| `expires_at` | timestamptz |  |  |
+| `used_at` | timestamptz | yes |  |
+| `requested_ip` | varchar(64) | yes |  |
+| `created_at` | timestamptz |  | `now()` |
+
+**Primary key** (1)
+
+- `pk_password_reset_tokens`: `(id)`
+
+**Foreign keys** (1)
+
+- `fk_password_reset_tokens_user_id_users`: `(user_id) REFERENCES users(id)`
+
+**Unique constraints** (1)
+
+- `uq_password_reset_tokens_token_hash`: `(token_hash)`
+
+**Indexes** (1, excluding those backing PK/unique constraints)
+
+- `ix_password_reset_tokens_user_id`: `password_reset_tokens USING btree (user_id)`
+
 ### `rate_limit_buckets`
 
 | Column | Type | Null | Default / generation |
@@ -1248,6 +1319,68 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 **CHECK constraints** (1)
 
 - `ck_rate_limit_buckets_count_positive`: `count >= 1`
+
+### `refund_payouts`
+
+| Column | Type | Null | Default / generation |
+|---|---|:-:|---|
+| `id` | bigint |  | identity (always) |
+| `refund_request_id` | bigint |  |  |
+| `reference` | varchar(32) |  |  |
+| `method` | varchar(6) |  |  |
+| `amount` | numeric(14,2) |  |  |
+| `paid_on` | date |  |  |
+| `recorded_by` | bigint |  |  |
+| `note` | varchar(500) | yes |  |
+| `created_at` | timestamptz |  | `now()` |
+
+**Primary key** (1)
+
+- `pk_refund_payouts`: `(id)`
+
+**Foreign keys** (2)
+
+- `fk_refund_payouts_recorded_by_users`: `(recorded_by) REFERENCES users(id)`
+- `fk_refund_payouts_refund_request_id_refund_requests`: `(refund_request_id) REFERENCES refund_requests(id)`
+
+**Unique constraints** (2)
+
+- `uq_refund_payouts_reference`: `(reference)`
+- `uq_refund_payouts_refund_request_id`: `(refund_request_id)`
+
+**CHECK constraints** (2)
+
+- `ck_refund_payouts_amount_positive`: `amount > 0`
+- `ck_refund_payouts_method`: `method IN ('neft', 'rtgs', 'imps', 'upi', 'cheque', 'other')`
+
+### `system_alerts`
+
+| Column | Type | Null | Default / generation |
+|---|---|:-:|---|
+| `condition` | varchar(60) |  |  |
+| `firing` | boolean |  | `false` |
+| `since` | timestamptz | yes |  |
+| `last_notified_at` | timestamptz | yes |  |
+| `detail` | varchar(500) | yes |  |
+| `updated_at` | timestamptz |  | `now()` |
+
+**Primary key** (1)
+
+- `pk_system_alerts`: `(condition)`
+
+### `system_heartbeats`
+
+| Column | Type | Null | Default / generation |
+|---|---|:-:|---|
+| `component` | varchar(40) |  |  |
+| `last_ok_at` | timestamptz | yes |  |
+| `last_error_at` | timestamptz | yes |  |
+| `detail` | jsonb |  | `'{}'::jsonb` |
+| `updated_at` | timestamptz |  | `now()` |
+
+**Primary key** (1)
+
+- `pk_system_heartbeats`: `(component)`
 
 ## Sequences
 
@@ -1311,9 +1444,11 @@ BEGIN
 | `invoices` | ✔ | ✔ | ✔ | — | — |
 | `leads` | ✔ | ✔ | ✔ | — | — |
 | `llm_calls` | ✔ | ✔ | ✔ | — | — |
+| `notifications` | ✔ | ✔ | ✔ | — | — |
 | `opportunities` | ✔ | ✔ | ✔ | — | — |
 | `order_lines` | ✔ | ✔ | ✔ | — | — |
 | `orders` | ✔ | ✔ | ✔ | — | — |
+| `password_reset_tokens` | ✔ | ✔ | ✔ | — | — |
 | `payment_allocations` | ✔ | ✔ | ✔ | — | — |
 | `payments` | ✔ | ✔ | ✔ | — | — |
 | `policy_chunks` | ✔ | ✔ | ✔ | — | — |
@@ -1322,9 +1457,12 @@ BEGIN
 | `quote_lines` | ✔ | ✔ | ✔ | — | — |
 | `quotes` | ✔ | ✔ | ✔ | — | — |
 | `rate_limit_buckets` | ✔ | ✔ | ✔ | — | — |
+| `refund_payouts` | ✔ | ✔ | — | — | — |
 | `refund_requests` | ✔ | ✔ | ✔ | — | — |
 | `sim_gateway_payouts` | ✔ | ✔ | ✔ | — | — |
 | `support_tickets` | ✔ | ✔ | ✔ | — | — |
+| `system_alerts` | ✔ | ✔ | ✔ | — | — |
+| `system_heartbeats` | ✔ | ✔ | ✔ | — | — |
 | `tool_executions` | ✔ | ✔ | ✔ | — | — |
 | `users` | ✔ | ✔ | ✔ | — | — |
 | `workflow_runs` | ✔ | ✔ | ✔ | — | — |

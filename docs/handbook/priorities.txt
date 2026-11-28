@@ -168,7 +168,8 @@
 11.5 G
 11.6 M  Config A
 11.7 R  test mapping
-11.8 G
+11.8 M   refunds in production: manual payouts (Phase 12)
+11.9 G
 
 12.1 M  why evaluate
 12.2 G
@@ -200,7 +201,9 @@
 13.10 M ToolExecutor as reliability core
 13.11 M  what Phase 7 found and fixed
 13.12 M  overload: answer fast, never hang (Phase 11)
-13.13 G
+13.13 M  heartbeats, checks, alerts (Phase 12)
+13.14 G  email notifications outbox (Phase 12)
+13.15 G
 
 14.1 M  LLM on the untrusted side
 14.2 M  defence in depth
@@ -211,7 +214,8 @@
 14.7 G
 14.8 M  injection corpus, compromised model
 14.9 M  passwords, revocation, rate limits
-14.10 G
+14.10 M  password reset by email; email content rules (Phase 12)
+14.11 G
 
 15.1 M  what the dashboard is for
 15.2 M  architecture, design system, server vs UI state
@@ -225,8 +229,9 @@
 15.10 G
 15.11 M  how it was tested
 15.12 G
-15.13 G
+15.13 G  Phase 12 screens
 15.14 G
+15.15 G
 
 16.1 R  versions
 16.2 G

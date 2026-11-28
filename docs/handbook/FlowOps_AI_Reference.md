@@ -1,6 +1,6 @@
 # FlowOps AI — Reference Volume
 
-*Appendices A–F: architecture documents, decision records, database catalog, test inventory, development log · built 2026-11-22*
+*Appendices A–F: architecture documents, decision records, database catalog, test inventory, development log · built 2026-11-28*
 
 # About this volume
 
@@ -1309,6 +1309,7 @@ into acting for a user who lacks them.
 | `credit_note.issue` | | | ✔ | ✔ | ✔ | | |
 | `credit_note.approve` | | | | | ✔ | | |
 | `logistics.simulate` (mark delivered; simulation only) | | | | | | ✔ | ✔ |
+| `order.fulfil` (record shipped / delivered; human-only tools, Phase 12) | | ✔ | ✔ | | | ✔ | |
 | `escalation.create` | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ |
 | `escalation.acknowledge` (work the escalation queue assigned to one's own role: acknowledge, resolve with a note) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | |
 | `escalation.resolve` (act on any queue's escalations) | | ✔ | | | ✔ | ✔ | |
@@ -2599,9 +2600,9 @@ imposes its own role model.
 # Appendix C — Database catalog (generated from the live schema)
 
 
-*Generated from the PostgreSQL 16.15 catalogs of the migrated test database (Alembic revision `0004`) by `scripts/handbook/generate_reference.py`. Do not edit by hand.*
+*Generated from the PostgreSQL 16.15 catalogs of the migrated test database (Alembic revision `0007`) by `scripts/handbook/generate_reference.py`. Do not edit by hand.*
 
-**Totals:** 30 tables · 111 CHECK constraints · extensions: `pg_trgm` 1.6, `vector` 0.7.4.
+**Totals:** 35 tables · 116 CHECK constraints · extensions: `pg_trgm` 1.6, `vector` 0.7.4.
 
 Constraint names follow one convention (`backend/app/database/base.py`): `pk_<table>`, `fk_<table>_<column>`, `uq_<table>_<columns>`, `ck_<table>_<rule>`, `ix_<table>_<columns>`. Tests assert these names, so a test can only pass when the *intended* constraint fires.
 
@@ -3485,7 +3486,7 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 **CHECK constraints** (4)
 
 - `ck_escalations_assigned_role`: `assigned_role IN ('sales_rep', 'sales_manager', 'support_agent', 'finance_analyst', 'finance_manager', 'admin', 'system')`
-- `ck_escalations_reason_code`: `reason_code IN ('ambiguous_match', 'missing_information', 'possible_duplicate', 'suspected_duplicate_payment', 'low_confidence', 'llm_output_invalid', 'llm_unavailable', 'tool_failure', 'retry_exhausted', 'verification_failed', 'suspicious_input', 'event_dead_lettered')`
+- `ck_escalations_reason_code`: `reason_code IN ('ambiguous_match', 'missing_information', 'possible_duplicate', 'suspected_duplicate_payment', 'low_confidence', 'llm_output_invalid', 'llm_unavailable', 'tool_failure', 'retry_exhausted', 'verification_failed', 'suspicious_input', 'event_dead_lettered', 'payout_overdue')`
 - `ck_escalations_resolved_has_resolver`: `(status <> 'resolved') OR ((resolved_by IS NOT NULL) AND (resolved_at IS NOT NULL))`
 - `ck_escalations_status`: `status IN ('open', 'acknowledged', 'resolved')`
 
@@ -3834,6 +3835,77 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 ## Other tables
 
 
+### `notifications`
+
+| Column | Type | Null | Default / generation |
+|---|---|:-:|---|
+| `id` | bigint |  | identity (always) |
+| `kind` | varchar(40) |  |  |
+| `dedupe_key` | varchar(200) |  |  |
+| `recipient_user_id` | bigint | yes |  |
+| `recipient_email` | varchar(254) |  |  |
+| `subject` | varchar(200) |  |  |
+| `body_text` | text |  |  |
+| `body_html` | text |  |  |
+| `status` | varchar(7) |  |  |
+| `attempts` | integer |  | `0` |
+| `next_attempt_at` | timestamptz |  | `now()` |
+| `last_error` | varchar(500) | yes |  |
+| `sent_at` | timestamptz | yes |  |
+| `created_at` | timestamptz |  | `now()` |
+| `updated_at` | timestamptz |  | `now()` |
+
+**Primary key** (1)
+
+- `pk_notifications`: `(id)`
+
+**Foreign keys** (1)
+
+- `fk_notifications_recipient_user_id_users`: `(recipient_user_id) REFERENCES users(id)`
+
+**Unique constraints** (1)
+
+- `uq_notifications_dedupe_key`: `(dedupe_key)`
+
+**CHECK constraints** (3)
+
+- `ck_notifications_attempts_nonnegative`: `attempts >= 0`
+- `ck_notifications_sent_has_timestamp`: `(status <> 'sent') OR (sent_at IS NOT NULL)`
+- `ck_notifications_status`: `status IN ('pending', 'sent', 'failed', 'dead')`
+
+**Indexes** (2, excluding those backing PK/unique constraints)
+
+- `ix_notifications_due`: `notifications USING btree (next_attempt_at) WHERE (status IN ('pending', 'failed'))`
+- `ix_notifications_recipient_user_id`: `notifications USING btree (recipient_user_id)`
+
+### `password_reset_tokens`
+
+| Column | Type | Null | Default / generation |
+|---|---|:-:|---|
+| `id` | bigint |  | identity (always) |
+| `user_id` | bigint |  |  |
+| `token_hash` | varchar(64) |  |  |
+| `expires_at` | timestamptz |  |  |
+| `used_at` | timestamptz | yes |  |
+| `requested_ip` | varchar(64) | yes |  |
+| `created_at` | timestamptz |  | `now()` |
+
+**Primary key** (1)
+
+- `pk_password_reset_tokens`: `(id)`
+
+**Foreign keys** (1)
+
+- `fk_password_reset_tokens_user_id_users`: `(user_id) REFERENCES users(id)`
+
+**Unique constraints** (1)
+
+- `uq_password_reset_tokens_token_hash`: `(token_hash)`
+
+**Indexes** (1, excluding those backing PK/unique constraints)
+
+- `ix_password_reset_tokens_user_id`: `password_reset_tokens USING btree (user_id)`
+
 ### `rate_limit_buckets`
 
 | Column | Type | Null | Default / generation |
@@ -3849,6 +3921,68 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 **CHECK constraints** (1)
 
 - `ck_rate_limit_buckets_count_positive`: `count >= 1`
+
+### `refund_payouts`
+
+| Column | Type | Null | Default / generation |
+|---|---|:-:|---|
+| `id` | bigint |  | identity (always) |
+| `refund_request_id` | bigint |  |  |
+| `reference` | varchar(32) |  |  |
+| `method` | varchar(6) |  |  |
+| `amount` | numeric(14,2) |  |  |
+| `paid_on` | date |  |  |
+| `recorded_by` | bigint |  |  |
+| `note` | varchar(500) | yes |  |
+| `created_at` | timestamptz |  | `now()` |
+
+**Primary key** (1)
+
+- `pk_refund_payouts`: `(id)`
+
+**Foreign keys** (2)
+
+- `fk_refund_payouts_recorded_by_users`: `(recorded_by) REFERENCES users(id)`
+- `fk_refund_payouts_refund_request_id_refund_requests`: `(refund_request_id) REFERENCES refund_requests(id)`
+
+**Unique constraints** (2)
+
+- `uq_refund_payouts_reference`: `(reference)`
+- `uq_refund_payouts_refund_request_id`: `(refund_request_id)`
+
+**CHECK constraints** (2)
+
+- `ck_refund_payouts_amount_positive`: `amount > 0`
+- `ck_refund_payouts_method`: `method IN ('neft', 'rtgs', 'imps', 'upi', 'cheque', 'other')`
+
+### `system_alerts`
+
+| Column | Type | Null | Default / generation |
+|---|---|:-:|---|
+| `condition` | varchar(60) |  |  |
+| `firing` | boolean |  | `false` |
+| `since` | timestamptz | yes |  |
+| `last_notified_at` | timestamptz | yes |  |
+| `detail` | varchar(500) | yes |  |
+| `updated_at` | timestamptz |  | `now()` |
+
+**Primary key** (1)
+
+- `pk_system_alerts`: `(condition)`
+
+### `system_heartbeats`
+
+| Column | Type | Null | Default / generation |
+|---|---|:-:|---|
+| `component` | varchar(40) |  |  |
+| `last_ok_at` | timestamptz | yes |  |
+| `last_error_at` | timestamptz | yes |  |
+| `detail` | jsonb |  | `'{}'::jsonb` |
+| `updated_at` | timestamptz |  | `now()` |
+
+**Primary key** (1)
+
+- `pk_system_heartbeats`: `(component)`
 
 ## Sequences
 
@@ -3912,9 +4046,11 @@ BEGIN
 | `invoices` | ✔ | ✔ | ✔ | — | — |
 | `leads` | ✔ | ✔ | ✔ | — | — |
 | `llm_calls` | ✔ | ✔ | ✔ | — | — |
+| `notifications` | ✔ | ✔ | ✔ | — | — |
 | `opportunities` | ✔ | ✔ | ✔ | — | — |
 | `order_lines` | ✔ | ✔ | ✔ | — | — |
 | `orders` | ✔ | ✔ | ✔ | — | — |
+| `password_reset_tokens` | ✔ | ✔ | ✔ | — | — |
 | `payment_allocations` | ✔ | ✔ | ✔ | — | — |
 | `payments` | ✔ | ✔ | ✔ | — | — |
 | `policy_chunks` | ✔ | ✔ | ✔ | — | — |
@@ -3923,9 +4059,12 @@ BEGIN
 | `quote_lines` | ✔ | ✔ | ✔ | — | — |
 | `quotes` | ✔ | ✔ | ✔ | — | — |
 | `rate_limit_buckets` | ✔ | ✔ | ✔ | — | — |
+| `refund_payouts` | ✔ | ✔ | — | — | — |
 | `refund_requests` | ✔ | ✔ | ✔ | — | — |
 | `sim_gateway_payouts` | ✔ | ✔ | ✔ | — | — |
 | `support_tickets` | ✔ | ✔ | ✔ | — | — |
+| `system_alerts` | ✔ | ✔ | ✔ | — | — |
+| `system_heartbeats` | ✔ | ✔ | ✔ | — | — |
 | `tool_executions` | ✔ | ✔ | ✔ | — | — |
 | `users` | ✔ | ✔ | ✔ | — | — |
 | `workflow_runs` | ✔ | ✔ | ✔ | — | — |
@@ -3937,7 +4076,7 @@ Sequences: `USAGE, SELECT` (so `nextval` works, `setval` does not).
 # Appendix D — Test inventory (generated from the test suite)
 
 
-*Generated by `scripts/handbook/generate_reference.py` from the test sources and `pytest --collect-only`. **1411 test cases** in 58 files. Do not edit by hand.*
+*Generated by `scripts/handbook/generate_reference.py` from the test sources and `pytest --collect-only`. **1485 test cases** in 63 files. Do not edit by hand.*
 
 A *case* is one execution: a parametrized test function contributes one case per parameter set.
 
@@ -4343,13 +4482,13 @@ Config C graph: every conditional edge, approval pause/resume across a restart, 
 | `test_crash_between_request_and_process_resumes_from_the_checkpoint` | 1 | crash between request and process resumes from the checkpoint |
 | `test_invalid_output_twice_falls_back_to_the_rule_parser_in_the_graph` | 1 | invalid output twice falls back to the rule parser in the graph |
 
-## `test_constraints.py` (97 cases)
+## `test_constraints.py` (100 cases)
 
 Every database constraint rejects what it is supposed to reject.
 
 | Test function | Cases | What it proves |
 |---|---:|---|
-| `test_check_constraint_rejects_violation` | 73 | check constraint rejects violation |
+| `test_check_constraint_rejects_violation` | 76 | check constraint rejects violation |
 | `test_one_open_lead_per_company_and_product` | 1 | one open lead per company and product |
 | `test_one_live_quote_per_opportunity` | 1 | one live quote per opportunity |
 | `test_one_replacement_order_per_ticket` | 1 | one replacement order per ticket |
@@ -4373,7 +4512,7 @@ Every database constraint rejects what it is supposed to reject.
 | `test_unknown_enum_value_is_rejected_by_the_database` | 3 | unknown enum value is rejected by the database |
 | `test_every_check_and_partial_unique_has_a_case` | 1 | every check and partial unique has a case |
 
-**The 73 CHECK constraints covered by `test_check_constraint_rejects_violation`, one case each:** `ck_users_email_lowercase`, `ck_users_failed_logins_nonnegative`, `ck_users_token_version_nonnegative`, `ck_rate_limit_buckets_count_positive`, `ck_users_system_has_no_password`, `ck_companies_domain_lowercase`, `ck_contacts_email_lowercase`, `ck_products_unit_price_positive`, `ck_leads_quantity_positive`, `ck_leads_budget_nonnegative`, `ck_leads_score_range`, `ck_opportunities_expected_value_nonnegative`, `ck_quotes_currency_inr`, `ck_quotes_revision_positive`, `ck_quotes_discount_pct_range`, `ck_quotes_tax_rate_range`, `ck_quotes_amounts_nonnegative`, `ck_quotes_discount_le_subtotal`, `ck_quotes_total_arithmetic`, `ck_quote_lines_quantity_positive`, `ck_quote_lines_unit_price_positive`, `ck_quote_lines_line_total_arithmetic`, `ck_customers_payment_terms_set`, `ck_orders_currency_inr`, `ck_orders_amounts_nonnegative`, `ck_orders_total_arithmetic`, `ck_orders_replacement_shape`, `ck_orders_standard_shape`, `ck_orders_delivered_has_timestamp`, `ck_order_lines_quantity_positive`, `ck_order_lines_unit_price_nonnegative`, `ck_order_lines_line_total_arithmetic`, `ck_support_tickets_description_length`, `ck_support_tickets_resolved_has_resolution`, `ck_invoices_currency_inr`, `ck_invoices_total_arithmetic`, `ck_invoices_total_positive`, `ck_invoices_amounts_nonnegative`, `ck_invoices_refunded_le_paid`, `ck_invoices_settlement_le_total`, `ck_invoices_due_after_issue`, `ck_invoices_status_matches_amounts`, `ck_payments_currency_inr`, `ck_payments_amount_positive`, `ck_payments_allocated_within_amount`, `ck_payments_status_matches_allocation`, `ck_payment_allocations_amount_positive`, `ck_credit_notes_currency_inr`, `ck_credit_notes_amount_positive`, `ck_refund_requests_currency_inr`, `ck_refund_requests_amount_positive`, `ck_refund_requests_processed_has_gateway_ref`, `ck_sim_gateway_payouts_amount_positive`, `ck_business_policies_version_positive`, `ck_approval_requests_payload_hash_sha256`, `ck_approval_requests_not_self_approved`, `ck_approval_requests_decided_has_decider`, `ck_approval_requests_executed_has_timestamp`, `ck_approval_requests_amount_positive`, `ck_escalations_resolved_has_resolver`, `ck_workflow_runs_request_hash_sha256`, `ck_workflow_runs_request_text_length`, `ck_workflow_runs_finished_after_started`, `ck_workflow_runs_terminal_has_finished_at`, `ck_workflow_steps_attempt_positive`, `ck_tool_executions_args_hash_sha256`, `ck_tool_executions_attempt_positive`, `ck_llm_calls_tokens_nonnegative`, `ck_llm_calls_latency_nonnegative`, `ck_domain_events_attempts_nonnegative`, `ck_domain_events_processed_has_timestamp`, `ck_audit_logs_row_hash_sha256`, `ck_audit_logs_prev_hash_sha256`.
+**The 76 CHECK constraints covered by `test_check_constraint_rejects_violation`, one case each:** `ck_users_email_lowercase`, `ck_users_failed_logins_nonnegative`, `ck_users_token_version_nonnegative`, `ck_rate_limit_buckets_count_positive`, `ck_users_system_has_no_password`, `ck_companies_domain_lowercase`, `ck_contacts_email_lowercase`, `ck_products_unit_price_positive`, `ck_leads_quantity_positive`, `ck_leads_budget_nonnegative`, `ck_leads_score_range`, `ck_opportunities_expected_value_nonnegative`, `ck_quotes_currency_inr`, `ck_quotes_revision_positive`, `ck_quotes_discount_pct_range`, `ck_quotes_tax_rate_range`, `ck_quotes_amounts_nonnegative`, `ck_quotes_discount_le_subtotal`, `ck_quotes_total_arithmetic`, `ck_quote_lines_quantity_positive`, `ck_quote_lines_unit_price_positive`, `ck_quote_lines_line_total_arithmetic`, `ck_customers_payment_terms_set`, `ck_orders_currency_inr`, `ck_orders_amounts_nonnegative`, `ck_orders_total_arithmetic`, `ck_orders_replacement_shape`, `ck_orders_standard_shape`, `ck_orders_delivered_has_timestamp`, `ck_order_lines_quantity_positive`, `ck_order_lines_unit_price_nonnegative`, `ck_order_lines_line_total_arithmetic`, `ck_support_tickets_description_length`, `ck_support_tickets_resolved_has_resolution`, `ck_invoices_currency_inr`, `ck_invoices_total_arithmetic`, `ck_invoices_total_positive`, `ck_invoices_amounts_nonnegative`, `ck_invoices_refunded_le_paid`, `ck_invoices_settlement_le_total`, `ck_invoices_due_after_issue`, `ck_invoices_status_matches_amounts`, `ck_payments_currency_inr`, `ck_payments_amount_positive`, `ck_payments_allocated_within_amount`, `ck_payments_status_matches_allocation`, `ck_payment_allocations_amount_positive`, `ck_credit_notes_currency_inr`, `ck_credit_notes_amount_positive`, `ck_refund_requests_currency_inr`, `ck_refund_requests_amount_positive`, `ck_refund_requests_processed_has_gateway_ref`, `ck_sim_gateway_payouts_amount_positive`, `ck_refund_payouts_amount_positive`, `ck_notifications_attempts_nonnegative`, `ck_notifications_sent_has_timestamp`, `ck_business_policies_version_positive`, `ck_approval_requests_payload_hash_sha256`, `ck_approval_requests_not_self_approved`, `ck_approval_requests_decided_has_decider`, `ck_approval_requests_executed_has_timestamp`, `ck_approval_requests_amount_positive`, `ck_escalations_resolved_has_resolver`, `ck_workflow_runs_request_hash_sha256`, `ck_workflow_runs_request_text_length`, `ck_workflow_runs_finished_after_started`, `ck_workflow_runs_terminal_has_finished_at`, `ck_workflow_steps_attempt_positive`, `ck_tool_executions_args_hash_sha256`, `ck_tool_executions_attempt_positive`, `ck_llm_calls_tokens_nonnegative`, `ck_llm_calls_latency_nonnegative`, `ck_domain_events_attempts_nonnegative`, `ck_domain_events_processed_has_timestamp`, `ck_audit_logs_row_hash_sha256`, `ck_audit_logs_prev_hash_sha256`.
 
 ## `test_cross_workflow.py` (1 cases)
 
@@ -4467,6 +4606,19 @@ Phase 7 failure matrix: final run status *and* database state for every failure 
 | `test_the_api_returns_503_when_the_database_is_unreachable` | 1 | Any route that hits a dead database answers 503 DEPENDENCY_UNAVAILABLE (04), not 500. |
 | `test_every_listed_failure_has_a_test` | 1 | every listed failure has a test |
 
+## `test_fulfilment.py` (6 cases)
+
+Fulfilment (Phase 12): people record shipped and delivered, so orders sold in FlowOps can later be refunded or replaced (both need a delivered order inside the return window).
+
+| Test function | Cases | What it proves |
+|---|---:|---|
+| `test_who_may_fulfil` | 1 | who may fulfil |
+| `test_the_tools_are_human_only` | 1 | the tools are human only |
+| `test_ship_then_deliver_makes_a_paid_order_refundable` | 1 | ship then deliver makes a paid order refundable |
+| `test_a_late_entry_keeps_the_real_delivery_date` | 1 | a late entry keeps the real delivery date |
+| `test_refused_cases` | 1 | refused cases |
+| `test_api_routes` | 1 | api routes |
+
 ## `test_guard_sweep.py` (8 cases)
 
 Phase 7 guard sweep: every service protects its own invariants, without the policy layer.
@@ -4487,6 +4639,24 @@ Phase 10 audit: every headline benchmark number in the docs comes from a report 
 | `test_paired_comparison` | 1 | paired comparison |
 | `test_sal_040_sensitivity_figures` | 1 | Without held-out SAL-040 (unpassable since the D7 rule), as disclosed in 06 and Ch. 12. |
 | `test_the_documents_exist` | 1 | the documents exist |
+
+## `test_health.py` (12 cases)
+
+Health checks and alerting (Phase 12, gap P7): each check with injected time and disk, alerts fire once and recover once, repeats wait 6 h, webhooks and pings never crash the worker.
+
+| Test function | Cases | What it proves |
+|---|---:|---|
+| `test_worker_heartbeat` | 1 | worker heartbeat |
+| `test_backup_checks` | 1 | backup checks |
+| `test_a_fresh_install_without_a_backup_is_not_an_alarm_yet` | 1 | a fresh install without a backup is not an alarm yet |
+| `test_outbox_checks` | 1 | outbox checks |
+| `test_email_checks` | 1 | email checks |
+| `test_disk_check` | 1 | disk check |
+| `test_an_alert_fires_once_repeats_after_six_hours_and_resolves_once` | 1 | an alert fires once repeats after six hours and resolves once |
+| `test_the_ping_and_the_backup_ping` | 1 | the ping and the backup ping |
+| `test_an_unreachable_monitor_is_survived` | 1 | an unreachable monitor is survived |
+| `test_run_checks_lists_everything` | 1 | run checks lists everything |
+| `test_system_page_is_for_admins` | 2 | system page is for admins |
 
 ## `test_injection_corpus.py` (47 cases)
 
@@ -4588,6 +4758,32 @@ Simulated logistics and order cancellation (compensation).
 | `test_paid_orders_are_not_cancelled` | 1 | paid orders are not cancelled |
 | `test_unpaid_created_order_can_be_cancelled` | 1 | unpaid created order can be cancelled |
 
+## `test_manual_payouts.py` (22 cases)
+
+Manual payout mode (Phase 12, gap P2): finance pays refunds from the bank and records the UTR.
+
+| Test function | Cases | What it proves |
+|---|---:|---|
+| `test_production_refuses_the_simulated_gateway` | 1 | production refuses the simulated gateway |
+| `test_the_payout_tools_are_human_only` | 1 | the payout tools are human only |
+| `test_config_a_refund_waits_for_the_bank_payout_and_keeps_the_ticket_open` | 1 | config a refund waits for the bank payout and keeps the ticket open |
+| `test_recording_the_utr_completes_the_refund_and_resolves_the_ticket` | 1 | recording the utr completes the refund and resolves the ticket |
+| `test_a_support_agent_may_record_it` | 1 | a support agent may record it |
+| `test_a_sales_rep_may_not` | 1 | a sales rep may not |
+| `test_the_payout_must_match_the_refund` | 2 | the payout must match the refund |
+| `test_a_reference_must_look_like_one` | 3 | a reference must look like one |
+| `test_one_bank_reference_cannot_settle_two_refunds` | 1 | one bank reference cannot settle two refunds |
+| `test_only_a_refund_waiting_for_payout_can_be_recorded` | 1 | only a refund waiting for payout can be recorded |
+| `test_settling_after_the_payout_was_recorded_completes_it` | 1 | A payout row without the settle (only possible after a crash between the two) is finished by ``settle_refund`` with the recorded UTR, exactly once. |
+| `test_the_gateway_refuses_a_recorded_amount_that_differs` | 1 | the gateway refuses a recorded amount that differs |
+| `test_a_finance_manager_corrects_a_mistyped_reference` | 1 | a finance manager corrects a mistyped reference |
+| `test_the_app_role_can_change_only_the_reference` | 1 | the app role can change only the reference |
+| `test_waiting_refunds_are_not_resettled_and_an_overdue_one_is_escalated_once` | 1 | waiting refunds are not resettled and an overdue one is escalated once |
+| `test_api_payouts_due_record_and_replay` | 1 | api payouts due record and replay |
+| `test_api_refund_detail_shows_how_the_customer_paid` | 1 | api refund detail shows how the customer paid |
+| `test_api_refused_payout_is_a_clear_error` | 1 | api refused payout is a clear error |
+| `test_simulated_mode_never_shows_payouts_due` | 1 | simulated mode never shows payouts due |
+
 ## `test_master_data.py` (31 cases)
 
 Phase 11 (gap P1): master data through the API, and a sale on a catalog the business created.
@@ -4633,6 +4829,23 @@ Migrations: reversible, and in sync with the ORM models.
 | `test_models_and_migrations_do_not_drift` | 1 | models and migrations do not drift |
 | `test_test_database_is_at_head` | 1 | test database is at head |
 
+## `test_notifications.py` (10 cases)
+
+Email notifications (Phase 12, gap P5): the planner creates each email exactly once for the right people, and the sender delivers with retries. A fake transport stands in for SMTP.
+
+| Test function | Cases | What it proves |
+|---|---:|---|
+| `test_rupees_use_indian_grouping` | 1 | rupees use indian grouping |
+| `test_an_approval_request_emails_each_decider_once` | 1 | an approval request emails each decider once |
+| `test_inactive_people_and_stale_items_get_nothing` | 1 | inactive people and stale items get nothing |
+| `test_the_requester_hears_the_decision` | 1 | the requester hears the decision |
+| `test_an_escalation_emails_its_queue_without_contact_details` | 1 | an escalation emails its queue without contact details |
+| `test_payouts_due_go_to_finance_in_manual_mode_only` | 1 | payouts due go to finance in manual mode only |
+| `test_sending_marks_emails_sent` | 1 | sending marks emails sent |
+| `test_failures_are_retried_then_dead` | 1 | failures are retried then dead |
+| `test_html_is_escaped` | 1 | html is escaped |
+| `test_email_needs_a_sender_address` | 1 | email needs a sender address |
+
 ## `test_observability.py` (16 cases)
 
 Phase 7 observability: JSON log lines with request_id / run_id / tool, a structured access log, redaction on every path, and ``GET /api/v1/metrics/summary``.
@@ -4677,6 +4890,22 @@ Phase 11, gap P14: overload and dependency failures give a fast, typed answer th
 | `test_a_cancelled_query_is_an_operational_error_and_maps_to_503` | 1 | PostgreSQL cancels the statement (QueryCanceled), which SQLAlchemy raises as an OperationalError: the class the API maps to a 503 with Retry-After. |
 | `test_every_503_carries_retry_after` | 1 | every 503 carries retry after |
 | `test_rate_limit_counters_unavailable_is_a_503_not_a_500` | 1 | rate limit counters unavailable is a 503 not a 500 |
+
+## `test_password_reset.py` (9 cases)
+
+Forgot password by email link (Phase 12, gap P5): enumeration-safe, single use, 30 minutes, sessions revoked, lockout cleared, audited, and the link never stays in the database.
+
+| Test function | Cases | What it proves |
+|---|---:|---|
+| `test_the_answer_never_tells_whether_an_account_exists` | 1 | the answer never tells whether an account exists |
+| `test_reset_end_to_end` | 1 | reset end to end |
+| `test_an_expired_link_is_refused` | 1 | an expired link is refused |
+| `test_a_weak_password_keeps_the_link_usable` | 1 | a weak password keeps the link usable |
+| `test_three_requests_an_hour_per_account` | 1 | three requests an hour per account |
+| `test_people_without_a_password_or_inactive_get_nothing` | 1 | people without a password or inactive get nothing |
+| `test_the_link_is_removed_from_the_outbox_once_sent` | 1 | the link is removed from the outbox once sent |
+| `test_reset_endpoints_share_the_sign_in_budget` | 1 | reset endpoints share the sign in budget |
+| `test_the_sign_in_page_offers_it_only_with_email` | 1 | the sign in page offers it only with email |
 
 ## `test_payments.py` (11 cases)
 
@@ -4806,15 +5035,15 @@ Policy prose retrieval: chunking, ingestion, search modes, metrics, prose/policy
 | `test_inr_formatting` | 1 | inr formatting |
 | `test_prose_numbers_match_policies` | 1 | Every number the prose states must equal the active structured policy value. |
 
-## `test_route_security.py` (102 cases)
+## `test_route_security.py` (114 cases)
 
 Phase 10 audit: every API route's authentication and authorization, checked against a table.
 
 | Test function | Cases | What it proves |
 |---|---:|---|
 | `test_every_route_is_classified` | 1 | every route is classified |
-| `test_no_token_or_a_bad_token_is_refused` | 60 | no token or a bad token is refused |
-| `test_a_role_without_the_permission_is_refused` | 35 | a role without the permission is refused |
+| `test_no_token_or_a_bad_token_is_refused` | 66 | no token or a bad token is refused |
+| `test_a_role_without_the_permission_is_refused` | 41 | a role without the permission is refused |
 | `test_an_approval_is_visible_only_to_requester_decider_or_auditor` | 5 | an approval is visible only to requester decider or auditor |
 | `test_a_run_is_visible_only_to_its_requester_or_an_auditor` | 1 | a run is visible only to its requester or an auditor |
 
@@ -6127,6 +6356,43 @@ B held-out started 11:51:51.
 - **2026-11-22 18:02:27 Step 6, part 1: P1 acceptance test `e2e/first-sale.spec.ts` passes 6/6** locally against a production-mode API + worker (DB `flowops_p11e2e`): admin imports a price list (2 rows) and a customer list (1 row) by CSV, adds a sales rep and a finance analyst; the rep (forced password change) creates a lead with the imported SKU, scores and qualifies it, creates the opportunity, builds a quote from the catalog (live total ₹74,000.00), issues it, records acceptance (order); the analyst invoices it (or finds the worker already did: `order.created` handler) and records the payment from the invoice (pre-filled ₹87,320.00 = 74,000 + 18 % GST); the worker matches it and the invoice is **paid** (checked in DB: INV-1010 paid 87320.00). Found by writing it: (1) **the lead drawer closed after "Score and qualify"**, hiding the next step; now it stays open on the scored lead with "Create opportunity"; (2) import dialog said "All 1 rows"/"Import 1 rows" (singular now); (3) my own first "invoice paid" assertion was a **false pass** (matched the drawer's "Paid" progress label while the status was still Issued) — now it checks paid = total and the list's status cell. Re-runs on the same server hit the duplicate-company check (correctly); the spec then confirms "these are different companies" as a person would. Added to CI's production job with `E2E_EXPECT_WORKER=1`. CI run 45021602642 (5b, `5d4ff14`): **all 6 jobs green**, incl. the new edge-error step on the Docker stack.
 - **2026-11-22 18:07:52 Step 6, part 2: final screenshots.** Form actions now carry their business area (`_AREA` in `api/actions.py`: sales/support/finance, so Activity's Area column is no longer "—" for forms) and descriptive summaries ("create lead · Kaveri Textiles", "open ticket · <subject>"); test extended. Fresh demo DB `flowops_demo2` (created, seeded, `demo_activity.py --spread-days 14`: 34 runs; recreated once after the label change), API :8000 with the demo clock. `screens.spec.ts` 7/7 incl. axe (0 serious/critical). `docs/screenshots/` replaced: 25 screens (desktop + phone) + 6 fresh-install sale screens from `first-sale.spec.ts` (4.2 MB; no PNG optimiser installed) + a README. Reviewed: Overview, Activity (company names, areas), Support (company names), audit, approvals, invoice paid. `make check` 18:06:06-18:07:42: 1404 passed + 35. Leftover local DBs to drop at the end: `flowops_demo` (morning), `flowops_p11e2e` (e2e/load), `flowops_demo2` (screenshots).
 - **2026-11-22 18:08:53 CI run 45022816386 (`cf5fb7e`): all 6 jobs green**, so `first-sale.spec.ts` passed on the HTTPS Docker stack with the real worker (invoice paid). Pushed `406ede6`; CI dispatched. Now step 7 (docs).
+- **2026-11-22 18:14:45 Step 7 (docs) done.** Handbook: **Ch. 15 rewritten** for the rebuilt dashboard (design system, one key per submission, retries, the error model table, guided forms, readable timeline with display-only amount formatting and why the backend strings stay, sessions that survive restarts, readability, phones + accessibility, tests incl. the first sale, what the Phase 11 checks found incl. our own false-pass assertion; 14 sections, priorities updated); **Ch. 13 new §13.12** "Overload: answer fast, never hang" (the four failure modes found, layered diagram, guard, timeouts, measured numbers, tests); Ch. 17 §17.7 (overload/outage and releases rows, the CI first-sale and API-down checks; stale "images not scanned" corrected); Ch. 1 §1.7 rows; Ch. 18 (§18.5, §18.6 measured reads, Phase 11 resolved list); Start-here edition after Phase 11. Built twice, **QA 0**; Start Here 18 pp., Handbook 194, Reference 159; copied to ~/Downloads/FlowOps-Handbook. RUNBOOK "First day" (users → catalog → customers → first sale → payment). README: status (v1.0.0, what's still open), stack/tests rows, screenshot grid. Gap report: status table after Phase 11 (P1, P3, P6, P8, P9, P14 fixed; P12 partly; P2, P5, P7 Phase 12). CHANGELOG 1.0.0 entry. test_version + test_headline_numbers pass.
+- **2026-11-22 18:15:55 PR #3 opened** (https://github.com/aryangandhi001/flowops-ai/pull/3, `phase-11-production-gaps` → `main`); the owner merges, then `v1.0.0` is tagged on the merge commit (needs the owner's OK). CI: `406ede6` green (run 45023367053); `6ebe220` running (45023891991). Cleanup: dropped the throwaway DBs `flowops_demo` and `flowops_p11e2e`; temp password files removed. **Still running for the owner to look at:** demo API :8000 on `flowops_demo2` (frozen clock) + `vite preview` :4173 (http://localhost:4173, development sign-in) — stop both when done (`ss -ltnp` for the PIDs; never `pkill -f` with the port in the same command). Caddy binary kept at /mnt/d/flowops-ai-store/bin/caddy (v2.11.9, for local edge tests).
+- **2026-11-22 18:17:49 ORION (security-of-drones-70): "need host"** for its ArduPilot SITL closed-loop pass (16 runs, ~30-40 min). FlowOps keeps quiet until its "host free": no tests, builds, load or browser runs. Left running (idle, ~0 % CPU): demo API :8000, vite preview :4173, PostgreSQL. CI runs on GitHub, not here.
+- **2026-11-22 18:51:13 ORION: "host free"** (its SITL pass ran 18:17-18:46, scenario suite done). Heads-up from it: a long offline replay (held-out scoring, nice 19, cores 4-11, several hours) may start later today; not timing-sensitive, no quiet host needed (keep our heavy jobs on cores 0-3). A ~5 h SITL batch later; it will ask first.
+- **2026-11-22 19:18:05 PR #3 MERGED and v1.0.0 TAGGED** (owner chose "Merge + tag v1.0.0"). CHANGELOG entry dated (`f928ebb`; differs from CI-tested `6ebe220` only in CHANGELOG/DEVLOG; test_version passed). `git push origin f928ebb:main` 19:17:04 (fast-forward `f9369f2..f928ebb`); GitHub shows PR #3 merged. Annotated tag `v1.0.0` on `f928ebb`, pushed. CI on main: run 45029299499 (push, in progress). Dependabot started its first update checks on main (expect update PRs). Owner asked "ready for prod?": answered (see PROGRESS).
+
+---
+
+### 2026-11-22 (evening) — Phase 12: manual payouts, notifications, alerting
+
+**2026-11-22 19:25:25 Plan approved** (`docs/reports/phase-12-plan.md`; branch `phase-12-payouts-notifications` from `main` + notes). Owner decisions (asked this session): payout recording by anyone with `refund.process` (finance analysts, finance managers **and support agents**); the customer's ticket resolves **when the UTR is recorded**; alerts by **email to admins + healthchecks.io** (server-silent check) + optional webhook; **self-service "Forgot password?" by email link included**. Steps: 1 manual payout mode (backend; benchmark declaration first), 2 payout UI + refund in the fresh-install e2e, 3 email notifications (worker scans DB, not the executor), 4 password reset by email, 5 heartbeats + alerts + System health page, 6 docs, v1.1.0, PR.
+
+### 2026-11-27 (night) — Phase 12 step 1 resumed
+
+**2026-11-27 21:50:13 resumed** after a five-day gap. Found uncommitted step 1 work from 2026-11-22 19:26-19:28: `gateway/base.py` (Protocol, errors, `PayoutAwaitingManualError`), `gateway/manual.py`, `gateway/factory.py` (used by `main.py` and `worker.py`), `payout_mode`/`payout_overdue_hours` settings with the prod validator, migration 0005 (`refund_payouts`; app role may UPDATE only `reference`, for audited UTR corrections, a small change from the plan's "SELECT and INSERT only"), `RefundPayout` model, `PayoutMethod`, `settle_refund` awaiting branch + postcondition, `tools/payout_tools.py` (record + correct). Still to do in step 1: register the tools as human-only, escalation reason `payout_overdue` in 0005, playbook + verifier branch, reconciler (manual mode must not re-run `settle_refund` on every waiting refund every 5 min), API routes and fields, compose, tests. Peer on the host: ORION `security-of-drones-46` (busy, started 21:47); ask before running suites.
+2026-11-27 21:51:29: ORION windows tonight: 5-min timed suite now (no suites from us), then ~2 h replay (our pytest on cores 0-3 nice 19 allowed), then ~00:30 a 4-5 h quiet-host SITL. Acked.
+2026-11-27 21:54:38: ORION host free (timed suite done); ~2 h replay on cores 4-11 from now; our pytest/ruff/mypy on cores 0-3 nice 19 OK.
+
+**2026-11-27 22:02:18 Phase 12 step 1 code complete (manual payout mode, P2).** Added since resuming: `payout_overdue` escalation reason (enum + CHECK in 0005; downgrade refuses while such rows exist rather than deleting them); `record_refund_payout` / `correct_refund_payout_reference` registered in `HUMAN_ONLY_TOOLS` (workflow registry and Config B prompt unchanged, tested); Config A/C playbook returns `completed` with `awaiting_payout` and leaves the ticket open; `verify.py` checks that state (processing, no payout, ticket linked and open); reconciler in manual mode skips waiting refunds (no run per refund every 5 min), settles only ones with a recorded payout, and raises one `payout_overdue` escalation per refund (never again, even after it is resolved); worker passes `FLOWOPS_PAYOUT_OVERDUE_HOURS`; API `POST /finance/refunds/{n}/payout` and `/payout/correction` (area Finance), `RefundRow.awaiting_payout` + `payout` (UTR, method, date, recorded by), `?due=true`, `/auth/config.payout_mode`; `deploy/compose.yaml` sets `FLOWOPS_PAYOUT_MODE=manual`; settle postcondition also checks the recorded UTR equals the refund's reference. `ManualPayoutGateway` accepts a Connection so tests can read their own transaction. Not changed: `evaluation/` (its `processed_refunds_match_payouts` invariant only knows the simulator; manual-mode tests check the other invariants instead). New `tests/test_manual_payouts.py` (21). Updated: table counts 30→31, revision 0005, auth config shape, route classification, constraint case, prod-mode Settings in tests now set manual, `frontend/openapi.json` + `schema.ts` regenerated. Results (cores 0-3, nice 19): ruff clean, mypy --strict clean (160 files), pytest **1430 passed**, 7 live skipped (73 s); dashboard tsc clean, Vitest 35/35 (vite build not run yet: ORION replay window). Next: commit, then `make bench-validate` (expect 179/180) and Config A on dev (expect 59/59) on the committed tree.
+- **2026-11-27 22:06:19 Benchmark checks after the manual payout change, on commit `bd7ce1f` (clean tree), cores 0-3 nice 19 during ORION's replay:** `make bench-validate` 22:02:39-22:03:35: **179/180** (only SAL-040, Vistara duplicate lead, as disclosed; unchanged; re-run 22:05-22:06 to confirm the failing scenario); the leftover sandbox DB `flowops_bench_run_11925_26` is the old one from 2026-11-21. Config A dev 22:04:37-22:05:01: **59/59** (`20261127-2205-A-dev`), unchanged. **Step 1 complete.** Next: step 2 (payout UI: Payout due pill/filter + sidebar count, refund drawer with how the customer paid, Record payout form + confirmation, Correct reference; Overview "Payouts to make"; run detail; first-sale e2e extended with the first refund on the production stack). Also for step 2: label for the `payout_overdue` escalation reason in the dashboard.
+2026-11-27 22:13:11: ORION OK'd a 10-15 min screenshot pass (cores 0-3 nice 19) but moved its SITL batch to ~23:00-23:15 (right after the replay); we must be done by 23:00 and ack its "need host". During SITL: nothing big written to /mnt/d (it needs ~4.4 GB of 5.3 GB free).
+- **2026-11-27 22:18:03 Finding (new production gap, found while extending the fresh-install e2e with a refund):** on a production install **no order can ever become shipped or delivered**. `mark_order_shipped`/`mark_order_delivered` exist (permission `logistics.simulate`: admin, system) but no API route, dashboard button or worker step calls them; only the seed and the benchmark do. Refund and replacement eligibility need a delivered order inside the return window (`policies/engine.py:158`), so a business could never refund or replace an order it sold in FlowOps. Blocks the plan's step 2 e2e (refund on the fresh-install order). Asked the owner who may mark orders shipped/delivered.
+- 2026-11-27 22:18:03 Step 2 so far (uncommitted): refund detail `GET /finance/refunds/{n}` (how the customer paid: allocated payments' method, reference, payer), `company`/`customer_number` on refund rows, `business_date` in `/auth/config`; dashboard: Payout due pill + filter (`?filter=due` deep link), Customer column, refund drawer (what to pay, how the customer paid, Record payout form with UTR normalisation + confirmation repeating UTR and amount, Bank payout section, Correct reference for finance managers), Finance sidebar count, Overview "Payouts to make" stat + list items, run detail notice; Vitest 41/41 (6 new). Screenshot pass on demo DB `flowops_demo12` (manual mode, demo clock; API :8000 + vite preview :4173): screens.spec 8/8 incl. axe 0 serious; reviewed 26-30 + overview; fixed the confirmation paragraph spacing and an empty drawer footer on paid refunds. Demo-only artifact: "Requested" uses the DB clock (27 Nov) while the business clock is frozen (20 Oct). docs/screenshots not replaced yet (step 6).
+- **2026-11-27 22:32:28 Owner decision (asked 22:19):** fulfilment = **buttons for ops roles**. Done: permission `order.fulfil` (sales_manager, support_agent, admin; 05 §2 matrix updated, parity test), human-only tools `ship_order` / `deliver_order` (`tools/fulfilment_tools.py`; delivery date defaults to the business day, never in the future; a late entry keeps its real date, which the return window counts from), routes `POST /orders/{n}/ship` and `/deliver` (area Support), order drawer "Mark shipped" / "Mark delivered…" (date dialog). Workflow tools `mark_order_*` and `logistics.simulate` unchanged; Config B only checks permissions of workflow-registry tools, so no benchmark exposure (no declaration needed, as for the Phase 11 human-only tools). `tests/test_fulfilment.py` (6). **Fresh-install e2e extended to "first sale and first refund"** (`e2e/first-sale.spec.ts`, 8 tests): admin adds a support agent too; agent marks the order shipped + delivered, opens a ticket, requests a ₹5,900 refund; analyst processes it (within the limit), finds it under Payout due (sees the customer's own payment reference), records the UTR with the confirmation; refund shows the bank payout, paired credit note listed, invoice shows ₹5,900 refunded and credited, ticket resolved (Refund). **8/8 locally** 22:29-22:30 against a production-mode API + worker (`FLOWOPS_ENV=prod`, manual payouts, throwaway DB `flowops_e2e12`, admin owner@example.com, password in session scratchpad) via vite preview; two spec fixes on the way (sign-out behind an open drawer; navigation before sign-in finished). Results before commit: ruff, mypy (161 files), pytest **1443 passed**, 7 skipped; tsc; Vitest 41/41.
+- 2026-11-27 22:32:28 Owner asked "how much remaining for prod ready" and why it takes this long; answered in chat: Phase 12 steps 3 (email notifications), 4 (forgot password), 5 (health + alerts), 6 (docs, 1.1.0, PR, CI) remain in code, then the owner's server + domain install, SMTP and healthchecks.io accounts, off-server backups; reasons for pace: 5-day gap re-verification, full suite + benchmark checks per change, shared host with ORION (4 cores, nice 19, quiet windows), browser review per the UI bar, the unplanned delivery gap.
+- **2026-11-27 22:34:30 Benchmark checks after step 2, on `f5109c6`:** validate 22:32:47-22:33:47 **179/180** (SAL-040 only, as disclosed); Config A dev 22:33:47-22:34:14 **59/59** (`20261127-2234-A-dev`). E2E stack stopped (API, worker, preview). Leftover local DBs to drop later: `flowops_demo12` (screenshots), `flowops_e2e12` (e2e). Next: step 3 (email notifications); code only during ORION's SITL quiet window, tests after its "host free".
+2026-11-27 22:35:18: ORION replay ends ~22:50, SITL on cores 0-7 for ~4-5 h right after; it will send "host free".
+- **2026-11-27 22:43:23 Step 3 part 1 (email notifications, backend):** settings `FLOWOPS_SMTP_HOST/PORT/USERNAME/PASSWORD/FROM/SECURITY/TIMEOUT_SECONDS`, `FLOWOPS_PUBLIC_URL` (email on when the host is set; a host without a sender is refused); migration 0006 (`notifications` with unique `dedupe_key`, `password_reset_tokens` for step 4); `app/notifications/`: `content.py` (subject + text + escaped HTML, Indian rupee grouping, link to the record), `planner.py` (approval requested -> active deciders except the requester; approval decided -> requester with the note; open escalation -> its role, contact details stripped from the summary; payout due -> finance analysts and managers in manual mode; 24 h lookback; insert ... on conflict do nothing returning id), `sender.py` (smtplib, one connection per batch, timeouts, retries 1 m/5 m/30 m/2 h then dead, `FOR UPDATE SKIP LOCKED`, `Auto-Submitted` header; `LogTransport` when SMTP is unset); worker step every 8 ticks (~15 s), failures logged and never stop the worker; approval subject moved to `app/approvals/labels.py` (shared by API and planner). Found while testing: rowcount of insert-on-conflict was not reliable here (now RETURNING), and the emails' due time now uses the planner's clock. `tests/test_notifications.py` (10). pytest **1455 passed**, 7 skipped (22:40:41-22:42:21); ruff, mypy (167 files). Next for step 3: compose SMTP variables, Mailpit in CI's production job + assertions, then RUNBOOK (step 6). ORION SITL quiet window from ~22:50: code only.
+- **2026-11-27 22:46:20 In flight (uncommitted, unverified until ORION's "host free"):** step 3 part 2: `deploy/compose.yaml` passes `FLOWOPS_SMTP_*` from deploy/.env and sets `FLOWOPS_PUBLIC_URL=https://${FLOWOPS_DOMAIN}`; `deploy/env.example` SMTP block (Zoho, Google Workspace, SES, Brevo examples); CI production job starts Mailpit (`axllent/mailpit:v1.21.8`, tag to confirm on the first run) on `flowops-prod_edge`, appends SMTP settings to deploy/.env and recreates api + worker; `first-sale.spec.ts` waits for the "Refund to pay: RF-…" email to the analyst when `E2E_MAILPIT_URL` is set. Owner asked "done?" (~22:45): answered with status (steps 1-2 + step 3 backend done; 3 part 2, 4, 5, 6 left; tests blocked during ORION's window).
+- 2026-11-27 22:47:16 ORION "need host": SITL started 22:47 on cores 0-7, until ~03:00-04:00. Acked; FlowOps edits files only until "host free".
+- **2026-11-27 22:50:08 In flight (uncommitted, NOT yet run: ORION quiet window):** step 4 written: `services/identity/password_reset.py` (token = secrets.token_urlsafe(32), only sha256 stored, 30 min, single use, 3 per account per hour, every other open link dies on use, `_set_password` applies policy + bumps token_version + clears lockout, audited; real clock), routes `POST /auth/password-reset/request` (202, same answer always) and `/confirm` (both public, in the sign-in rate-limit bucket via `LOGIN_LIKE`), `AuthConfig.password_reset` (= SMTP configured), `notifications/outbox.py` (enqueue moved here so services can use it without importing approvals; `SECRET_KINDS`: the sender blanks a reset email's stored body once sent or dead, so no usable link stays in the DB); dashboard `views/PasswordReset.tsx` (Forgot / Reset pages, public routes in App; Login shows the link only when email is configured); tests `test_password_reset.py` (9), `PasswordReset.test.tsx` (5); e2e: the rep resets the password from the Mailpit email. To do when the host is free: ruff, mypy, pytest, tsc, Vitest, regenerate OpenAPI types, then commit step 3 part 2 + step 4; CI run to confirm Mailpit tag + email assertions.
+- **2026-11-27 22:54:38 In flight (uncommitted, NOT yet run):** step 5 written: settings `FLOWOPS_ALERT_WEBHOOK_URL`, `FLOWOPS_HEALTHCHECK_PING_URL`, `FLOWOPS_BACKUP_PING_URL` (SecretStr; compose + env.example); migration 0007 (`system_heartbeats`, `system_alerts`); `app/health/checks.py` (worker heartbeat ≤ 2 min; backup: none yet is fine for the first 26 h after install, else stale > 26 h or failed since; backup disk < 10 % from the backup's own df; dead outbox events (7 days) and events waiting > 10 min; email not configured (prod) and dead emails (7 days); overdue payouts (manual mode); server disk < 10 %); `app/health/alerts.py` (alert once, repeat ≥ 6 h, one "resolved"; email to active admins + Slack-compatible webhook; healthchecks.io ping every minute, backup ping once per new good backup; urllib with 5 s timeouts, failures logged); worker: heartbeat every 15 ticks, checks every 30 ticks, both never fatal; direct `tick()` calls now run only outbox + reconciler (no emails/heartbeats committed into the test DB); `deploy/backup.sh` records ok/error + free space via psql as the owner (never fails the backup); `GET /api/v1/admin/system` (admins) + dashboard Admin > System health; CI asserts the backup heartbeat after backup-now. Tests: `test_health.py` (13). All of steps 3b-5 to be checked when ORION sends "host free" (~03:00-04:00).
+- **2026-11-27 22:55:56 In flight (uncommitted):** step 6 started (docs only, no builds): RUNBOOK §11 Payouts to make, §12 Email (Zoho/Google/SES/Brevo), §13 Alerts and monitoring (check table, healthchecks.io set-up), §14 Forgot password; §15 limits updated. Version 1.1.0 in `backend/app/__init__.py`, `pyproject.toml`, `uv.lock` (project entry, edited by hand: re-check with `uv lock --check`), `frontend/package.json` + lock; CHANGELOG [1.1.0] "unreleased" (date it at release). Still to do in step 6: handbook (Ch. 11, 13, 14, 15, 17, 18, Start-here) + rebuild, README, gap report status, screenshots, PR #4.
+- **2026-11-28 09:09:00 Resumed (new session).** Asked ORION (security-of-drones-46, busy) whether its SITL window has ended; host load 0.3; no reply yet, so no suites run. Review of the unrun code found a bug in `deploy/backup.sh`: `backup_now || ...` turns off `set -e` inside the function (POSIX sh), so a failed `pg_dump` would have carried on, renamed the partial file and recorded the backup as ok (the nightly loop already had this pattern before Phase 12). Fixed: pg_dump, pg_restore --list and mv each return 1 on failure (and remove the partial file). Checked with fake pg_dump/psql in the scratchpad: failure -> exit 1, no file, heartbeat 'error'; success -> file + heartbeat 'ok'.
+- **2026-11-28 09:14:31 Checks of steps 3b-5 (partial; ORION gave the host 09:09, took it back by 09:14 for a T2 SITL re-run of ~1-1.5 h on cores 0-7; nothing written to /mnt/d, which is full: mypy cache in the scratchpad, venv binaries called directly with no uv sync, PYTHONDONTWRITEBYTECODE, pytest -p no:cacheprovider).** ruff: 9 findings fixed (import order, unused noqa, long lines; `CONFIRM` constant in test_password_reset); mypy --strict: 1 fixed (`response.status` is Any in alerts.http_post); import contracts 7 kept. pytest 09:10:44-09:12:13: **1474 passed, 4 failed, 7 skipped**: readyz revision 0006->0007 and table counts 33->35 (test_api, test_migrations, test_privileges: expected, updated); test_ui_contract (OpenAPI document must be regenerated: `make frontend-types`, not yet run); test_health alert test failed only in the full run: test_entry_points runs `python -m app.worker --once` against the test DB, tick 0 runs the real health checks, this machine's / is 94% full so the disk check fires and commits a 'disk' alert + emails; the test now uses its own key and counts only its own emails. **Still to run when ORION sends host free:** make frontend-types, pytest again, tsc + Vitest, bench-validate + A dev, then commit steps 3b-5.
+- **2026-11-28 09:21:53 Steps 3b-5 checked and committed (`82a500f`).** With the owner's OK (and ORION's terms: its T2 SITL holds cores 0-7), everything ran with `taskset -c 8-11 nice -n 19`, and our PostgreSQL server (postmaster 52480 + children) was pinned to 8-11 with `taskset -a -p` (restore to 0-11 after ORION's host free). `make frontend-types` (openapi.json + schema.ts regenerated); tsc clean; Vitest **46/46** (09:15:31-09:15:43); vite build OK; pytest 09:15:54-09:17:48 **1478 passed, 7 skipped**; ruff, mypy, contracts 7/7. A `tsc -b` leftover (`frontend/tsconfig.tsbuildinfo`) was deleted, not committed. `uv lock --check` not run (it would write uv's cache on the full D:); CI uses `uv sync --frozen` and the hand edit is the project version line only. Benchmark on `82a500f`: validate 09:18:36-09:19:48 **179/180** (SAL-040 only, as disclosed; the leftover DB `flowops_bench_run_11925_26` is the old one from 2026-11-21); Config A dev 09:21:11-09:21:42 **59/59** (`20261128-0921-A-dev`). The e2e changes (Mailpit email, password reset) are not run locally: CI's production job runs them. Next: step 6 rest (handbook Ch. 11/13/14/15/17/18 + Start-here, README, gap report), push + CI (confirms the Mailpit tag), PR #4.
+- **2026-11-28 09:22:45 Pushed** `phase-12-payouts-notifications` (first push of the branch; through `a5300c4`) and dispatched CI run **46104904018** (first run with Mailpit + the email and password-reset e2e). Writing step 6 docs meanwhile.
 
 
 # Appendix F — Handbook plan: phase-to-chapter map

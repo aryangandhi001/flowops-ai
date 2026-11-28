@@ -220,7 +220,54 @@ across a boundary; a sliding log would cost a row per request.
 | `test_route_security.py` | the new routes are classified (public: `/auth/login`, `/auth/config`) and refuse missing or bad tokens and the wrong role |
 | `scripts/prod_smoke.py`, `frontend/e2e/` | the same behaviour over HTTPS and in a real browser on the production stack |
 
-## 14.10 Interview questions for this chapter
+## 14.10 Password reset by email, and what an email may contain (Phase 12)
+
+**Status: Implemented · Tested** (2026-11-28, gap P5; `test_password_reset.py`, 9 tests;
+`PasswordReset.test.tsx`, 5; CI's browser test reads the link from Mailpit, resets and signs in).
+
+**The flow.** "Forgot your password?" on the sign-in page (shown only when `/auth/config` says
+email is configured) → `POST /auth/password-reset/request {email}` → an email with a link
+`/reset-password?token=…` → `POST /auth/password-reset/confirm {token, new_password}`.
+Code: `app/services/identity/password_reset.py`, routes in `app/api/routes/auth.py`.
+
+**Each rule, and the attack it stops:**
+
+| Rule | Stops |
+|---|---|
+| The request always answers `202` with the same sentence, for any email | finding out which emails have accounts (enumeration) |
+| Token = `secrets.token_urlsafe(32)`: 256 random bits | guessing a valid link |
+| Only the token's SHA-256 is stored | a database leak handing out working links |
+| Valid 30 minutes, once; using one link kills every other open link of that account | an old email in a mailbox being used later |
+| 3 requests per account per hour; per IP, the sign-in budget (10 a minute) | mail-bombing a person, or spraying requests |
+| Confirm applies the normal password policy (§14.9) | a reset as a way around the rules |
+| Confirm bumps `token_version` and clears the lockout | an attacker who stole a session keeping it after the owner resets |
+| Every request and confirm is in the audit chain (succeeded, failed, blocked) | silent abuse |
+| The stored email body is blanked once the email is sent or given up | the link surviving in the `notifications` table |
+| Real time, not the business clock | a frozen demo clock making links live forever |
+
+**Why SHA-256 and not scrypt here?** Slow hashes exist because human passwords have little
+entropy and can be guessed offline. A 256-bit random token cannot be guessed, so a fast hash is
+enough, and it lets the lookup be an indexed equality on `token_hash`.
+
+**Why the link is in a query string, and why that is acceptable.** The production Caddyfile sends
+`Referrer-Policy: no-referrer`, and the reset page loads no third-party resources, so the token is
+not leaked to other sites; it is single-use and short-lived in any case.
+
+**An honest limit.** The request path does slightly more work for an existing account (an insert
+and an email row) than for an unknown one, so a careful attacker might measure a timing
+difference. The rate limits make that slow, and the answer itself never differs; equalising the
+work (for example, queueing every request) is listed in Chapter 18.
+
+**What an email may contain** (`app/notifications/content.py`, `planner.py`):
+
+- **no secrets**, except the reset link, whose stored copy is erased after sending;
+- **no customer contact details**: escalation summaries can quote what a customer wrote, so
+  emails, phone numbers and similar are replaced with "[contact removed]";
+- **links, not data**: an email says what happened and links to the record, which needs sign-in
+  and the right role to open;
+- **escaped HTML**: customer-authored text cannot inject markup or links into the HTML part.
+
+## 14.11 Interview questions for this chapter
 
 1. *How do you stop an LLM from issuing an unauthorized refund?* It cannot: it has no credentials
    and no approval tool. Its output is a proposal validated against a schema and a candidate list.
@@ -251,3 +298,10 @@ across a boundary; a sliding log would cost a row per request.
    replacement the customer refused) or create a large request that waits for approval. It cannot
    move money above the limit, change policies, act outside the user's role, or get a false claim
    into the stored outcome.
+9. *How do you build "forgot password" without revealing which emails have accounts?* The request
+   endpoint gives the same answer and status for every email, the per-IP limit is shared with
+   sign-in, and only a real, active account gets the email. The audit chain records the true
+   outcome for administrators (§14.10).
+10. *Why hash a reset token at all, and why is SHA-256 enough?* So a copy of the database cannot be
+    used to reset anyone's password. Slow hashing protects low-entropy human passwords; a 256-bit
+    random token cannot be guessed, so a fast hash suffices.
