@@ -222,6 +222,26 @@ def test_approvers_can_do_nothing_until_they_enrol(enforced: TestClient, db: Ses
     assert enforced.get("/api/v1/approvals", headers=fresh).status_code == 200
 
 
+def test_a_new_approver_changes_the_temporary_password_then_sets_up_mfa(
+        enforced: TestClient, db: Session) -> None:
+    """Regression (CI run 46128308205): the two gates must not refuse each other's route."""
+    manager = _with_password(db, MANAGER)
+    manager.must_change_password = True
+    db.flush()
+    headers = _bearer(manager)
+    blocked = enforced.get("/api/v1/approvals", headers=headers)
+    assert blocked.json()["code"] == "PASSWORD_CHANGE_REQUIRED"          # the password first
+    changed = enforced.post("/api/v1/auth/change-password", headers=headers,
+                            json={"current_password": PASSWORD,
+                                  "new_password": "the manager's own passphrase"})
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["user"]["mfa_required"] is True
+    fresh = {"Authorization": f"Bearer {changed.json()['access_token']}"}
+    gated = enforced.get("/api/v1/approvals", headers=fresh)
+    assert gated.json()["code"] == "MFA_SETUP_REQUIRED"                  # then MFA
+    assert enforced.post("/api/v1/auth/mfa/setup", headers=fresh).status_code == 200
+
+
 def test_roles_that_need_not_use_mfa_are_not_gated(enforced: TestClient, db: Session) -> None:
     agent = _with_password(db, AGENT)
     assert enforced.get("/api/v1/me", headers=_bearer(agent)).json()["mfa_required"] is False

@@ -86,10 +86,13 @@ def get_current_user(
     user = session.get(User, user_id)
     if user is None or not user.is_active or user.token_version != token_version:
         raise UnauthenticatedError("user is unknown or inactive, or the token was revoked")
-    if user.must_change_password and request.url.path not in PASSWORD_CHANGE_PATHS:
-        raise PasswordChangeRequiredError(
-            "choose a new password first (POST /auth/change-password)")
-    if (user.mfa_enabled_at is None and user.role.value in settings.mfa_roles
+    # One gate at a time: a temporary password is replaced first, then MFA is set up. (Applying
+    # both at once deadlocked new approver accounts: each gate refused the other's route.)
+    if user.must_change_password:
+        if request.url.path not in PASSWORD_CHANGE_PATHS:
+            raise PasswordChangeRequiredError(
+                "choose a new password first (POST /auth/change-password)")
+    elif (user.mfa_enabled_at is None and user.role.value in settings.mfa_roles
             and request.url.path not in MFA_SETUP_PATHS):
         raise MfaSetupRequiredError(
             "your role must use two-step sign-in: set it up first (POST /auth/mfa/setup)")
