@@ -17,10 +17,8 @@
 //   E2E_BASE_URL=https://... E2E_ADMIN_EMAIL=... E2E_ADMIN_PASSWORD=... npx playwright test
 // With the worker running (as in production), the payment is matched to the invoice
 // automatically; E2E_EXPECT_WORKER=1 also checks that the invoice ends up paid.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { enterCode, finishSignIn, noteUsed, readSetupSecret, totp } from "./mfa";
-
-declare const process: { env: Record<string, string | undefined> };
 
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "";
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "";
@@ -134,7 +132,7 @@ async function importCsv(name: string, csv: string, rows: number) {
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }
 
-async function pick(field: string, search: string, scope = page) {
+async function pick(field: string, search: string, scope: Page | Locator = page) {
   const box = scope.getByRole("combobox", { name: field });
   await box.fill(search);
   await page.getByRole("option").filter({ hasText: search }).first().click();

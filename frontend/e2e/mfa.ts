@@ -27,8 +27,8 @@ export function totp(secret: string, step: number): string {
   let n = step;
   for (let i = 7; i >= 0; i -= 1) { counter[i] = n & 0xff; n = Math.floor(n / 256); }
   const digest = createHmac("sha1", base32Decode(secret)).update(counter).digest();
-  const offset = digest[digest.length - 1] & 0x0f;
-  const value = ((digest[offset] & 0x7f) << 24) | (digest[offset + 1] << 16) | (digest[offset + 2] << 8) | digest[offset + 3];
+  const offset = digest.readUInt8(digest.length - 1) & 0x0f;
+  const value = digest.readUInt32BE(offset) & 0x7fffffff;   // RFC 4226 dynamic truncation
   return String(value % 1_000_000).padStart(6, "0");
 }
 
