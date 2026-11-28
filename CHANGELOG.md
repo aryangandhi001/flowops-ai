@@ -5,7 +5,7 @@ The newest entry must match `backend/app/__init__.py`, `pyproject.toml` and
 `frontend/package.json` (`backend/tests/test_version.py`). Each release is tagged `vX.Y.Z`;
 RUNBOOK §7 rolls back to the previous tag.
 
-## [1.1.0] — unreleased (Phase 12)
+## [1.1.0] — 2026-11-28 (Phase 12)
 
 Refunds move real money, people are told what needs them, and the server reports its own health.
 
