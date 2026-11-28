@@ -37,6 +37,8 @@ const FIN = { email: `fin.${id.toLowerCase()}@example.com`, name: "Farah Finance
 const MGR = { email: `mgr.${id.toLowerCase()}@example.com`, name: "Meera Manager", temp: "temporary passphrase 5", own: "meera's own long passphrase" };
 const AGENT = { email: `agent.${id.toLowerCase()}@example.com`, name: "Sunil Support", temp: "temporary passphrase 4", own: "sunil's own long passphrase" };
 const UTR = `HDFCN5${id}0001`.slice(0, 22);
+const EXT = `TLY/2026/${id}`;          // an invoice still open in the accounting software
+let mgrSecret: string | undefined;     // the finance manager's MFA secret, once set up
 
 const PRICE_LIST = `sku,name,unit_price,is_physical\n${SKU},Laser Printer 4000 (black),18500.00,yes\nSVC-${id},On-site setup,3000.00,no\n`;
 const CUSTOMERS = "company_name,domain,industry,contact_name,contact_email,contact_phone,contact_title,customer,payment_terms_days\n"
@@ -192,6 +194,7 @@ test("the finance manager must set up two-step sign-in, then signs in with a cod
   await expect(page.getByRole("img", { name: "QR code for your authenticator app" })).toBeVisible();
   await shot("sale-02b-mfa-scan", false);
   const secret = await readSetupSecret(page);
+  mgrSecret = secret;
   const step = Math.floor(Date.now() / 30_000);
   noteUsed(secret, step);
   await page.getByLabel("6-digit code from the app").fill(totp(secret, step));
@@ -207,6 +210,39 @@ test("the finance manager must set up two-step sign-in, then signs in with a cod
   await shot("sale-02d-mfa-code-step", false);
   await enterCode(page, secret);
   await expect(overview).toBeVisible();
+  await signOut();
+});
+
+test("the finance manager imports an invoice still open in Tally and it gets paid", async () => {
+  // Opening balances (Phase 13): bring receivables from the accounting software, then a payment
+  // naming the accounting number settles it.
+  await signIn(MGR.email, MGR.own);
+  await finishSignIn(page, mgrSecret);
+  await page.goto("/finance?tab=invoices");
+  await page.getByRole("button", { name: "Import open invoices" }).click();
+  await importCsv("open-invoices.csv",
+    `Invoice No,Party Name,Invoice Date,Bill Amount,Received\n${EXT},${COMPANY},15-10-2026,"50,000.00",20000\n`, 1);
+  await page.getByPlaceholder(/Search invoice/).fill(EXT);
+  const row = page.getByRole("row").filter({ hasText: "Opening balance" }).first();
+  await expect(row).toBeVisible();
+  await row.click();
+  const drawer = page.getByRole("dialog").filter({ hasText: EXT });
+  await expect(drawer.getByText("from your accounting software")).toBeVisible();
+  const opening = (await drawer.textContent())!.match(/INV-\d+/)![0];   // FlowOps' own number
+  await shot("sale-02e-opening-balance", false);
+  await drawer.getByRole("link", { name: "Record payment" }).click();
+  const payment = page.getByRole("dialog", { name: "Record a payment" });
+  await expect(payment.getByLabel("Amount (₹)")).toHaveValue("30000.00");   // 50,000 - 20,000 received
+  await payment.getByLabel("Bank reference / UTR").fill(`UTR${id}OB`);
+  await payment.getByLabel("Memo").fill(`balance against ${EXT}`);
+  await payment.getByRole("button", { name: "Record payment" }).click();
+  await expect(toast("Payment recorded")).toBeVisible();
+  if (WORKER) {
+    await expect(async () => {
+      await page.goto(`/finance?tab=invoices&open=${opening}`);
+      await expect(page.getByRole("dialog", { name: opening }).getByText("₹30,000.00 of ₹30,000.00")).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 60_000, intervals: [2000] });
+  }
   await signOut();
 });
 
