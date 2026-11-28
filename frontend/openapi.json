@@ -805,6 +805,18 @@
       "title": "Email",
       "type": "string"
      },
+     "erased_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Erased At"
+     },
      "full_name": {
       "title": "Full Name",
       "type": "string"
@@ -1399,6 +1411,50 @@
      "replayed"
     ],
     "title": "DirectActionResult",
+    "type": "object"
+   },
+   "EraseContactRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "confirm_name": {
+      "maxLength": 160,
+      "minLength": 1,
+      "title": "Confirm Name",
+      "type": "string"
+     },
+     "reason": {
+      "maxLength": 500,
+      "minLength": 5,
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason",
+     "confirm_name"
+    ],
+    "title": "EraseContactRequest",
+    "type": "object"
+   },
+   "ErasedContact": {
+    "properties": {
+     "contact": {
+      "$ref": "#/components/schemas/ContactRow"
+     },
+     "scrubbed": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "description": "values replaced, per table.column",
+      "title": "Scrubbed",
+      "type": "object"
+     }
+    },
+    "required": [
+     "contact",
+     "scrubbed"
+    ],
+    "title": "ErasedContact",
     "type": "object"
    },
    "EscalationRow": {
@@ -4307,6 +4363,18 @@
       ],
       "title": "Last Offsite At"
      },
+     "last_retention_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Retention At"
+     },
      "offsite_remote": {
       "anyOf": [
        {
@@ -4321,6 +4389,13 @@
      "payout_mode": {
       "title": "Payout Mode",
       "type": "string"
+     },
+     "retention_cleared": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Retention Cleared",
+      "type": "object"
      },
      "smtp_host": {
       "anyOf": [
@@ -6717,6 +6792,64 @@
      }
     ],
     "summary": "Update Contact",
+    "tags": [
+     "master data"
+    ]
+   }
+  },
+  "/api/v1/contacts/{contact_id}/erase": {
+   "post": {
+    "description": "Erase a contact's personal data on request (admins; DPDP). Irreversible; audited.",
+    "operationId": "erase_contact_api_v1_contacts__contact_id__erase_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "contact_id",
+      "required": true,
+      "schema": {
+       "title": "Contact Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EraseContactRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErasedContact"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Erase Contact",
     "tags": [
      "master data"
     ]

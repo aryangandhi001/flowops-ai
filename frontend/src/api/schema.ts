@@ -656,6 +656,26 @@ export interface paths {
         patch: operations["update_contact_api_v1_contacts__contact_id__patch"];
         trace?: never;
     };
+    "/api/v1/contacts/{contact_id}/erase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Erase Contact
+         * @description Erase a contact's personal data on request (admins; DPDP). Irreversible; audited.
+         */
+        post: operations["erase_contact_api_v1_contacts__contact_id__erase_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customers/{customer_number}": {
         parameters: {
             query?: never;
@@ -1510,6 +1530,8 @@ export interface components {
             company_id: number;
             /** Email */
             email: string;
+            /** Erased At */
+            erased_at?: string | null;
             /** Full Name */
             full_name: string;
             /** Id */
@@ -1682,6 +1704,24 @@ export interface components {
             tool: string;
             /** Tool Execution Id */
             tool_execution_id: number | null;
+        };
+        /** EraseContactRequest */
+        EraseContactRequest: {
+            /** Confirm Name */
+            confirm_name: string;
+            /** Reason */
+            reason: string;
+        };
+        /** ErasedContact */
+        ErasedContact: {
+            contact: components["schemas"]["ContactRow"];
+            /**
+             * Scrubbed
+             * @description values replaced, per table.column
+             */
+            scrubbed: {
+                [key: string]: number;
+            };
         };
         /** EscalationRow */
         EscalationRow: {
@@ -2665,10 +2705,16 @@ export interface components {
             last_backup_file: string | null;
             /** Last Offsite At */
             last_offsite_at?: string | null;
+            /** Last Retention At */
+            last_retention_at?: string | null;
             /** Offsite Remote */
             offsite_remote?: string | null;
             /** Payout Mode */
             payout_mode: string;
+            /** Retention Cleared */
+            retention_cleared?: {
+                [key: string]: number;
+            };
             /** Smtp Host */
             smtp_host: string | null;
             /** Version */
@@ -4062,6 +4108,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DirectActionResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    erase_contact_api_v1_contacts__contact_id__erase_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contact_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EraseContactRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErasedContact"];
                 };
             };
             /** @description Validation Error */

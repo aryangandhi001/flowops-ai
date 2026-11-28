@@ -13,6 +13,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session
 
@@ -55,6 +56,7 @@ from app.schemas.views import (
 )
 from app.services.catalog import products
 from app.services.finance.payments import invoice_outstanding
+from app.services.privacy.erasure import erase_contact as _erase_contact
 from app.services.sales import accounts
 
 router = APIRouter(tags=["master data"])
@@ -225,6 +227,30 @@ def update_contact(contact_id: int, request: Request, body: JsonBody, session: U
                    executor: DirectExecutorDep) -> JSONResponse:
     return _act(request, session, user, clock, executor, "update_contact",
                 {**body, "contact_id": contact_id}, f"edit contact {contact_id}")
+
+
+class EraseContactRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(min_length=5, max_length=500)
+    confirm_name: str = Field(min_length=1, max_length=160)
+
+
+class ErasedContact(BaseModel):
+    contact: ContactRow
+    scrubbed: dict[str, int] = Field(description="values replaced, per table.column")
+
+
+@router.post("/contacts/{contact_id}/erase", response_model=ErasedContact)
+def erase_contact(contact_id: int, body: EraseContactRequest, session: UnitSessionDep,
+                  clock: ClockDep,
+                  admin: Annotated[User, Depends(require_permission(Permission.USER_MANAGE))]
+                  ) -> ErasedContact:
+    """Erase a contact's personal data on request (admins; DPDP). Irreversible; audited."""
+    scrubbed = _erase_contact(session, actor=admin, contact_id=contact_id, reason=body.reason,
+                              confirm_name=body.confirm_name, clock=clock)
+    session.commit()
+    contact = session.get_one(Contact, contact_id)
+    return ErasedContact(contact=ContactRow.model_validate(contact), scrubbed=scrubbed)
 
 
 @router.post("/companies/{company_id}/customer", **TYPED)

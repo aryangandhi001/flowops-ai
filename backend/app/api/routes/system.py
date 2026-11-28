@@ -29,6 +29,7 @@ def system_status(session: SessionDep, settings: SettingsDep, admin: Admin) -> S
     backup = session.get(SystemHeartbeat, "backup")
     worker = session.get(SystemHeartbeat, "worker")
     offsite = session.get(SystemHeartbeat, "offsite")
+    retention = session.get(SystemHeartbeat, "retention")
     dead = session.scalars(select(Notification).where(
         Notification.status == NotificationStatus.DEAD)
         .order_by(Notification.updated_at.desc()).limit(20))
@@ -42,6 +43,9 @@ def system_status(session: SessionDep, settings: SettingsDep, admin: Admin) -> S
         else None,
         offsite_remote=settings.offsite_remote or None,
         last_offsite_at=offsite.last_ok_at if offsite else None,
+        last_retention_at=retention.last_ok_at if retention else None,
+        retention_cleared={k: int(v) for k, v in (retention.detail if retention else {}).items()
+                           if isinstance(v, int)},
         worker_last_seen=worker.last_ok_at if worker else None,
         checks=checks,
         dead_emails=[DeadEmail(id=n.id, kind=n.kind, recipient_email=n.recipient_email,

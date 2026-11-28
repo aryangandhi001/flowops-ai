@@ -25,7 +25,7 @@ from app.core.canonical import sha256_hex, to_jsonable
 from app.core.clock import Clock
 from app.models import AuditLog
 from app.models.enums import ActorType, AuditOutcome
-from app.observability.logging import redact
+from app.observability.logging import REDACTED, redact
 
 # Arbitrary constant identifying "the audit chain" among advisory locks.
 AUDIT_CHAIN_LOCK = 0x4155_4449_5401  # "AUDIT" + 1
@@ -54,6 +54,21 @@ class AuditEvent:
     approval_request_id: uuid.UUID | None = None
 
 
+# Contact names in new audit rows (Phase 13, gap P10): the chain cannot be edited later, so a
+# person's name is masked when the row is written (emails and phones already are, by redact()).
+# Records keep their ids, so the audit page still shows who and what from the live tables.
+_PERSON_KEYS = frozenset({"full_name", "contact_name"})
+
+
+def _mask_people(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: (REDACTED if k in _PERSON_KEYS and v is not None else _mask_people(v))
+                for k, v in value.items()}
+    if isinstance(value, list):
+        return [_mask_people(v) for v in value]
+    return value
+
+
 def compute_row_hash(row: AuditLog) -> str:
     return sha256_hex({name: getattr(row, name) for name in HASHED_FIELDS})
 
@@ -74,7 +89,7 @@ def append_audit(session: Session, event: AuditEvent, *, clock: Clock) -> AuditL
         entity_id=None if event.entity_id is None else str(event.entity_id),
         # Stored exactly as hashed: redacted, then JSON-native (Decimal -> str), so re-reading
         # the JSONB and re-hashing gives the same digest.
-        changes=to_jsonable(redact(event.changes)),
+        changes=to_jsonable(redact(_mask_people(event.changes))),
         policy_passed=event.policy_passed,
         policy_refs=None if event.policy_refs is None else to_jsonable(event.policy_refs),
         approval_required=event.approval_required,

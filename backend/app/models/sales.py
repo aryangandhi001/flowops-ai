@@ -64,6 +64,8 @@ class Contact(IdPk, Timestamps, Base):
     email: Mapped[str] = mapped_column(String(254), unique=True)  # PII: redacted in logs/LLM
     phone: Mapped[str | None] = mapped_column(String(32))          # PII
     title: Mapped[str | None] = mapped_column(String(120))
+    # Personal data erased on request (Phase 13, migration 0009, flowops_erase_contact).
+    erased_at: Mapped[dt.datetime | None]
 
     __table_args__ = (CheckConstraint("email = lower(email)", name="email_lowercase"),)
 

@@ -71,6 +71,9 @@ ROUTES: dict[tuple[str, str], Rule] = {
         "/api/v1/admin/users/2/unlock", "finance.manager1"),
     ("POST", "/api/v1/admin/users/{user_id}/reset-mfa"): Rule(
         "/api/v1/admin/users/2/reset-mfa", "finance.manager1"),
+    ("POST", "/api/v1/contacts/{contact_id}/erase"): Rule(
+        "/api/v1/contacts/1/erase", "sales.manager1",
+        {"reason": "DPDP request", "confirm_name": "nobody"}, why="admins only (user.manage)"),
     ("GET", "/api/v1/workflow-runs"): Rule("/api/v1/workflow-runs", None,
                                            why="filtered to own runs unless audit.read"),
     ("POST", "/api/v1/workflow-runs"): Rule("/api/v1/workflow-runs", None,

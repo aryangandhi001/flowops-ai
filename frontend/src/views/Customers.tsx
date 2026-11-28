@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Building2, Mail, Pencil, Phone, Plus, Upload, UserPlus } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, Building2, Eraser, Mail, Pencil, Phone, Plus, Upload, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
@@ -9,7 +9,7 @@ import { DataTable } from "../components/DataTable";
 import { ErrorAlert, PageError } from "../components/errors";
 import { Field, isApiError, useAction } from "../components/forms";
 import { ImportDialog } from "../components/ImportDialog";
-import { Drawer } from "../components/overlays";
+import { Dialog, Drawer, useToast } from "../components/overlays";
 import { Tabs } from "../components/Tabs";
 import { Button, Card, EmptyState, KeyValue, LoadingRows, Money, PageHeader, StatusPill, When } from "../components/ui";
 import { formatDate, label } from "../lib/format";
@@ -194,12 +194,49 @@ function TermsForm({ company, onClose }: { company: CompanyDetail; onClose: () =
   );
 }
 
+/** Erase a contact's personal data on request (admins; DPDP). Irreversible, so the name must be
+ *  typed and a reason given; the server writes the audit row. */
+export function EraseContact({ contact, companyId, onClose }: { contact: ContactRow; companyId: string; onClose: () => void }) {
+  const client = useQueryClient();
+  const toast = useToast();
+  const [reason, setReason] = useState("");
+  const [typed, setTyped] = useState("");
+  const erase = useMutation({
+    mutationFn: () => api.post(`/contacts/${contact.id}/erase`, { reason, confirm_name: typed }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["/companies", companyId] });
+      toast.push({ kind: "success", title: "Personal data erased", body: "Their name, email and phone are gone from FlowOps, including old messages and run records." });
+      onClose();
+    },
+  });
+  const matches = typed.trim().replace(/\s+/g, " ").toLowerCase() === contact.full_name.trim().replace(/\s+/g, " ").toLowerCase();
+  return (
+    <Dialog open onClose={onClose} title={`Erase ${contact.full_name}'s personal data?`}>
+      <form className="stack" style={{ marginTop: 16 }} aria-label="Erase personal data" onSubmit={(e) => { e.preventDefault(); erase.mutate(); }}>
+        <p className="small">This replaces their name, email and phone everywhere in FlowOps (tickets, messages, run records, emails) with "[erased]". It cannot be undone. Orders, invoices and payments stay, as the law requires.</p>
+        <Field label="Why" hint="For example the customer's request and its reference.">
+          {(id, d) => <textarea id={id} aria-describedby={d} rows={2} minLength={5} maxLength={500} required value={reason} onChange={(e) => setReason(e.target.value)} />}
+        </Field>
+        <Field label={`Type "${contact.full_name}" to confirm`}>
+          {(id) => <input id={id} autoComplete="off" required value={typed} onChange={(e) => setTyped(e.target.value)} />}
+        </Field>
+        {erase.isError && <ErrorAlert error={erase.error} />}
+        <div className="form-actions">
+          <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant="danger" loading={erase.isPending} disabled={!matches || reason.trim().length < 5}>Erase personal data</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
 export function CompanyPage() {
   const { companyId = "" } = useParams();
   const can = useCan();
   const navigate = useNavigate();
   const [editing, setEditing] = useState<"company" | "terms" | "contact" | null>(null);
   const [contact, setContact] = useState<ContactRow | undefined>(undefined);
+  const [erasing, setErasing] = useState<ContactRow | null>(null);
   const q = useQuery({ queryKey: ["/companies", companyId], queryFn: () => api.get<CompanyDetail>(`/companies/${companyId}`) });
   if (q.isPending) return <LoadingRows rows={8} label="Loading the company" />;
   if (q.isError) return <PageError error={q.error} onRetry={() => void q.refetch()} what="Company" />;
@@ -230,13 +267,22 @@ export function CompanyPage() {
           <Card title="Contacts" bodyless actions={manage && <Button size="sm" variant="ghost" icon={UserPlus} onClick={() => { setContact(undefined); setEditing("contact"); }}>Add</Button>}>
             {c.contacts.length === 0 ? <EmptyState title="No contacts">Add the people you deal with.</EmptyState> : (
               <ul className="list">
-                {c.contacts.map((p) => (
+                {c.contacts.map((p) => p.erased_at ? (
+                  <li key={p.id} className="list-item">
+                    <div className="grow">
+                      <div className="title muted">{p.full_name}</div>
+                      <div className="meta">Personal data erased <When at={p.erased_at} /></div>
+                    </div>
+                    <StatusPill tone="neutral">Erased</StatusPill>
+                  </li>
+                ) : (
                   <li key={p.id} className="list-item">
                     <div className="grow">
                       <div className="title">{p.full_name}{p.title && <span className="muted small"> · {p.title}</span>}</div>
                       <div className="meta row" style={{ gap: 12 }}><span className="nowrap-inline"><Mail size={12} /> {p.email}</span>{p.phone && <span className="nowrap-inline"><Phone size={12} /> {p.phone}</span>}</div>
                     </div>
                     {manage && <Button size="sm" variant="ghost" iconOnly icon={Pencil} aria-label={`Edit ${p.full_name}`} onClick={() => { setContact(p); setEditing("contact"); }} />}
+                    {can("user.manage") && <Button size="sm" variant="ghost" iconOnly icon={Eraser} aria-label={`Erase ${p.full_name}'s personal data`} onClick={() => setErasing(p)} />}
                   </li>
                 ))}
               </ul>
@@ -273,6 +319,7 @@ export function CompanyPage() {
       {editing === "company" && <CompanyForm company={c} onClose={() => setEditing(null)} />}
       {editing === "terms" && <TermsForm company={c} onClose={() => setEditing(null)} />}
       {editing === "contact" && <ContactForm companyId={c.id} contact={contact} onClose={() => setEditing(null)} />}
+      {erasing && <EraseContact contact={erasing} companyId={companyId} onClose={() => setErasing(null)} />}
     </>
   );
 }

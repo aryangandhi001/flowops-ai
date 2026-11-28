@@ -38,6 +38,25 @@ record() {   # record ok FILE | record error MESSAGE
         || log "could not record the result in the database (older schema?)"
 }
 
+# Data retention (Phase 13, P10; DPDP): after each good backup, clear old free text as the owner
+# (flowops_apply_retention, migration 0009). A failure is logged and recorded, never fatal.
+retention() {
+  text_days="${FLOWOPS_RETENTION_TEXT_DAYS:-365}"; email_days="${FLOWOPS_RETENTION_EMAIL_DAYS:-90}"
+  if result=$(psql -tA -v ON_ERROR_STOP=1 "$PGDATABASE" \
+       -c "SELECT flowops_apply_retention($text_days, $email_days)" 2>&1); then
+    log "retention: $result"
+    psql -q "$PGDATABASE" -c "INSERT INTO system_heartbeats AS h (component, last_ok_at, \
+        detail, updated_at) VALUES ('retention', now(), '$result'::jsonb, now()) \
+        ON CONFLICT (component) DO UPDATE SET last_ok_at = now(), detail = EXCLUDED.detail, \
+        updated_at = now()" || log "could not record the retention result"
+  else
+    log "retention FAILED: $result"
+    psql -q "$PGDATABASE" -c "INSERT INTO system_heartbeats AS h (component, last_error_at, \
+        updated_at) VALUES ('retention', now(), now()) ON CONFLICT (component) DO UPDATE \
+        SET last_error_at = now(), updated_at = now()" || true
+  fi
+}
+
 backup_now() {
     # Called as `backup_now || ...`, where sh ignores `set -e`: every step that matters returns
     # on failure explicitly, so a failed dump is never renamed or recorded as good.
@@ -49,6 +68,7 @@ backup_now() {
     mv "$tmp" "$out" || return 1                  # only complete dumps get the final name
     log "wrote $out ($(du -h "$out" | cut -f1))"
     record ok "$out"
+    retention
     # Housekeeping as the owner role (the app role has no DELETE anywhere).
     psql -q -v ON_ERROR_STOP=1 -c \
         "DELETE FROM rate_limit_buckets WHERE window_start < now() - interval '1 day'" "$PGDATABASE"

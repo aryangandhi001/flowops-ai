@@ -148,6 +148,7 @@ class ContactRow(_Row):
     email: str
     phone: str | None
     title: str | None
+    erased_at: dt.datetime | None = None
 
 
 class CustomerInfo(_Row):
@@ -507,6 +508,8 @@ class SystemStatus(BaseModel):
     last_backup_file: str | None
     offsite_remote: str | None = None          # where encrypted copies go (bucket/path), if set
     last_offsite_at: dt.datetime | None = None
+    last_retention_at: dt.datetime | None = None     # nightly clean-up of old free text
+    retention_cleared: dict[str, int] = Field(default_factory=dict)
     worker_last_seen: dt.datetime | None
     checks: list[HealthCheckView]
     dead_emails: list[DeadEmail]
