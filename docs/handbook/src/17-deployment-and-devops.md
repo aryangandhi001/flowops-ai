@@ -191,11 +191,14 @@ internet ──80/443──> caddy ──/api/*──> api (uvicorn, 2 workers) 
 | Backups | `backup` service: `pg_dump -Fc` daily at `FLOWOPS_BACKUP_TIME`, archive listing check, files root-only, 14-day rotation, prunes old rate-limit rows (as the owner; the app role cannot delete). `backup.sh verify` restores a dump into a scratch database and checks it | `deploy/backup.sh` |
 | Restore | `deploy/restore.sh FILE`: confirm, stop api + worker, drop and restore the database, re-run migrations, start, wait healthy | `deploy/restore.sh` |
 | Overload and outages (Phase 11) | Caddy retries a restarting API for 5 s, answers `503 SERVICE_UNAVAILABLE` (problem+json, `Retry-After`) when it stays down, `413` over 1 MB, a branded page for other errors, and turns uvicorn's plain 503 (`--limit-concurrency 200`) into problem+json; the API's concurrency guard, pool and statement timeouts (§13.12). Capacity measured with `scripts/load_test.py` | `deploy/Caddyfile`, RUNBOOK §10 |
-| Releases (Phase 11) | Version (1.1.0 since Phase 12) in `/healthz` and the user menu; `CHANGELOG.md`; upgrades and rollbacks by release tag (RUNBOOK §7); Dependabot; CI job `security` (pip-audit, npm audit, Trivy on both images) | `.github/` |
+| Releases (Phase 11) | Version (1.2.0 since Phase 13) in `/healthz` and the user menu; `CHANGELOG.md`; upgrades and rollbacks by release tag (RUNBOOK §7); Dependabot; CI job `security` (pip-audit, npm audit, Trivy on both images) | `.github/` |
 | Refund payouts (Phase 12) | `FLOWOPS_PAYOUT_MODE=manual`: finance pays from the bank and records the UTR; a production server refuses the simulator (§11.8) | `deploy/compose.yaml`, RUNBOOK §11 |
 | Email (Phase 12) | `FLOWOPS_SMTP_*` from `deploy/.env` (examples for Zoho Mail, Google Workspace, Amazon SES, Brevo); `FLOWOPS_PUBLIC_URL=https://<domain>` for links; without SMTP the server runs and System health says so (§13.14) | `deploy/env.example`, RUNBOOK §12 |
 | Alerts and monitoring (Phase 12) | Worker heartbeat, checks every minute, emails to admins, optional Slack-compatible webhook, healthchecks.io pings for the server and the backup; `backup.sh` records each result in `system_heartbeats` (§13.13) | `app/health/`, RUNBOOK §13 |
 | Forgot password (Phase 12) | Email link, 30 min, single use; offered only when SMTP is configured (§14.10) | RUNBOOK §14 |
+| Two-step sign-in (Phase 13) | TOTP required for admins, finance managers and sales managers; `FLOWOPS_MFA_KEY` (installer-generated, added to existing installs on re-run) (§14.11) | RUNBOOK §15 |
+| Off-site copies (Phase 13) | `offsite` service: each backup encrypted on the server and copied to S3-compatible storage, checked, pruned; `restore.sh --from-offsite` (§13.15) | `deploy/offsite.sh`, RUNBOOK §16 |
+| Retention and erasure (Phase 13) | Nightly clean-up of old free text after the backup; admins erase a contact on request; business records and the audit trail kept (§14.12) | migration 0009, RUNBOOK §17 |
 | Operations | Install, first day (users, catalog, customers), logs, health, backups off the server, restore, upgrades, secret rotation, enabling a model, capacity and overload, payouts, email, alerts, forgotten passwords, and what the deployment does not do | `deploy/RUNBOOK.md` |
 
 **How it is verified (CI job `production`, every push).** The runner installs with
@@ -213,7 +216,12 @@ Phase 12 also the first refund, paid in manual mode with a UTR, and two email ch
 CI:** a Mailpit container (a mail catcher with an HTTP API) joins the stack's outbound network as
 `mailpit`, the SMTP settings are appended to `deploy/.env`, and the browser test reads the mailbox:
 the finance analyst must receive "Refund to pay: RF-…", and the rep resets a forgotten password
-from the emailed link and signs in with the new one. Before the restore drill, the backup's own
+from the emailed link and signs in with the new one. **Since Phase 13** the smoke test makes the
+admin set up MFA through the API (gated first, then a computed TOTP code, then sign-in with a
+ticket and the next code) and hands the secret to the browser tests, where the admin signs in
+with a code and a new finance manager sets MFA up in the browser; an rclone S3 server stands in
+for the storage provider, the new backup must be copied off-site and stored as ciphertext, and
+the restore drill restores from the off-site copy. Before the restore drill, the backup's own
 heartbeat row must exist with its free-space figure. Then
 the edge-error check: the API container is stopped and `/api` must answer a typed 503 with
 `Retry-After` while the dashboard still loads; after it restarts, a 1.1 MB body must get `413`. Then the restore drill: back up, verify the dump in
@@ -224,9 +232,9 @@ installer is re-run and must leave `deploy/.env` unchanged. The first push passe
 **Still not done (and why).** A real server and domain (needs the owner's infrastructure; one
 command, plus an SMTP account and two free healthchecks.io checks). High availability (one
 server by decision: a server failure means a restore, losing at most a day unless dumps are taken
-more often or WAL archiving is added). Single sign-on (accounts are admin-managed; since Phase 12
-people can reset their own password by email). Off-server backup copies are the operator's job
-(`rsync`/`rclone` example in the runbook). Metrics dashboards and log search (alerts cover the
+more often or WAL archiving is added). Single sign-on (accounts are admin-managed with MFA for
+approvers since Phase 13; people reset their own password by email since Phase 12). Off-server
+backup copies are built in since Phase 13 but need the owner's bucket and passphrase. Metrics dashboards and log search (alerts cover the
 conditions in §13.13; anything else is in the JSON logs). Images are scanned by Trivy in CI, but
 their digests are not pinned. Payouts are recorded by hand, not sent through a bank API (§11.8).
 

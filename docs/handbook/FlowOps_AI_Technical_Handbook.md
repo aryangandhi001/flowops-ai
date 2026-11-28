@@ -285,12 +285,16 @@ horizontal scaling; real customer data.
 | LangGraph orchestration (Config C) and basic tool loop (Config B) | **Implemented · Tested** (scripted model) and **measured** on FlowOps-Bench with `qwen2.5:3b` (Chapter 12 §12.15; live smoke run §10.13) | `backend/app/workflows/config_c/`, `config_b/`; `test_config_c.py`, `test_config_b.py`, `test_bypass.py`; Chapters 9–10 |
 | FlowOps-Bench: scenarios, graders, oracles, reports | **Implemented · Tested**; 180 scenarios (121 held-out, hash-frozen); all three configurations measured on held-out (first runs): C 87.6 %, A 76.9 %, B 23.4 %; paired comparison (McNemar, bootstrap) fixed before the B/C held-out runs | `backend/app/evaluation/`; `benchmark/`; Chapter 12 §12.11 |
 | Reliability and security hardening: failure matrix, payout crash points, service-guard sweep, prompt-injection corpus, import-linter contracts | **Implemented · Tested** (Phase 7) | `test_failure_matrix.py`, `test_payout_crash_points.py`, `test_guard_sweep.py`, `test_injection_corpus.py`; Chapter 13 §13.11, Chapter 14 §14.8 |
-| React dashboard (16 screens, design system, phone layouts, guided forms, CSV imports, generated API types) | **Implemented · Tested** (Phase 8, rebuilt in Phase 11, payout / reset / System health screens in Phase 12): 46 Vitest tests, UI-contract test, real-browser tests in CI incl. the first sale and first refund on a fresh install, axe check (0 serious) | `frontend/`; `frontend/e2e/`; `backend/tests/test_ui_contract.py`; Chapter 15 |
+| React dashboard (16 screens, design system, phone layouts, guided forms, CSV imports, generated API types) | **Implemented · Tested** (Phase 8, rebuilt in Phase 11, payout / reset / System health screens in Phase 12, MFA / erasure / import screens in Phase 13): 50 Vitest tests, UI-contract test, real-browser tests in CI incl. the first sale and first refund on a fresh install, axe check (0 serious) | `frontend/`; `frontend/e2e/`; `backend/tests/test_ui_contract.py`; Chapter 15 |
 | Master data (products, companies, contacts, customers; CSV imports) | **Implemented · Tested** (Phase 11): human-only tools through the executor, all-or-nothing imports, duplicate checks | `tools/master_data_tools.py`, `api/routes/master_data.py`; `test_master_data.py`, `first-sale.spec.ts` |
 | Manual payout mode: finance pays refunds from the bank and records the UTR; production refuses the simulator | **Implemented · Tested** (Phase 12) | `gateway/manual.py`, `tools/payout_tools.py`; `test_manual_payouts.py`; Chapter 11 §11.8 |
 | Email notifications (approvals, decisions, escalations, payouts due, alerts) through an email outbox | **Implemented · Tested** (Phase 12); delivery checked in CI with Mailpit | `app/notifications/`; `test_notifications.py`; Chapter 13 §13.14 |
 | Forgot password by email link | **Implemented · Tested** (Phase 12) | `services/identity/password_reset.py`; `test_password_reset.py`; Chapter 14 §14.10 |
 | Health checks, alerts to admins, webhook, healthchecks.io pings, System health page | **Implemented · Tested** (Phase 12) | `app/health/`; `test_health.py`; Chapter 13 §13.13 |
+| Two-step sign-in (TOTP) for admins and approvers, recovery codes, admin reset | **Implemented · Tested** (Phase 13); enrolment checked in CI in a real browser | `services/identity/mfa.py`; `test_mfa.py`; Chapter 14 §14.11 |
+| Encrypted off-site backup copies (S3-compatible) and restore from them | **Implemented · Tested** (Phase 13); upload, ciphertext and restore checked in CI | `deploy/offsite.sh`; Chapter 13 §13.15 |
+| Data retention and erasure on request (DPDP) | **Implemented · Tested** (Phase 13) | migration 0009, `services/privacy/`; `test_retention.py`; Chapter 14 §14.12 |
+| Opening balances (import of invoices open in Tally/Zoho) | **Implemented · Tested** (Phase 13) | `services/finance/opening_balances.py`; `test_opening_balances.py`; Chapter 11 §11.9 |
 | Overload and outage handling | **Implemented · Tested** (Phase 11): concurrency guard, pool/statement timeouts, `Retry-After` on every 503, Caddy error handling; load-tested | `api/overload.py`, `deploy/Caddyfile`; `test_overload.py`, `scripts/load_test.py`; §13.12 |
 | Docker images, docker compose, GitHub Actions CI | **Implemented · verified in CI** (Phase 9): backend, frontend and docker jobs green; the Docker path does not run on the development machine | `backend/Dockerfile`, `frontend/Dockerfile`, `docker-compose.yml`, `.github/workflows/ci.yml`; Chapter 17 |
 | Final review checks: route authorization, verifier mismatch detection, headline numbers recomputed from reports | **Implemented · Tested** (Phase 10) | `test_route_security.py`, `test_verify.py`, `test_headline_numbers.py`; `docs/reports/final-review.md` |
@@ -4852,7 +4856,44 @@ permission `order.fulfil` (sales managers, support agents, admins), the owner's 
 letting the UTR be edited in place (no trail); accepting any amount (a typo pays the wrong sum and
 the books no longer agree); allowing the same UTR twice (one transfer "settles" two refunds).
 
-## 11.9 Interview questions for this chapter ☆
+## 11.9 Opening balances: invoices that were open before FlowOps (Phase 13) ☆
+
+**Status: Implemented · Tested** (2026-11-28, remainder of gap P1; `test_opening_balances.py`,
+11 tests).
+
+**The problem.** A business does not start on an empty ledger. On day one it has customers who
+still owe money on invoices issued months ago in Tally or Zoho. Before Phase 13, FlowOps could only
+track invoices for its own orders (`invoices.order_id` was required and unique), so those payments
+could not be recorded or matched.
+
+**The design.** Migration 0010 gives invoices a `kind`: `order` (every existing invoice) or
+`opening_balance`, a CHECK that only opening balances have no order, and `external_number` (the
+accounting software's number, unique when present). The human-only tool `import_opening_invoices`
+(permission `customer.credit`: finance managers and admins) takes a CSV, all or nothing, like the
+Phase 11 imports.
+
+**Import what is left to collect, not the history.** Each row has the original total and what the
+accounting software already received; FlowOps creates the invoice for `total - amount_paid`,
+unpaid. The plan first proposed importing the full total plus a synthetic "opening" payment for
+the received part; importing the outstanding amount gives the same result for the user and keeps
+every invariant about payments and allocations exactly as it was (a payment is always a real
+receipt, allocations always sum to `amount_paid`).
+
+| Rule | Why |
+|---|---|
+| The customer must already exist (company name or domain) | an invoice needs a billing customer; the Phase 11 customer import comes first |
+| Duplicate numbers in the file or already imported are refused | importing the same export twice must not double the receivables |
+| Nothing left to collect: refused | a fully paid invoice has nothing to track |
+| Due date from the row, or issue date + the customer's terms | many exports have no due date |
+| Dates as 2026-10-31, 31-10-2026, 31/10/2026; amounts with Indian grouping and ₹ | what Indian accounting exports contain |
+| Refunds and credit notes on an opening balance are refused | the tax documents live in the accounting software (owner decision P4), so corrections are made there |
+| The payment matcher also looks for the external number in a memo | customers quote the number on the invoice they received, e.g. "part payment TLY/2026/0412" |
+
+**Benchmark protection.** Declared in `heldout_declarations.md` before coding. Every existing and
+seeded invoice is kind `order`, the benchmark views join invoices to orders as before, and no
+scenario creates an opening balance; `bench-validate` 179/180 and Config A dev 59/59 afterwards.
+
+## 11.10 Interview questions for this chapter ☆
 
 1. *Walk a refund from request to processed, naming each transaction boundary.* Request (commit);
    process: approval request (commit), then after approval approved→processing plus approval
@@ -4880,6 +4921,11 @@ the books no longer agree); allowing the same UTR twice (one transfer "settles" 
    INSERT and an UPDATE grant on the `reference` column only: the amount, method and date can never
    change and no row can be deleted. A wrong UTR is fixed by a finance manager through a separate
    audited action that requires a reason and keeps the old value in the audit row.
+9. *How do you bring a company's existing receivables into a new system without corrupting its
+   payment invariants?* Import each open invoice for the amount still owed, marked as an opening
+   balance with the old system's number, instead of inventing payments for what was already
+   received; corrections such as credit notes stay in the system that issued the tax document
+   (§11.9).
 
 
 # 12. Evaluation and Benchmarking
@@ -5719,7 +5765,7 @@ dashboard can say "try again in N s", Chapter 15 §15.4):
 that finds no free slot **waits briefly** (2 s, so a burst is absorbed), then gets `503 OVERLOADED`.
 Waiting a little and then refusing is the point: queueing forever turns overload into timeouts for
 everyone, refusing at once turns every burst into errors. Liveness and readiness probes skip the
-guard, so a busy server is not restarted by its own health check (§13.15, question 5).
+guard, so a busy server is not restarted by its own health check (§13.16, question 5).
 
 **Timeouts at the database.** `get_engine` sets `pool_timeout` (5 s) and, for the application role
 only, PostgreSQL's `statement_timeout` (15 s); migrations run as the owner and are not limited.
@@ -5848,7 +5894,44 @@ reliable "was it new?" signal through the driver, so the code uses `RETURNING id
 time in a payout email used the wall clock instead of the planner's clock, which mattered on the
 demo's frozen business date.
 
-## 13.15 Interview questions for this chapter ☆
+## 13.15 Off-site copies, and restoring from them (Phase 13) ☆
+
+**Status: Implemented · Tested** (2026-11-28, gap P13; CI's production job uploads to an S3
+stand-in, checks the stored bytes are ciphertext and restores the database from the off-site copy).
+
+**Why.** A nightly backup on the same disk protects against mistakes, not against losing the
+server. The 3-2-1 rule (three copies, two media, one elsewhere) asks for a copy off the machine.
+
+**How** (`deploy/offsite.sh` in the `offsite` service: rclone 1.68.2 plus the PostgreSQL client):
+
+![](diagrams/13-reliability-and-production-engineering-05.svg)
+
+*Figure 13.5 — Off-site copies: encrypted before they leave, checked, recorded, restorable.*
+
+* **Client-side encryption.** rclone's `crypt` layer encrypts each file with a key derived from
+  `FLOWOPS_OFFSITE_PASSPHRASE` before upload (file names stay readable: they are only timestamps).
+  The provider stores ciphertext; a leaked bucket key reveals nothing. The passphrase is the
+  single point of failure, so the installer generates it and the RUNBOOK says to keep it off the
+  server.
+* **Checked, not assumed.** After the upload, `rclone cryptcheck` encrypts the local file with the
+  remote file's nonce and compares hashes, so a truncated or corrupted upload is reported, not
+  recorded as done.
+* **Only a backup that is off-site counts.** The healthchecks.io backup ping waits for the
+  off-site copy, and the check "Off-site copies" alerts when a backup is not copied within 3
+  hours or an upload failed. Production without off-site configured shows a standing warning.
+* **No internet for the database.** The backup container stays on the internal network; only
+  the offsite service has outbound access, mounts the backups read-only, drops every Linux
+  capability but one (below) and records results as the owner role.
+
+**What CI found.** The first CI run reported "no finished backup yet" right after a backup. The
+installer's `umask 077` leaves `deploy/backups` at mode 0700, owned by whoever installed (the CI
+runner, or a non-root operator in the docker group); root with every capability dropped cannot
+list a directory it does not own. The service now gets exactly `DAC_READ_SEARCH` (read and list
+anything, write nothing), and the one-off download during a restore gets `DAC_OVERRIDE`. The CI
+check that the stored file is not a plain dump also had a bug: `! grep …` under `set -e` can
+never fail a step (bash ignores negated commands for `-e`), so it became an explicit `if`.
+
+## 13.16 Interview questions for this chapter ☆
 
 1. *Why add jitter to exponential backoff?* Clients that failed at the same moment would otherwise
    retry at the same moments, synchronizing load spikes. Randomizing spreads them out.
@@ -5891,6 +5974,11 @@ demo's frozen business date.
 12. *How can a planner that runs every 15 s create each email exactly once?* Give every message a
     deterministic key (event + record + recipient) with a unique constraint and insert with
     `ON CONFLICT DO NOTHING RETURNING id`: a repeat finds the key and inserts nothing (§13.14).
+13. *Why encrypt backups before uploading them, when the storage provider encrypts at rest?*
+    Provider-side encryption protects against stolen disks at the provider; anyone with the
+    bucket's access key still reads plaintext. Encrypting on the server means the provider and a
+    leaked key only ever see ciphertext; the price is that the passphrase must be kept safe
+    elsewhere (§13.15).
 
 
 # 14. AI Safety and Security
@@ -6162,7 +6250,107 @@ work (for example, queueing every request) is listed in Chapter 18.
   and the right role to open;
 - **escaped HTML**: customer-authored text cannot inject markup or links into the HTML part.
 
-## 14.11 Interview questions for this chapter ☆
+## 14.11 Two-step sign-in: TOTP, a secret that is never stored, two gates (Phase 13) ★
+
+**Status: Implemented · Tested** (2026-11-28, gap P11; `test_mfa.py`, 20 tests; CI enrols the
+admin through the API and a finance manager in a real browser on the production stack).
+
+**Who must use it.** Admins (they manage users), finance managers (refunds, credit notes) and
+sales managers (discounts): the people whose account, if stolen, moves money or grants access.
+Everyone else may turn it on. In development and tests nobody is required, unless a test sets
+`mfa_required_roles`, so the seed world's development sign-in keeps working.
+
+**How TOTP works** (RFC 6238, `app/services/identity/mfa.py`, standard library only). The phone
+and the server share a secret `K`. Every 30 seconds both compute `T = floor(unix_time / 30)`, then
+`HMAC-SHA1(K, T as 8 bytes)`; four bytes chosen by the last nibble of the digest ("dynamic
+truncation", RFC 4226), modulo 10^6, give the six digits. Nothing travels between phone and
+server: both just know `K` and the time. The tests check the RFC's own vectors (for example
+`T = 59 s` gives `94287082` with eight digits).
+
+**The secret is derived, not stored.**
+`K = HMAC-SHA256(FLOWOPS_MFA_KEY, "totp:<user id>:<nonce>")[:20]`. The database keeps only the
+random nonce of the current enrolment. A stolen database dump gives an attacker password hashes
+(slow to crack, §14.9) and nonces (useless without the key in `deploy/.env`). A new enrolment
+means a new nonce, so a new secret; rotating the key ends every enrolment.
+
+**The rules, each tested:**
+
+| Rule | Stops |
+|---|---|
+| A code from the step before or after is accepted | a phone clock a few seconds off |
+| A code whose step is not later than `mfa_last_step` is refused | replaying a code someone saw |
+| Wrong codes count towards the lockout (5, then 15 min) | guessing 6 digits |
+| A correct password no longer resets that count for MFA accounts | alternating password and code guesses forever (found while writing step 1) |
+| After the password, a signed **ticket** (5 min, bound to `token_version`), not a session | using a half-finished sign-in as a session; `decode_access_token` refuses tickets |
+| Ten recovery codes (80 random bits each, SHA-256 stored), each once; a new set revokes the old | a lost phone locking someone out for good |
+| Turning MFA on, off, or an admin reset bumps `token_version` | a session from before enrolment surviving it |
+| Admin reset and `python -m app.admin reset-mfa` are audited | an unrecorded bypass |
+
+**Two gates, one at a time.** `get_current_user` (`api/deps.py`) has the old gate (a temporary
+password must be replaced first: 403 `PASSWORD_CHANGE_REQUIRED`) and a new one (a role that must
+use MFA and has not set it up: 403 `MFA_SETUP_REQUIRED`, except on `/me` and the set-up routes).
+The first version applied both at once, and a new finance manager was stuck: the password gate
+allowed only the password change, which the MFA gate then refused. No unit test covered "new
+approver with a temporary password"; the fresh-install browser test did and failed in CI. Now
+the password gate decides while it is set, the MFA gate afterwards, and a regression test pins it.
+
+**Why no "amr" claim on approvals.** The plan had approvals check that the session came through
+the code step. The token-version bump plus the gate give the same guarantee more simply: every
+session of an enrolled approver was issued after enrolment, by the code step, the enrolment
+confirmation (which needs a code) or a password change made from such a session.
+
+**An honest limit.** Right after an admin reset (or for a brand-new approver), the person sets
+MFA up with only their password. Someone holding that password at that moment could enrol their
+own phone. Admins are told to check it is really the person before resetting.
+
+## 14.12 Personal data: retention and erasure without breaking the audit chain (Phase 13) ★
+
+**Status: Implemented · Tested** (2026-11-28, gap P10; `test_retention.py`, 7 tests).
+
+**The conflict.** India's DPDP Act 2023 gives people a right to erasure and expects data to be
+kept only as long as needed. FlowOps' audit log is a hash chain (§13.2, Ch. 4): changing one old
+row breaks every later link, which is the point. And Indian tax and company law requires business
+records (invoices, payments) to be kept for 8 years.
+
+**The design** (migration 0009):
+
+* **Keep personal data out of the chain when it is written.** `redact()` already masked emails
+  and phones in audit `changes`; new audit rows now also mask `full_name` and `contact_name`.
+  Older rows keep the names they had; that is documented as the audit trail's retention.
+  Tool arguments keep names (the benchmark grader compares `create_lead`'s `contact_name`, so
+  masking them would have changed benchmark metrics); they are cleared by retention or erasure.
+* **Retention** (`flowops_apply_retention`, owner role, nightly from `backup.sh`): for finished
+  runs older than a year, request text and payload, step summaries, tool arguments and results,
+  model outputs and error texts are cleared, and the LangGraph checkpoints deleted; sent or dead
+  email bodies after 90 days; reset tokens after 30 days. Ids, statuses, hashes, timings and every
+  business record stay, so metrics, links and the audit chain still work. Runs still waiting for
+  an approval are never touched. The app role cannot call it.
+* **Erasure on request** (`flowops_erase_contact`, `SECURITY DEFINER` so the app role may call it
+  through one audited admin route): the contact becomes a tombstone ("Erased contact #12",
+  `erased-12@erased.invalid`), and every whole occurrence of the name, email or phone in 25
+  free-text columns becomes "[erased]".
+
+**Whole values only.** The pattern is the escaped name, email and phone joined by `|`, with a
+non-alphanumeric character (or the start) before and a lookahead for one (or the end) after:
+
+```text
+(^|[^[:alnum:]])(Ravi Kumar|ravi\.kumar@acme\.example|\+91 98765 43210)(?=$|[^[:alnum:]])
+```
+
+So "Ravi Kumar" is erased but "Ravi Kumaran", a different person, is not; the lookahead lets two
+mentions separated by a single comma both match. JSON columns are matched on their text form and
+cast back.
+
+**What is deliberately not erased:** company names and business records (law), approval payloads
+(their hash authorises the action, §14.4), bank and accounting fields (payer name, memo, credit
+note reason, payout note) and the audit trail. Backups keep old data until they age out (14 days
+locally, 30 off-site); the RUNBOOK says so.
+
+**The guard against forgetting a column.** A meta-test lists every text and JSON column of the
+schema and fails unless each one is classified (erased, tombstoned, kept, no personal data, or a
+code). A future migration that adds a free-text column cannot quietly escape erasure.
+
+## 14.13 Interview questions for this chapter ☆
 
 1. *How do you stop an LLM from issuing an unauthorized refund?* It cannot: it has no credentials
    and no approval tool. Its output is a proposal validated against a schema and a candidate list.
@@ -6200,6 +6388,16 @@ work (for example, queueing every request) is listed in Chapter 18.
 10. *Why hash a reset token at all, and why is SHA-256 enough?* So a copy of the database cannot be
     used to reset anyone's password. Slow hashing protects low-entropy human passwords; a 256-bit
     random token cannot be guessed, so a fast hash suffices.
+11. *How does a TOTP code prove anything if nothing is sent to the phone?* Phone and server share a
+    secret and both compute HMAC(secret, current 30 s step) truncated to 6 digits; only someone
+    holding the secret produces the right code for this half-minute. FlowOps derives the secret
+    from a server key and a per-enrolment nonce, so the database alone cannot produce codes
+    (§14.11).
+12. *How can you honour "erase my data" when your audit log is an immutable hash chain?* Keep
+    personal data out of the hashed rows when they are written (mask names, emails, phones), erase
+    from the mutable tables only, and keep a test that forces every new text column to be
+    classified. Old chain rows that already hold a name are documented as lawful retention
+    (§14.12).
 
 
 # 15. Frontend Engineering
@@ -6490,7 +6688,7 @@ Each of these was found by looking at real screens or by a test, not by reading 
    the total and that the list's status cell says Paid. A test must check the thing, not a word
    that happens to be near it.
 
-## 15.13 Phase 12 screens: payouts, password reset, System health ☆
+## 15.13 Phase 12-13 screens: payouts, reset, System health, MFA, erasure, imports ☆
 
 **Status: Implemented · Tested** (Vitest for the reset pages; the payout and reset flows in CI's
 fresh-install browser test on the production stack). Screenshots were not yet retaken for this
@@ -6521,6 +6719,31 @@ since …"; a side card with the version, payout mode, email server, whether the
 healthchecks.io are configured, the last backup and when the worker was last seen; and a list of
 emails that could not be delivered, with the error. The page and the worker use the same
 `run_checks`, so what the page shows is what the alerts are based on.
+
+**Two-step sign-in (Phase 13)** (`views/Mfa.tsx`). After the password, the sign-in page shows a
+second step for the 6-digit code (numeric keyboard, `autocomplete="one-time-code"`, spaces
+ignored) with "Lost your phone? Use a recovery code". Approvers and admins without MFA see the
+set-up instead of the workspace: install an app, **Start set-up**, scan the QR code (or type the
+key shown in groups of four), confirm one code, then the ten recovery codes with Copy and
+Download and an "I have saved these codes" check before **Continue**. The QR code is drawn as SVG
+`<rect>`/`<path>` elements from the module grid of `qrcode-generator` (2.0.4, no dependencies),
+not injected markup, so the strict Content-Security-Policy (no inline styles) holds; the library
+loads only on this screen (a 21 kB chunk). The Account page is now "Password and sign-in" with an
+MFA card (status, new recovery codes, turn off where the role allows); Users shows "Two-step on" /
+"not set up" and **Reset two-step** with a confirmation.
+
+**Erasure and opening balances (Phase 13).** On a company page, admins see **Erase personal data**
+beside each contact: a dialog explains what is replaced and what is kept, asks for a reason and
+the contact's name typed (case and spacing ignored) and stays disabled until both are there; an
+erased contact shows an "Erased" pill. Finance › Invoices has **Import open invoices** for
+finance managers and admins (the shared import dialog: template, preview with each row's problems,
+the rupees to collect), an "Opening balance" pill in the list, and a drawer that says refunds and
+credit notes for it belong in the accounting software. System health gained rows for off-site
+copies and the nightly clean-up.
+
+**Bundle size.** The MFA screens and the QR library pushed the main bundle over Vite's 500 kB
+warning (518 kB). Loading the QR code on demand brought it to 498 kB; lazy-loading the admin pages
+(Users, System health, Audit log, Benchmark), which most people never open, brought it to 387 kB.
 
 ## 15.14 Common mistakes ☆
 
@@ -6948,11 +7171,14 @@ internet ──80/443──> caddy ──/api/*──> api (uvicorn, 2 workers) 
 | Backups | `backup` service: `pg_dump -Fc` daily at `FLOWOPS_BACKUP_TIME`, archive listing check, files root-only, 14-day rotation, prunes old rate-limit rows (as the owner; the app role cannot delete). `backup.sh verify` restores a dump into a scratch database and checks it | `deploy/backup.sh` |
 | Restore | `deploy/restore.sh FILE`: confirm, stop api + worker, drop and restore the database, re-run migrations, start, wait healthy | `deploy/restore.sh` |
 | Overload and outages (Phase 11) | Caddy retries a restarting API for 5 s, answers `503 SERVICE_UNAVAILABLE` (problem+json, `Retry-After`) when it stays down, `413` over 1 MB, a branded page for other errors, and turns uvicorn's plain 503 (`--limit-concurrency 200`) into problem+json; the API's concurrency guard, pool and statement timeouts (§13.12). Capacity measured with `scripts/load_test.py` | `deploy/Caddyfile`, RUNBOOK §10 |
-| Releases (Phase 11) | Version (1.1.0 since Phase 12) in `/healthz` and the user menu; `CHANGELOG.md`; upgrades and rollbacks by release tag (RUNBOOK §7); Dependabot; CI job `security` (pip-audit, npm audit, Trivy on both images) | `.github/` |
+| Releases (Phase 11) | Version (1.2.0 since Phase 13) in `/healthz` and the user menu; `CHANGELOG.md`; upgrades and rollbacks by release tag (RUNBOOK §7); Dependabot; CI job `security` (pip-audit, npm audit, Trivy on both images) | `.github/` |
 | Refund payouts (Phase 12) | `FLOWOPS_PAYOUT_MODE=manual`: finance pays from the bank and records the UTR; a production server refuses the simulator (§11.8) | `deploy/compose.yaml`, RUNBOOK §11 |
 | Email (Phase 12) | `FLOWOPS_SMTP_*` from `deploy/.env` (examples for Zoho Mail, Google Workspace, Amazon SES, Brevo); `FLOWOPS_PUBLIC_URL=https://<domain>` for links; without SMTP the server runs and System health says so (§13.14) | `deploy/env.example`, RUNBOOK §12 |
 | Alerts and monitoring (Phase 12) | Worker heartbeat, checks every minute, emails to admins, optional Slack-compatible webhook, healthchecks.io pings for the server and the backup; `backup.sh` records each result in `system_heartbeats` (§13.13) | `app/health/`, RUNBOOK §13 |
 | Forgot password (Phase 12) | Email link, 30 min, single use; offered only when SMTP is configured (§14.10) | RUNBOOK §14 |
+| Two-step sign-in (Phase 13) | TOTP required for admins, finance managers and sales managers; `FLOWOPS_MFA_KEY` (installer-generated, added to existing installs on re-run) (§14.11) | RUNBOOK §15 |
+| Off-site copies (Phase 13) | `offsite` service: each backup encrypted on the server and copied to S3-compatible storage, checked, pruned; `restore.sh --from-offsite` (§13.15) | `deploy/offsite.sh`, RUNBOOK §16 |
+| Retention and erasure (Phase 13) | Nightly clean-up of old free text after the backup; admins erase a contact on request; business records and the audit trail kept (§14.12) | migration 0009, RUNBOOK §17 |
 | Operations | Install, first day (users, catalog, customers), logs, health, backups off the server, restore, upgrades, secret rotation, enabling a model, capacity and overload, payouts, email, alerts, forgotten passwords, and what the deployment does not do | `deploy/RUNBOOK.md` |
 
 **How it is verified (CI job `production`, every push).** The runner installs with
@@ -6970,7 +7196,12 @@ Phase 12 also the first refund, paid in manual mode with a UTR, and two email ch
 CI:** a Mailpit container (a mail catcher with an HTTP API) joins the stack's outbound network as
 `mailpit`, the SMTP settings are appended to `deploy/.env`, and the browser test reads the mailbox:
 the finance analyst must receive "Refund to pay: RF-…", and the rep resets a forgotten password
-from the emailed link and signs in with the new one. Before the restore drill, the backup's own
+from the emailed link and signs in with the new one. **Since Phase 13** the smoke test makes the
+admin set up MFA through the API (gated first, then a computed TOTP code, then sign-in with a
+ticket and the next code) and hands the secret to the browser tests, where the admin signs in
+with a code and a new finance manager sets MFA up in the browser; an rclone S3 server stands in
+for the storage provider, the new backup must be copied off-site and stored as ciphertext, and
+the restore drill restores from the off-site copy. Before the restore drill, the backup's own
 heartbeat row must exist with its free-space figure. Then
 the edge-error check: the API container is stopped and `/api` must answer a typed 503 with
 `Retry-After` while the dashboard still loads; after it restarts, a 1.1 MB body must get `413`. Then the restore drill: back up, verify the dump in
@@ -6981,9 +7212,9 @@ installer is re-run and must leave `deploy/.env` unchanged. The first push passe
 **Still not done (and why).** A real server and domain (needs the owner's infrastructure; one
 command, plus an SMTP account and two free healthchecks.io checks). High availability (one
 server by decision: a server failure means a restore, losing at most a day unless dumps are taken
-more often or WAL archiving is added). Single sign-on (accounts are admin-managed; since Phase 12
-people can reset their own password by email). Off-server backup copies are the operator's job
-(`rsync`/`rclone` example in the runbook). Metrics dashboards and log search (alerts cover the
+more often or WAL archiving is added). Single sign-on (accounts are admin-managed with MFA for
+approvers since Phase 13; people reset their own password by email since Phase 12). Off-server
+backup copies are built in since Phase 13 but need the owner's bucket and passphrase. Metrics dashboards and log search (alerts cover the
 conditions in §13.13; anything else is in the JSON logs). Images are scanned by Trivy in CI, but
 their digests are not pinned. Payouts are recorded by hand, not sent through a bank API (§11.8).
 
@@ -7068,7 +7299,7 @@ the table). SAL-040 and retrieval-not-in-prompts remain, on purpose.
 |---|---|---|---|---|---|
 | Synthetic data and a self-designed benchmark | No real customers; privacy | Results may not transfer to real businesses; author bias in scenarios | Yes, if stated in every report | External scenario authors; real anonymized cases | Access to real data; time |
 | Payouts are recorded by hand (manual mode, Phase 12); development and the benchmark use a simulated gateway | No bank or payment-provider API; the owner chose manual payouts (2026-11-22) | Finance makes each transfer in the bank's own portal and types the UTR; a payout API's webhooks, partial failures and settlement delays are not modelled | Yes for a small team | A bank or payout-provider API behind the same `PayoutGateway` interface | Integration work; asynchronous callbacks; a provider contract |
-| Email + password accounts only: no single sign-on, no MFA | Owner decision for the first deployment (2026-11-21); admins create accounts; since Phase 12 people reset forgotten passwords by email link | Each organisation's identity provider is not used | Yes for a small team | OIDC with an identity provider (MFA comes with it) | New dependency; token refresh flows |
+| Email + password accounts (TOTP MFA for approvers and admins since Phase 13), no single sign-on | Owner decision for the first deployment (2026-11-21); admins create accounts | Each organisation's identity provider is not used; a person enrolling MFA right after a reset proves only their password | Yes for a small team | OIDC with an identity provider; WebAuthn passkeys | New dependency; token refresh flows |
 | Password-reset requests are not timing-equalised | The request path inserts a token and an email only for a real account | A careful attacker might measure which emails have accounts; the answer itself never differs, and per-IP and per-account limits slow it (§14.10) | Yes | Queue every request and do the work in the worker | Small |
 | Email depends on the operator's SMTP account | FlowOps sends through a provider (Zoho, Google Workspace, SES, Brevo), it does not run a mail server | Without SMTP there are no notifications, alerts or self-service resets (System health says so) | Yes | — | — |
 | Fixed one-minute rate-limit windows | Simple, one upserted row per client | Up to 2× a limit across a window boundary; a flood from many IPs needs an upstream filter | Yes | Sliding window or token bucket; a CDN/WAF in front | Small / a service |
@@ -7079,7 +7310,8 @@ the table). SAL-040 and retrieval-not-in-prompts remain, on purpose.
 | Single global audit hash chain (planned) | Simplicity | Serializes audit inserts; contention at scale | Yes | Per-entity or per-partition chains | Verification becomes more complex |
 | Local environment differs from CI/Docker | No Docker locally | "Works on my machine" risk, reduced: a clean-clone run and CI found three hidden dependencies (Chapter 17 §17.2) | Yes: same checks in both, shared DB init script, pinned toolchain | Docker locally when available | — |
 | One server, no high availability | Owner decision: one Linux server with Docker (Chapter 17 §17.7) | Server down = FlowOps down; recovery is a restore that can lose up to a day (nightly dumps) | Yes for a small team | Managed PostgreSQL with point-in-time recovery; two or more API servers behind a load balancer | Moderate; hosting cost |
-| Backups stay on the server unless copied off | The stack cannot know where the operator's off-site storage is | Losing the disk loses the backups | Only with the runbook's off-server copy step | Built-in upload to object storage | Small |
+| Off-site copies need the owner's bucket and passphrase (built in since Phase 13) | The stack cannot create the owner's storage account | Until configured, losing the disk loses the backups (System health warns) | Yes once configured | Point-in-time recovery (WAL archiving) for less than a day of loss | Moderate |
+| Old audit rows keep contact names; erasure cannot edit them | The hash chain is immutable by design; names were masked only from Phase 13 on | A contact erased on request still appears by name in audit rows written before 1.2.0 | Yes: audit records are a lawful-retention case, documented (§14.12) | Re-chaining under a documented migration, or per-row keys deleted on erasure (crypto-shredding) | High; changes the chain's verification |
 | Not yet installed on a real server and domain | Needs the owner's server and DNS name | TLS issuance from a public CA is proven only by Caddy's design, not by this project (CI uses Caddy's internal CA for `localhost`) | Yes: one command when the server exists | Run `./deploy/install.sh` on the server | Minutes |
 | Synchronous runs, sync DB driver | Simplicity | Long LLM runs hold HTTP workers | Yes at low concurrency | Job queue or async | Complexity; harder tracing |
 | Development model is a 3B quantized model | 4 GB GPU (D3) | Misses negated preferences; same input can give different answers at temperature 0 (§6.10) | Yes: every task has a deterministic fallback and decides nothing | Stronger open model for benchmarks (Phase 6) | Cloud GPU time |
@@ -7100,8 +7332,15 @@ pays from the bank and records the UTR, and a production server refuses the simu
 gap P2). Approvers, escalation queues and finance are emailed, and people can reset a forgotten
 password by email link (§13.14, §14.10, gap P5). Admins are alerted when a backup fails, the
 worker stops, events die, payouts are overdue or a disk fills, and healthchecks.io alerts when the
-server goes silent (§13.13, gap P7). Still open, in the owner's order: data retention and erasure,
-MFA for approvers, opening balances, off-site backups, and the install on the owner's server.
+server goes silent (§13.13, gap P7).
+
+**Resolved in Phase 13 (2026-11-28, release 1.2.0).** Approvers and admins sign in with an
+authenticator app (§14.11, P11); every backup is encrypted and copied off the server, with a
+restore drill from the copy in CI (§13.15, P13); free text has a one-year lifetime and a contact's
+personal data can be erased on request without touching the audit chain (§14.12, P10); invoices
+still open in the accounting software can be imported as opening balances (§11.9). Still open: the
+install on the owner's server and domain, single sign-on, a bank or payout-provider integration,
+high availability.
 
 **Resolved on 2026-11-22 (production-readiness pass, PR #2).** The final review's minor items
 M2-M6, M8 and M9 were fixed, not just recorded: production deployment stack (M2), real-browser tests
@@ -7145,7 +7384,7 @@ new refund).
 
 ## 18.5 Security gaps ☆
 
-No MFA or single sign-on; owner credentials are powerful and live in `deploy/.env` on the server
+No single sign-on (MFA covers approvers and admins since Phase 13); owner credentials are powerful and live in `deploy/.env` on the server
 (mode 600, root-only) and in the development `.env`; ticket text typed by customers may contain PII
 that will reach an LLM once one is enabled (redaction can only mask known patterns); image digests
 are not pinned (images are scanned by Trivy in CI since Phase 11). See the residual-risk column of

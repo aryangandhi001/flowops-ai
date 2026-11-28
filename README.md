@@ -9,7 +9,7 @@ tool-calling agent) and C (FlowOps: the LLM inside a controlled LangGraph workfl
 
 ## Status
 
-Version 1.1.0. The system is **ready to deploy on one Linux server with Docker** (`deploy/`):
+Version 1.2.0. The system is **ready to deploy on one Linux server with Docker** (`deploy/`):
 HTTPS with automatic certificates, email + password sign-in with lockout and revocation, admin
 user management, rate limiting, overload and outage handling (fast, typed answers with
 `Retry-After`; measured capacity in the runbook), nightly backups with a tested restore, and a
@@ -18,13 +18,17 @@ CSV, then sell from lead to paid invoice with guided forms (no language model ne
 are real: finance pays from the bank and records the UTR, and production refuses the simulated
 gateway. Approvers, escalation queues and finance get emails; people reset forgotten passwords by
 email link; admins are alerted when a backup fails, the worker stops or a disk fills, and
-healthchecks.io notices when the server goes silent (RUNBOOK §11-14). CI installs the stack
-exactly as an operator would and checks it end to end over HTTPS on every change, including the
-first sale and the first refund in a real browser, with the emails read from a mail catcher
+healthchecks.io notices when the server goes silent (RUNBOOK §11-14). Admins and approvers sign
+in with an authenticator app as well as a password; every backup is encrypted and copied to
+S3-compatible storage off the server; old free text is cleared after a year and a contact's
+personal data can be erased on request (DPDP Act); invoices still open in Tally or Zoho can be
+imported as opening balances (RUNBOOK §15-18). CI installs the stack exactly as an operator would
+and checks it end to end over HTTPS on every change, including the first sale and the first
+refund in a real browser, two-step sign-in, an encrypted off-site copy and a restore from it
 (`docs/PROGRESS.md` is the live status).
 
-Not yet done: data retention and erasure, MFA for approvers, opening balances, built-in off-site
-backups, and the install on a real server and domain (one command; needs the owner's server).
+Not yet done: the install on a real server and domain (one command; needs the owner's server),
+single sign-on, and an integration with a bank or payout provider.
 
 On the 121 held-out
 benchmark scenarios, with the same local 3B model for B and C: **C 87.6 %, A 76.9 %, B 23.4 %**
@@ -136,6 +140,7 @@ scripts/          env.sh, db.sh, handbook build, end-to-end smoke
 
 ## Limitations
 
-One server (no high availability); email + password accounts (no single sign-on or MFA);
+One server (no high availability); email + password accounts with MFA for approvers (no single
+sign-on);
 refund payouts recorded by hand from the bank (no bank API); synthetic data; a benchmark run on
 one small local model. `docs/handbook/` Chapter 18 lists them all honestly.

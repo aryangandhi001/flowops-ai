@@ -1,6 +1,6 @@
-*Generated from the PostgreSQL 16.15 catalogs of the migrated test database (Alembic revision `0007`) by `scripts/handbook/generate_reference.py`. Do not edit by hand.*
+*Generated from the PostgreSQL 16.15 catalogs of the migrated test database (Alembic revision `0010`) by `scripts/handbook/generate_reference.py`. Do not edit by hand.*
 
-**Totals:** 35 tables · 116 CHECK constraints · extensions: `pg_trgm` 1.6, `vector` 0.7.4.
+**Totals:** 36 tables · 119 CHECK constraints · extensions: `pg_trgm` 1.6, `vector` 0.7.4.
 
 Constraint names follow one convention (`backend/app/database/base.py`): `pk_<table>`, `fk_<table>_<column>`, `uq_<table>_<columns>`, `ck_<table>_<rule>`, `ix_<table>_<columns>`. Tests assert these names, so a test can only pass when the *intended* constraint fires.
 
@@ -26,6 +26,9 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 | `must_change_password` | boolean |  | `false` |
 | `password_changed_at` | timestamptz | yes |  |
 | `last_login_at` | timestamptz | yes |  |
+| `mfa_nonce` | varchar(64) | yes |  |
+| `mfa_enabled_at` | timestamptz | yes |  |
+| `mfa_last_step` | bigint | yes |  |
 
 **Primary key** (1)
 
@@ -35,10 +38,11 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 
 - `uq_users_email`: `(email)`
 
-**CHECK constraints** (5)
+**CHECK constraints** (6)
 
 - `ck_users_email_lowercase`: `email = lower(email)`
 - `ck_users_failed_logins_nonnegative`: `failed_logins >= 0`
+- `ck_users_mfa_enabled_has_nonce`: `(mfa_enabled_at IS NULL) OR (mfa_nonce IS NOT NULL)`
 - `ck_users_role`: `role IN ('sales_rep', 'sales_manager', 'support_agent', 'finance_analyst', 'finance_manager', 'admin', 'system')`
 - `ck_users_system_has_no_password`: `(role <> 'system') OR (password_hash IS NULL)`
 - `ck_users_token_version_nonnegative`: `token_version >= 0`
@@ -87,6 +91,7 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 | `title` | varchar(120) | yes |  |
 | `updated_at` | timestamptz |  | `now()` |
 | `created_at` | timestamptz |  | `now()` |
+| `erased_at` | timestamptz | yes |  |
 
 **Primary key** (1)
 
@@ -554,7 +559,7 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 |---|---|:-:|---|
 | `id` | bigint |  | identity (always) |
 | `invoice_number` | varchar(20) |  | `'INV-' \|\| nextval('invoice_number_seq')` |
-| `order_id` | bigint |  |  |
+| `order_id` | bigint | yes |  |
 | `customer_id` | bigint |  |  |
 | `status` | varchar(14) |  |  |
 | `issue_date` | date |  |  |
@@ -571,6 +576,8 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 | `updated_at` | timestamptz |  | `now()` |
 | `created_at` | timestamptz |  | `now()` |
 | `version` | integer |  | `1` |
+| `kind` | varchar(15) |  | `'order'` |
+| `external_number` | varchar(40) | yes |  |
 
 **Primary key** (1)
 
@@ -586,11 +593,13 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 - `uq_invoices_invoice_number`: `(invoice_number)`
 - `uq_invoices_order_id`: `(order_id)`
 
-**CHECK constraints** (10)
+**CHECK constraints** (12)
 
 - `ck_invoices_amounts_nonnegative`: `(amount_paid >= 0) AND (amount_refunded >= 0) AND (amount_credited >= 0)`
 - `ck_invoices_currency_inr`: `currency = 'INR'`
 - `ck_invoices_due_after_issue`: `due_date >= issue_date`
+- `ck_invoices_kind`: `kind IN ('order', 'opening_balance')`
+- `ck_invoices_kind_matches_order`: `(kind = 'order') = (order_id IS NOT NULL)`
 - `ck_invoices_reconciliation_status`: `reconciliation_status IN ('unreconciled', 'reconciled', 'needs_review')`
 - `ck_invoices_refunded_le_paid`: `amount_refunded <= amount_paid`
 - `ck_invoices_settlement_le_total`: `((amount_paid - amount_refunded) + amount_credited) <= total_amount`
@@ -599,10 +608,11 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 - `ck_invoices_total_arithmetic`: `total_amount = (subtotal + tax_amount)`
 - `ck_invoices_total_positive`: `total_amount > 0`
 
-**Indexes** (2, excluding those backing PK/unique constraints)
+**Indexes** (3, excluding those backing PK/unique constraints)
 
 - `ix_invoices_customer_id`: `invoices USING btree (customer_id)`
 - `ix_invoices_status`: `invoices USING btree (status)`
+- `uq_invoices_external_number`: `UNIQUE invoices USING btree (external_number) WHERE (external_number IS NOT NULL)`
 
 ### `payment_allocations`
 
@@ -1233,6 +1243,33 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 ## Other tables
 
 
+### `mfa_recovery_codes`
+
+| Column | Type | Null | Default / generation |
+|---|---|:-:|---|
+| `id` | bigint |  | identity (always) |
+| `user_id` | bigint |  |  |
+| `code_hash` | varchar(64) |  |  |
+| `created_at` | timestamptz |  | `now()` |
+| `used_at` | timestamptz | yes |  |
+| `revoked_at` | timestamptz | yes |  |
+
+**Primary key** (1)
+
+- `pk_mfa_recovery_codes`: `(id)`
+
+**Foreign keys** (1)
+
+- `fk_mfa_recovery_codes_user_id_users`: `(user_id) REFERENCES users(id)`
+
+**Unique constraints** (1)
+
+- `uq_mfa_recovery_codes_code_hash`: `(code_hash)`
+
+**Indexes** (1, excluding those backing PK/unique constraints)
+
+- `ix_mfa_recovery_codes_user_id`: `mfa_recovery_codes USING btree (user_id)`
+
 ### `notifications`
 
 | Column | Type | Null | Default / generation |
@@ -1444,6 +1481,7 @@ BEGIN
 | `invoices` | ✔ | ✔ | ✔ | — | — |
 | `leads` | ✔ | ✔ | ✔ | — | — |
 | `llm_calls` | ✔ | ✔ | ✔ | — | — |
+| `mfa_recovery_codes` | ✔ | ✔ | ✔ | — | — |
 | `notifications` | ✔ | ✔ | ✔ | — | — |
 | `opportunities` | ✔ | ✔ | ✔ | — | — |
 | `order_lines` | ✔ | ✔ | ✔ | — | — |

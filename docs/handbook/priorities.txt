@@ -169,7 +169,8 @@
 11.6 M  Config A
 11.7 R  test mapping
 11.8 M   refunds in production: manual payouts (Phase 12)
-11.9 G
+11.9 G   opening balances (Phase 13)
+11.10 G
 
 12.1 M  why evaluate
 12.2 G
@@ -203,7 +204,8 @@
 13.12 M  overload: answer fast, never hang (Phase 11)
 13.13 M  heartbeats, checks, alerts (Phase 12)
 13.14 G  email notifications outbox (Phase 12)
-13.15 G
+13.15 G  off-site copies and restore (Phase 13)
+13.16 G
 
 14.1 M  LLM on the untrusted side
 14.2 M  defence in depth
@@ -215,7 +217,9 @@
 14.8 M  injection corpus, compromised model
 14.9 M  passwords, revocation, rate limits
 14.10 M  password reset by email; email content rules (Phase 12)
-14.11 G
+14.11 M  two-step sign-in: TOTP, derived secret, two gates (Phase 13)
+14.12 M  retention and erasure vs the audit chain (Phase 13)
+14.13 G
 
 15.1 M  what the dashboard is for
 15.2 M  architecture, design system, server vs UI state

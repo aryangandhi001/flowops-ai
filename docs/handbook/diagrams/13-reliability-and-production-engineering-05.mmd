@@ -1,0 +1,8 @@
+flowchart LR
+  BK["backup service: pg_dump, verify"] --> D[("deploy/backups (read-only here)")]
+  D --> OS["offsite.sh: new finished dump?"]
+  OS -- "rclone crypt: encrypt on the server" --> S3[("S3-compatible bucket: ciphertext only")]
+  OS -- "cryptcheck: compare hashes" --> S3
+  OS -- "psql: offsite heartbeat ok / error" --> HB[("system_heartbeats")]
+  HB --> CK["check: copied within 3 h?"] --> AL["alerts (§13.13)"]
+  S3 -- "restore.sh --from-offsite: download, decrypt" --> R["the usual restore"]

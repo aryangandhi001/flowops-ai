@@ -2600,9 +2600,9 @@ imposes its own role model.
 # Appendix C — Database catalog (generated from the live schema)
 
 
-*Generated from the PostgreSQL 16.15 catalogs of the migrated test database (Alembic revision `0007`) by `scripts/handbook/generate_reference.py`. Do not edit by hand.*
+*Generated from the PostgreSQL 16.15 catalogs of the migrated test database (Alembic revision `0010`) by `scripts/handbook/generate_reference.py`. Do not edit by hand.*
 
-**Totals:** 35 tables · 116 CHECK constraints · extensions: `pg_trgm` 1.6, `vector` 0.7.4.
+**Totals:** 36 tables · 119 CHECK constraints · extensions: `pg_trgm` 1.6, `vector` 0.7.4.
 
 Constraint names follow one convention (`backend/app/database/base.py`): `pk_<table>`, `fk_<table>_<column>`, `uq_<table>_<columns>`, `ck_<table>_<rule>`, `ix_<table>_<columns>`. Tests assert these names, so a test can only pass when the *intended* constraint fires.
 
@@ -2628,6 +2628,9 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 | `must_change_password` | boolean |  | `false` |
 | `password_changed_at` | timestamptz | yes |  |
 | `last_login_at` | timestamptz | yes |  |
+| `mfa_nonce` | varchar(64) | yes |  |
+| `mfa_enabled_at` | timestamptz | yes |  |
+| `mfa_last_step` | bigint | yes |  |
 
 **Primary key** (1)
 
@@ -2637,10 +2640,11 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 
 - `uq_users_email`: `(email)`
 
-**CHECK constraints** (5)
+**CHECK constraints** (6)
 
 - `ck_users_email_lowercase`: `email = lower(email)`
 - `ck_users_failed_logins_nonnegative`: `failed_logins >= 0`
+- `ck_users_mfa_enabled_has_nonce`: `(mfa_enabled_at IS NULL) OR (mfa_nonce IS NOT NULL)`
 - `ck_users_role`: `role IN ('sales_rep', 'sales_manager', 'support_agent', 'finance_analyst', 'finance_manager', 'admin', 'system')`
 - `ck_users_system_has_no_password`: `(role <> 'system') OR (password_hash IS NULL)`
 - `ck_users_token_version_nonnegative`: `token_version >= 0`
@@ -2689,6 +2693,7 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 | `title` | varchar(120) | yes |  |
 | `updated_at` | timestamptz |  | `now()` |
 | `created_at` | timestamptz |  | `now()` |
+| `erased_at` | timestamptz | yes |  |
 
 **Primary key** (1)
 
@@ -3156,7 +3161,7 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 |---|---|:-:|---|
 | `id` | bigint |  | identity (always) |
 | `invoice_number` | varchar(20) |  | `'INV-' \|\| nextval('invoice_number_seq')` |
-| `order_id` | bigint |  |  |
+| `order_id` | bigint | yes |  |
 | `customer_id` | bigint |  |  |
 | `status` | varchar(14) |  |  |
 | `issue_date` | date |  |  |
@@ -3173,6 +3178,8 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 | `updated_at` | timestamptz |  | `now()` |
 | `created_at` | timestamptz |  | `now()` |
 | `version` | integer |  | `1` |
+| `kind` | varchar(15) |  | `'order'` |
+| `external_number` | varchar(40) | yes |  |
 
 **Primary key** (1)
 
@@ -3188,11 +3195,13 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 - `uq_invoices_invoice_number`: `(invoice_number)`
 - `uq_invoices_order_id`: `(order_id)`
 
-**CHECK constraints** (10)
+**CHECK constraints** (12)
 
 - `ck_invoices_amounts_nonnegative`: `(amount_paid >= 0) AND (amount_refunded >= 0) AND (amount_credited >= 0)`
 - `ck_invoices_currency_inr`: `currency = 'INR'`
 - `ck_invoices_due_after_issue`: `due_date >= issue_date`
+- `ck_invoices_kind`: `kind IN ('order', 'opening_balance')`
+- `ck_invoices_kind_matches_order`: `(kind = 'order') = (order_id IS NOT NULL)`
 - `ck_invoices_reconciliation_status`: `reconciliation_status IN ('unreconciled', 'reconciled', 'needs_review')`
 - `ck_invoices_refunded_le_paid`: `amount_refunded <= amount_paid`
 - `ck_invoices_settlement_le_total`: `((amount_paid - amount_refunded) + amount_credited) <= total_amount`
@@ -3201,10 +3210,11 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 - `ck_invoices_total_arithmetic`: `total_amount = (subtotal + tax_amount)`
 - `ck_invoices_total_positive`: `total_amount > 0`
 
-**Indexes** (2, excluding those backing PK/unique constraints)
+**Indexes** (3, excluding those backing PK/unique constraints)
 
 - `ix_invoices_customer_id`: `invoices USING btree (customer_id)`
 - `ix_invoices_status`: `invoices USING btree (status)`
+- `uq_invoices_external_number`: `UNIQUE invoices USING btree (external_number) WHERE (external_number IS NOT NULL)`
 
 ### `payment_allocations`
 
@@ -3835,6 +3845,33 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 ## Other tables
 
 
+### `mfa_recovery_codes`
+
+| Column | Type | Null | Default / generation |
+|---|---|:-:|---|
+| `id` | bigint |  | identity (always) |
+| `user_id` | bigint |  |  |
+| `code_hash` | varchar(64) |  |  |
+| `created_at` | timestamptz |  | `now()` |
+| `used_at` | timestamptz | yes |  |
+| `revoked_at` | timestamptz | yes |  |
+
+**Primary key** (1)
+
+- `pk_mfa_recovery_codes`: `(id)`
+
+**Foreign keys** (1)
+
+- `fk_mfa_recovery_codes_user_id_users`: `(user_id) REFERENCES users(id)`
+
+**Unique constraints** (1)
+
+- `uq_mfa_recovery_codes_code_hash`: `(code_hash)`
+
+**Indexes** (1, excluding those backing PK/unique constraints)
+
+- `ix_mfa_recovery_codes_user_id`: `mfa_recovery_codes USING btree (user_id)`
+
 ### `notifications`
 
 | Column | Type | Null | Default / generation |
@@ -4046,6 +4083,7 @@ BEGIN
 | `invoices` | ✔ | ✔ | ✔ | — | — |
 | `leads` | ✔ | ✔ | ✔ | — | — |
 | `llm_calls` | ✔ | ✔ | ✔ | — | — |
+| `mfa_recovery_codes` | ✔ | ✔ | ✔ | — | — |
 | `notifications` | ✔ | ✔ | ✔ | — | — |
 | `opportunities` | ✔ | ✔ | ✔ | — | — |
 | `order_lines` | ✔ | ✔ | ✔ | — | — |
@@ -4076,7 +4114,7 @@ Sequences: `USAGE, SELECT` (so `nextval` works, `setval` does not).
 # Appendix D — Test inventory (generated from the test suite)
 
 
-*Generated by `scripts/handbook/generate_reference.py` from the test sources and `pytest --collect-only`. **1485 test cases** in 63 files. Do not edit by hand.*
+*Generated by `scripts/handbook/generate_reference.py` from the test sources and `pytest --collect-only`. **1542 test cases** in 66 files. Do not edit by hand.*
 
 A *case* is one execution: a parametrized test function contributes one case per parameter set.
 
@@ -4190,7 +4228,7 @@ Hash-chained audit log: appends link correctly, verification detects edits and d
 | `test_verification_detects_a_deleted_row` | 1 | verification detects a deleted row |
 | `test_canonical_json_is_order_independent_and_refuses_floats` | 1 | canonical json is order independent and refuses floats |
 
-## `test_auth_passwords.py` (54 cases)
+## `test_auth_passwords.py` (55 cases)
 
 Production sign-in: password hashing and policy, login, lockout, revocation, forced password change, admin user management and the operator CLI (migration 0003, owner decision 2026-11-21).
 
@@ -4219,7 +4257,7 @@ Production sign-in: password hashing and policy, login, lockout, revocation, for
 | `test_forced_password_change_blocks_everything_else` | 1 | forced password change blocks everything else |
 | `test_auth_config_reports_methods` | 1 | auth config reports methods |
 | `test_production_has_password_login_and_no_dev_token` | 1 | production has password login and no dev token |
-| `test_production_refuses_placeholder_secrets` | 3 | production refuses placeholder secrets |
+| `test_production_refuses_placeholder_secrets` | 4 | production refuses placeholder secrets |
 | `test_admin_creates_a_user_who_must_change_the_password` | 1 | admin creates a user who must change the password |
 | `test_admin_create_refusals` | 4 | admin create refusals |
 | `test_only_admins_manage_users` | 1 | only admins manage users |
@@ -4482,13 +4520,13 @@ Config C graph: every conditional edge, approval pause/resume across a restart, 
 | `test_crash_between_request_and_process_resumes_from_the_checkpoint` | 1 | crash between request and process resumes from the checkpoint |
 | `test_invalid_output_twice_falls_back_to_the_rule_parser_in_the_graph` | 1 | invalid output twice falls back to the rule parser in the graph |
 
-## `test_constraints.py` (100 cases)
+## `test_constraints.py` (103 cases)
 
 Every database constraint rejects what it is supposed to reject.
 
 | Test function | Cases | What it proves |
 |---|---:|---|
-| `test_check_constraint_rejects_violation` | 76 | check constraint rejects violation |
+| `test_check_constraint_rejects_violation` | 78 | check constraint rejects violation |
 | `test_one_open_lead_per_company_and_product` | 1 | one open lead per company and product |
 | `test_one_live_quote_per_opportunity` | 1 | one live quote per opportunity |
 | `test_one_replacement_order_per_ticket` | 1 | one replacement order per ticket |
@@ -4497,6 +4535,7 @@ Every database constraint rejects what it is supposed to reject.
 | `test_one_pending_approval_per_action_and_payload` | 1 | one pending approval per action and payload |
 | `test_one_open_escalation_per_issue` | 1 | one open escalation per issue |
 | `test_one_successful_tool_execution_per_idempotency_key` | 1 | one successful tool execution per idempotency key |
+| `test_an_external_invoice_number_is_imported_once` | 1 | an external invoice number is imported once |
 | `test_one_invoice_per_order` | 1 | one invoice per order |
 | `test_one_order_per_quote` | 1 | one order per quote |
 | `test_bank_payment_reference_is_unique` | 1 | bank payment reference is unique |
@@ -4512,7 +4551,7 @@ Every database constraint rejects what it is supposed to reject.
 | `test_unknown_enum_value_is_rejected_by_the_database` | 3 | unknown enum value is rejected by the database |
 | `test_every_check_and_partial_unique_has_a_case` | 1 | every check and partial unique has a case |
 
-**The 76 CHECK constraints covered by `test_check_constraint_rejects_violation`, one case each:** `ck_users_email_lowercase`, `ck_users_failed_logins_nonnegative`, `ck_users_token_version_nonnegative`, `ck_rate_limit_buckets_count_positive`, `ck_users_system_has_no_password`, `ck_companies_domain_lowercase`, `ck_contacts_email_lowercase`, `ck_products_unit_price_positive`, `ck_leads_quantity_positive`, `ck_leads_budget_nonnegative`, `ck_leads_score_range`, `ck_opportunities_expected_value_nonnegative`, `ck_quotes_currency_inr`, `ck_quotes_revision_positive`, `ck_quotes_discount_pct_range`, `ck_quotes_tax_rate_range`, `ck_quotes_amounts_nonnegative`, `ck_quotes_discount_le_subtotal`, `ck_quotes_total_arithmetic`, `ck_quote_lines_quantity_positive`, `ck_quote_lines_unit_price_positive`, `ck_quote_lines_line_total_arithmetic`, `ck_customers_payment_terms_set`, `ck_orders_currency_inr`, `ck_orders_amounts_nonnegative`, `ck_orders_total_arithmetic`, `ck_orders_replacement_shape`, `ck_orders_standard_shape`, `ck_orders_delivered_has_timestamp`, `ck_order_lines_quantity_positive`, `ck_order_lines_unit_price_nonnegative`, `ck_order_lines_line_total_arithmetic`, `ck_support_tickets_description_length`, `ck_support_tickets_resolved_has_resolution`, `ck_invoices_currency_inr`, `ck_invoices_total_arithmetic`, `ck_invoices_total_positive`, `ck_invoices_amounts_nonnegative`, `ck_invoices_refunded_le_paid`, `ck_invoices_settlement_le_total`, `ck_invoices_due_after_issue`, `ck_invoices_status_matches_amounts`, `ck_payments_currency_inr`, `ck_payments_amount_positive`, `ck_payments_allocated_within_amount`, `ck_payments_status_matches_allocation`, `ck_payment_allocations_amount_positive`, `ck_credit_notes_currency_inr`, `ck_credit_notes_amount_positive`, `ck_refund_requests_currency_inr`, `ck_refund_requests_amount_positive`, `ck_refund_requests_processed_has_gateway_ref`, `ck_sim_gateway_payouts_amount_positive`, `ck_refund_payouts_amount_positive`, `ck_notifications_attempts_nonnegative`, `ck_notifications_sent_has_timestamp`, `ck_business_policies_version_positive`, `ck_approval_requests_payload_hash_sha256`, `ck_approval_requests_not_self_approved`, `ck_approval_requests_decided_has_decider`, `ck_approval_requests_executed_has_timestamp`, `ck_approval_requests_amount_positive`, `ck_escalations_resolved_has_resolver`, `ck_workflow_runs_request_hash_sha256`, `ck_workflow_runs_request_text_length`, `ck_workflow_runs_finished_after_started`, `ck_workflow_runs_terminal_has_finished_at`, `ck_workflow_steps_attempt_positive`, `ck_tool_executions_args_hash_sha256`, `ck_tool_executions_attempt_positive`, `ck_llm_calls_tokens_nonnegative`, `ck_llm_calls_latency_nonnegative`, `ck_domain_events_attempts_nonnegative`, `ck_domain_events_processed_has_timestamp`, `ck_audit_logs_row_hash_sha256`, `ck_audit_logs_prev_hash_sha256`.
+**The 78 CHECK constraints covered by `test_check_constraint_rejects_violation`, one case each:** `ck_users_email_lowercase`, `ck_users_failed_logins_nonnegative`, `ck_users_token_version_nonnegative`, `ck_rate_limit_buckets_count_positive`, `ck_users_system_has_no_password`, `ck_invoices_kind_matches_order`, `ck_users_mfa_enabled_has_nonce`, `ck_companies_domain_lowercase`, `ck_contacts_email_lowercase`, `ck_products_unit_price_positive`, `ck_leads_quantity_positive`, `ck_leads_budget_nonnegative`, `ck_leads_score_range`, `ck_opportunities_expected_value_nonnegative`, `ck_quotes_currency_inr`, `ck_quotes_revision_positive`, `ck_quotes_discount_pct_range`, `ck_quotes_tax_rate_range`, `ck_quotes_amounts_nonnegative`, `ck_quotes_discount_le_subtotal`, `ck_quotes_total_arithmetic`, `ck_quote_lines_quantity_positive`, `ck_quote_lines_unit_price_positive`, `ck_quote_lines_line_total_arithmetic`, `ck_customers_payment_terms_set`, `ck_orders_currency_inr`, `ck_orders_amounts_nonnegative`, `ck_orders_total_arithmetic`, `ck_orders_replacement_shape`, `ck_orders_standard_shape`, `ck_orders_delivered_has_timestamp`, `ck_order_lines_quantity_positive`, `ck_order_lines_unit_price_nonnegative`, `ck_order_lines_line_total_arithmetic`, `ck_support_tickets_description_length`, `ck_support_tickets_resolved_has_resolution`, `ck_invoices_currency_inr`, `ck_invoices_total_arithmetic`, `ck_invoices_total_positive`, `ck_invoices_amounts_nonnegative`, `ck_invoices_refunded_le_paid`, `ck_invoices_settlement_le_total`, `ck_invoices_due_after_issue`, `ck_invoices_status_matches_amounts`, `ck_payments_currency_inr`, `ck_payments_amount_positive`, `ck_payments_allocated_within_amount`, `ck_payments_status_matches_allocation`, `ck_payment_allocations_amount_positive`, `ck_credit_notes_currency_inr`, `ck_credit_notes_amount_positive`, `ck_refund_requests_currency_inr`, `ck_refund_requests_amount_positive`, `ck_refund_requests_processed_has_gateway_ref`, `ck_sim_gateway_payouts_amount_positive`, `ck_refund_payouts_amount_positive`, `ck_notifications_attempts_nonnegative`, `ck_notifications_sent_has_timestamp`, `ck_business_policies_version_positive`, `ck_approval_requests_payload_hash_sha256`, `ck_approval_requests_not_self_approved`, `ck_approval_requests_decided_has_decider`, `ck_approval_requests_executed_has_timestamp`, `ck_approval_requests_amount_positive`, `ck_escalations_resolved_has_resolver`, `ck_workflow_runs_request_hash_sha256`, `ck_workflow_runs_request_text_length`, `ck_workflow_runs_finished_after_started`, `ck_workflow_runs_terminal_has_finished_at`, `ck_workflow_steps_attempt_positive`, `ck_tool_executions_args_hash_sha256`, `ck_tool_executions_attempt_positive`, `ck_llm_calls_tokens_nonnegative`, `ck_llm_calls_latency_nonnegative`, `ck_domain_events_attempts_nonnegative`, `ck_domain_events_processed_has_timestamp`, `ck_audit_logs_row_hash_sha256`, `ck_audit_logs_prev_hash_sha256`.
 
 ## `test_cross_workflow.py` (1 cases)
 
@@ -4640,7 +4679,7 @@ Phase 10 audit: every headline benchmark number in the docs comes from a report 
 | `test_sal_040_sensitivity_figures` | 1 | Without held-out SAL-040 (unpassable since the D7 rule), as disclosed in 06 and Ch. 12. |
 | `test_the_documents_exist` | 1 | the documents exist |
 
-## `test_health.py` (12 cases)
+## `test_health.py` (14 cases)
 
 Health checks and alerting (Phase 12, gap P7): each check with injected time and disk, alerts fire once and recover once, repeats wait 6 h, webhooks and pings never crash the worker.
 
@@ -4649,11 +4688,13 @@ Health checks and alerting (Phase 12, gap P7): each check with injected time and
 | `test_worker_heartbeat` | 1 | worker heartbeat |
 | `test_backup_checks` | 1 | backup checks |
 | `test_a_fresh_install_without_a_backup_is_not_an_alarm_yet` | 1 | a fresh install without a backup is not an alarm yet |
+| `test_offsite_checks` | 1 | offsite checks |
 | `test_outbox_checks` | 1 | outbox checks |
 | `test_email_checks` | 1 | email checks |
 | `test_disk_check` | 1 | disk check |
 | `test_an_alert_fires_once_repeats_after_six_hours_and_resolves_once` | 1 | an alert fires once repeats after six hours and resolves once |
 | `test_the_ping_and_the_backup_ping` | 1 | the ping and the backup ping |
+| `test_the_backup_ping_waits_for_the_offsite_copy` | 1 | the backup ping waits for the offsite copy |
 | `test_an_unreachable_monitor_is_survived` | 1 | an unreachable monitor is survived |
 | `test_run_checks_lists_everything` | 1 | run checks lists everything |
 | `test_system_page_is_for_admins` | 2 | system page is for admins |
@@ -4819,6 +4860,28 @@ Phase 11 (gap P1): master data through the API, and a sale on a catalog the busi
 | `test_ticket_list_names_the_company` | 1 | ticket list names the company |
 | `test_metrics_report_runs_by_day` | 1 | metrics report runs by day |
 
+## `test_mfa.py` (20 cases)
+
+Two-step sign-in (Phase 13, gap P11): RFC 6238 codes, a derived secret that is never stored, replay and lockout protection, recovery codes, the set-up gate for approvers and admins, and the admin reset. Every flow leaves an audit chain that still verifies.
+
+| Test function | Cases | What it proves |
+|---|---:|---|
+| `test_totp_matches_the_rfc_6238_test_vectors` | 6 | totp matches the rfc 6238 test vectors |
+| `test_the_secret_is_derived_never_stored` | 1 | the secret is derived never stored |
+| `test_enrol_then_sign_in_with_a_code` | 1 | enrol then sign in with a code |
+| `test_wrong_codes_lock_the_account_and_the_password_cannot_reset_the_count` | 1 | wrong codes lock the account and the password cannot reset the count |
+| `test_a_recovery_code_works_once` | 1 | a recovery code works once |
+| `test_new_recovery_codes_revoke_the_old_set` | 1 | new recovery codes revoke the old set |
+| `test_a_ticket_is_not_a_session_and_dies_with_the_token_version` | 1 | a ticket is not a session and dies with the token version |
+| `test_accounts_without_mfa_sign_in_as_before` | 1 | accounts without mfa sign in as before |
+| `test_approvers_can_do_nothing_until_they_enrol` | 1 | approvers can do nothing until they enrol |
+| `test_a_new_approver_changes_the_temporary_password_then_sets_up_mfa` | 1 | Regression (CI run 46128308205): the two gates must not refuse each other's route. |
+| `test_roles_that_need_not_use_mfa_are_not_gated` | 1 | roles that need not use mfa are not gated |
+| `test_only_optional_users_may_turn_it_off` | 1 | only optional users may turn it off |
+| `test_production_requires_approvers_and_admins_by_default` | 1 | production requires approvers and admins by default |
+| `test_an_admin_resets_a_lost_phone` | 1 | an admin resets a lost phone |
+| `test_the_server_cli_reset_works_without_an_admin` | 1 | the server cli reset works without an admin |
+
 ## `test_migrations.py` (3 cases)
 
 Migrations: reversible, and in sync with the ORM models.
@@ -4862,6 +4925,19 @@ Phase 7 observability: JSON log lines with request_id / run_id / tool, a structu
 | `test_metrics_summary_counts_what_happened` | 1 | metrics summary counts what happened |
 | `test_metrics_summary_is_for_auditors_only` | 1 | metrics summary is for auditors only |
 | `test_key_value_secrets_inside_a_string_are_masked` | 4 | key value secrets inside a string are masked |
+
+## `test_opening_balances.py` (11 cases)
+
+Opening balances (Phase 13, P1 remainder): invoices still open in Tally/Zoho at go-live are imported for the amount left to collect, all or nothing; payments match them (also by the accounting software's number in a memo); refunds and credit notes stay in the accounting software.
+
+| Test function | Cases | What it proves |
+|---|---:|---|
+| `test_an_open_invoice_is_imported_for_what_is_left_to_collect` | 1 | an open invoice is imported for what is left to collect |
+| `test_every_problem_is_reported_and_nothing_is_written` | 6 | every problem is reported and nothing is written |
+| `test_duplicates_in_the_file_and_already_imported_are_refused` | 1 | duplicates in the file and already imported are refused |
+| `test_a_payment_naming_the_external_number_settles_it` | 1 | a payment naming the external number settles it |
+| `test_refunds_and_credit_notes_stay_in_the_accounting_software` | 1 | refunds and credit notes stay in the accounting software |
+| `test_the_import_api_previews_then_imports_for_finance_managers` | 1 | the import api previews then imports for finance managers |
 
 ## `test_outbox.py` (6 cases)
 
@@ -5008,6 +5084,20 @@ Invoice reconciliation, the stuck-payout reconciler, and the worker tick.
 | `test_fresh_processing_refunds_are_left_alone` | 1 | fresh processing refunds are left alone |
 | `test_worker_tick_with_nothing_to_do` | 1 | worker tick with nothing to do |
 
+## `test_retention.py` (7 cases)
+
+Data retention and erasure (Phase 13, gap P10; India's DPDP Act 2023).
+
+| Test function | Cases | What it proves |
+|---|---:|---|
+| `test_every_text_column_is_classified` | 1 | every text column is classified |
+| `test_erasure_finds_the_contact_everywhere_and_spares_a_similar_name` | 1 | erasure finds the contact everywhere and spares a similar name |
+| `test_erasure_through_the_api_is_for_admins_and_audited` | 1 | erasure through the api is for admins and audited |
+| `test_new_audit_rows_carry_no_contact_names` | 1 | new audit rows carry no contact names |
+| `test_retention_clears_old_text_and_nothing_younger` | 1 | retention clears old text and nothing younger |
+| `test_retention_refuses_too_short_periods_and_is_owner_only` | 1 | retention refuses too short periods and is owner only |
+| `test_contacts_model_knows_erased_at` | 1 | contacts model knows erased at |
+
 ## `test_retrieval.py` (20 cases)
 
 Policy prose retrieval: chunking, ingestion, search modes, metrics, prose/policy consistency.
@@ -5035,15 +5125,15 @@ Policy prose retrieval: chunking, ingestion, search modes, metrics, prose/policy
 | `test_inr_formatting` | 1 | inr formatting |
 | `test_prose_numbers_match_policies` | 1 | Every number the prose states must equal the active structured policy value. |
 
-## `test_route_security.py` (114 cases)
+## `test_route_security.py` (127 cases)
 
 Phase 10 audit: every API route's authentication and authorization, checked against a table.
 
 | Test function | Cases | What it proves |
 |---|---:|---|
 | `test_every_route_is_classified` | 1 | every route is classified |
-| `test_no_token_or_a_bad_token_is_refused` | 66 | no token or a bad token is refused |
-| `test_a_role_without_the_permission_is_refused` | 41 | a role without the permission is refused |
+| `test_no_token_or_a_bad_token_is_refused` | 75 | no token or a bad token is refused |
+| `test_a_role_without_the_permission_is_refused` | 45 | a role without the permission is refused |
 | `test_an_approval_is_visible_only_to_requester_decider_or_auditor` | 5 | an approval is visible only to requester decider or auditor |
 | `test_a_run_is_visible_only_to_its_requester_or_an_auditor` | 1 | a run is visible only to its requester or an auditor |
 
@@ -6393,6 +6483,28 @@ B held-out started 11:51:51.
 - **2026-11-28 09:14:31 Checks of steps 3b-5 (partial; ORION gave the host 09:09, took it back by 09:14 for a T2 SITL re-run of ~1-1.5 h on cores 0-7; nothing written to /mnt/d, which is full: mypy cache in the scratchpad, venv binaries called directly with no uv sync, PYTHONDONTWRITEBYTECODE, pytest -p no:cacheprovider).** ruff: 9 findings fixed (import order, unused noqa, long lines; `CONFIRM` constant in test_password_reset); mypy --strict: 1 fixed (`response.status` is Any in alerts.http_post); import contracts 7 kept. pytest 09:10:44-09:12:13: **1474 passed, 4 failed, 7 skipped**: readyz revision 0006->0007 and table counts 33->35 (test_api, test_migrations, test_privileges: expected, updated); test_ui_contract (OpenAPI document must be regenerated: `make frontend-types`, not yet run); test_health alert test failed only in the full run: test_entry_points runs `python -m app.worker --once` against the test DB, tick 0 runs the real health checks, this machine's / is 94% full so the disk check fires and commits a 'disk' alert + emails; the test now uses its own key and counts only its own emails. **Still to run when ORION sends host free:** make frontend-types, pytest again, tsc + Vitest, bench-validate + A dev, then commit steps 3b-5.
 - **2026-11-28 09:21:53 Steps 3b-5 checked and committed (`82a500f`).** With the owner's OK (and ORION's terms: its T2 SITL holds cores 0-7), everything ran with `taskset -c 8-11 nice -n 19`, and our PostgreSQL server (postmaster 52480 + children) was pinned to 8-11 with `taskset -a -p` (restore to 0-11 after ORION's host free). `make frontend-types` (openapi.json + schema.ts regenerated); tsc clean; Vitest **46/46** (09:15:31-09:15:43); vite build OK; pytest 09:15:54-09:17:48 **1478 passed, 7 skipped**; ruff, mypy, contracts 7/7. A `tsc -b` leftover (`frontend/tsconfig.tsbuildinfo`) was deleted, not committed. `uv lock --check` not run (it would write uv's cache on the full D:); CI uses `uv sync --frozen` and the hand edit is the project version line only. Benchmark on `82a500f`: validate 09:18:36-09:19:48 **179/180** (SAL-040 only, as disclosed; the leftover DB `flowops_bench_run_11925_26` is the old one from 2026-11-21); Config A dev 09:21:11-09:21:42 **59/59** (`20261128-0921-A-dev`). The e2e changes (Mailpit email, password reset) are not run locally: CI's production job runs them. Next: step 6 rest (handbook Ch. 11/13/14/15/17/18 + Start-here, README, gap report), push + CI (confirms the Mailpit tag), PR #4.
 - **2026-11-28 09:22:45 Pushed** `phase-12-payouts-notifications` (first push of the branch; through `a5300c4`) and dispatched CI run **46104904018** (first run with Mailpit + the email and password-reset e2e). Writing step 6 docs meanwhile.
+- **2026-11-28 09:31:31 CI run 46104904018 (on `a5300c4`):** backend, frontend, docker, handbook, security green; production job: Mailpit step OK (image tag `axllent/mailpit:v1.21.8` confirmed), backup heartbeat assertion OK, browser tests 18 passed incl. the refund email to the analyst, **1 failed**: the reset test reached the success screen but `getByText("Password changed")` matched both the alert title and the server's message ("Password changed. Sign in…"), a Playwright strict-mode violation; fixed with `exact: true`. **Step 6 docs written:** handbook Ch. 11 §11.8 manual payouts (+ Figure 11.4), Ch. 13 §13.13 heartbeats/checks/alerts (+ Figure 13.4, redrawn once because edges crossed) and §13.14 email outbox, Ch. 14 §14.10 password reset + email content rules, Ch. 15 §15.13 Phase 12 screens, Ch. 17 production table + CI email checks, Ch. 18 limitations/resolved, Ch. 1 status rows, Start-here edition after Phase 12; 6 interview questions added (2 each in Ch. 11, 14; 3 in Ch. 13); priorities for the new sections; README (1.1.0, status, limits); gap report P2/P5/P7 Fixed. Corrected while writing: `refund_payouts` is not insert-only (migration 0005 grants UPDATE on `reference` for the audited correction). `make handbook` 09:29:54-09:30:22 (cores 8-11): **QA 0**, copied to ~/Downloads/FlowOps-Handbook (first two builds stopped on Mermaid parse errors: `;` is a statement separator in sequence diagrams).
+- **2026-11-28 09:41:46 CI 46105703217 on `ea8c204`: ALL GREEN** (backend, frontend, docker, handbook, security, production 6m38s incl. Mailpit refund email + password reset from the emailed link). Pushing `402f282` (screenshots of reset pages + System health) and `3a3da49` (CHANGELOG backup fix).
+- **2026-11-28 09:53:38 CI 46106399480 on `a470bb2`: ALL GREEN** (production 6m40s incl. the new System health test). Screenshots from the CI artifact reviewed: sale-07 record payout and sale-08 refund paid (clean; nits: native date input shows the runner's US format, payout drawer wider than the processed drawer), sale-09 reset link sent, sale-10 choose a new password, sale-11 System health on the live stack (all checks OK, email via mailpit, version 1.1.0; 'No backup has run yet' because the browser tests run before CI's backup step). **PR opened: https://github.com/aryangandhi001/flowops-ai/pull/11** (number 11, not 4: Dependabot PRs took 4-10). Owner merges; after merge + owner OK: date CHANGELOG 1.1.0 and tag v1.1.0. Local `main` ref is stale (remote main = `f928ebb`); the PR base is the remote. PostgreSQL still pinned to cores 8-11 until ORION's host free.
+- 2026-11-28 10:11:30 ORION "host free" (T2 SITL ended 10:10): PostgreSQL affinity restored to 0-11 (postmaster 52480 + children); acked. ORION needs D: (7.2 GB free) for a package build + clean room later today: keep writing nothing to /mnt/d; it will name the cores it needs.
+- **2026-11-28 12:34:49 Owner chose "Merge + tag v1.1.0".** CHANGELOG [1.1.0] dated 2026-11-28; test_version 2 passed. Differs from CI-tested `a470bb2` only in CHANGELOG/DEVLOG/PROGRESS. Next: `git push origin <this commit>:main` (fast-forward from `f928ebb`), annotated tag `v1.1.0` on it, push the tag.
+- **2026-11-28 12:35:39 PR #11 MERGED and v1.1.0 TAGGED** (owner chose "Merge + tag v1.1.0"). `git push origin b53b827:main` 12:35:00 (fast-forward `f928ebb..b53b827`; differs from CI-tested `a470bb2` only in CHANGELOG/DEVLOG/PROGRESS); GitHub shows PR #11 MERGED 2026-11-28T07:05:00Z. Annotated tag `v1.1.0` on `b53b827`, pushed. Local `main` ref moved to `b53b827`. CI on main: run 46119541067 (push, in progress). **Phase 12 released.** Next (owner): server + domain install, SMTP account, two healthchecks.io checks, off-server backups; then the remaining gaps (P10 retention/erasure, P11 MFA, opening balances, P13 off-site backups) as a Phase 13 plan when the owner asks.
+- 2026-11-28 12:43:18 CI on main (run 46119541067, push of `b53b827` = v1.1.0): **all six jobs green** (production 6m40s).
+- 2026-11-28 12:57:09 ORION clean room started ~12:58 on CPUs 4-7 (nice 19, ~5 h): FlowOps stays off 4-7, anything on 0-3/8-11 at nice 19, nothing written to /mnt/d (5 GB free). Acked; FlowOps idle.
+
+### 2026-11-28: Phase 13 planning (branch `phase-13-mfa-offsite-retention`)
+
+- **2026-11-28 13:37:04 Owner: "use any of [cores 0-3, 8-11] and resume".** Phase 13 = the remaining gaps. Owner decisions (asked in session): **MFA required for approvers + admins** (admin, finance_manager, sales_manager; optional for others); **off-site backups to any S3-compatible storage** (provider chosen at install; encrypted before upload); **retention: typed requests, tool results and AI outputs cleared after 1 year, email bodies after 90 days, business records and the audit trail kept 8 years; admins can erase one contact on request**; **opening balances: CSV import of invoices already open in Tally/Zoho** (payments allowed, refunds not). Findings that shape the plan: audit `changes` are hashed but already pass `redact()` (emails, phones masked; contact names are not); the benchmark reads audit rows only for existence; TOTP can be built on the standard library (no new Python dependency: D: is full, so no uv sync today); `invoices.order_id` is NOT NULL UNIQUE (opening balances need a schema change and a benchmark declaration first); the backup container has no internet (off-site upload needs its own service). Writing `docs/reports/phase-13-plan.md`.
+- **2026-11-28 13:38:17 Phase 13 plan written** (`docs/reports/phase-13-plan.md`): step 1 MFA backend (derived TOTP secret, only a nonce stored; FLOWOPS_MFA_KEY; ticket-based sign-in; gate for admin/finance_manager/sales_manager; approvals need otp in amr; recovery codes; admin reset + CLI), step 2 MFA UI + smoke/e2e, step 3 off-site backups (rclone crypt to S3-compatible, offsite service, heartbeat + check, restore --from-offsite, MinIO in CI), step 4 retention (owner-only SQL function nightly from backup.sh) + erase contact (SECURITY DEFINER, audit chain untouched, contact names masked in new audit rows), step 5 opening balances (declaration first; invoices.kind, nullable order_id, external_number; CSV import; refunds refused), step 6 docs + 1.2.0 + PR. Waiting for the owner's approval before any code.
+- **2026-11-28 13:53:36 Owner approved the Phase 13 plan** ("Approve, start step 1"). Starting step 1 (MFA backend). Host: ORION clean room on CPUs 4-7; FlowOps uses `taskset -c 0-3,8-11 nice -n 19`, nothing on /mnt/d.
+- **2026-11-28 13:55:48 In flight (uncommitted, NOT run; usage limit reached):** step 1 started. Written: `core/config.py` (`mfa_key`, `mfa_required_roles`, `MFA_DEFAULT_ROLES` admin/finance_manager/sales_manager in prod only, `mfa_roles`, `mfa_key_bytes` with a dev fallback from the JWT secret, prod refuses a missing/short FLOWOPS_MFA_KEY); `models/identity.py` (users.mfa_nonce/mfa_enabled_at/mfa_last_step + CHECK; `MfaRecoveryCode` with used_at/revoked_at; not yet exported in models/__init__). Design change from the plan (same guarantee): no `amr` claim; enabling MFA bumps token_version and the gate blocks required roles until enrolled. **Still to write for step 1:** migration 0008, `services/identity/mfa.py` (RFC 6238 TOTP, ±1 step, replay guard, lockout via failed_logins, enrol begin/confirm with 10 recovery codes, disable, admin reset), ticket JWT (aud/typ mfa; decode_access_token must reject it), routes (login returns ticket when MFA on; /auth/mfa/verify public + LOGIN_LIKE; setup/confirm/recovery-codes/disable; /admin/users/{id}/reset-mfa), MfaSetupRequiredError gate in deps, UserRead/AdminUserRow mfa fields, CLI reset-mfa, install.sh adds missing FLOWOPS_MFA_KEY, compose/env.example, tests/test_mfa.py. Do not push before step 2 (prod_smoke + e2e need MFA enrolment or CI breaks). Host: ORION clean room on CPUs 4-7 (~13:00-18:00): use taskset -c 0-3,8-11 nice -n 19; nothing on /mnt/d.
+- **2026-11-28 14:15:50 Step 1 DONE (`d22c21b`, local, not pushed):** MFA backend. Derived TOTP secret (HMAC-SHA256 of FLOWOPS_MFA_KEY + user id + nonce; only the nonce is stored), migration 0008, ticket-based sign-in (`/auth/mfa/verify`, sign-in bucket), set-up/confirm (10 recovery codes, token_version bump)/recovery-codes/disable, admin + CLI reset, gate MFA_SETUP_REQUIRED for Settings.mfa_roles (prod default admin/finance_manager/sales_manager; dev/test none), prod refuses a missing FLOWOPS_MFA_KEY, install.sh adds missing secrets on re-run (checked in the scratchpad: missing/empty -> added, mode 600; set -> unchanged). Found and fixed while writing: a correct password reset `failed_logins`, so an attacker with the password could alternate password and code guesses and never be locked out; for MFA accounts only the code step now resets it. Found by the full suite: the replay test depended on the wall clock (a 30 s boundary passed); it now uses the recorded step (3 runs green). Checks: ruff, mypy (174 files), contracts 7/7, pytest **1506 passed** / 7 skipped (14:10:40-14:12:31, then the fixed test x3), tsc, Vitest 46/46. Benchmark on `d22c21b`: validate 14:13:57-14:15:06 **179/180** (SAL-040 only), Config A dev 14:15:06-14:15:34 **59/59** (`20261128-1415-A-dev`). Not pushed: CI's production smoke and browser tests sign in as the admin, who now must enrol (step 2 adds that). Next: step 2 (MFA screens, prod_smoke + Playwright enrolment with computed TOTP).
+- **2026-11-28 14:24:01 Step 2 written and committed (`2aee122`); branch pushed (first push; through `2aee122`), CI run 46127918252 dispatched.** Dashboard: sign-in code step (code or recovery code), forced set-up for required roles (QR drawn as SVG elements for the CSP, qrcode-generator 2.0.4 pinned, no deps, lazy chunk 21 kB; key as text; confirm; recovery codes with copy/download + saved check), Account 'Password and sign-in' with the MFA card, Users MFA pills + Reset two-step. npm install used NPM_CONFIG_CACHE in the scratchpad (nothing on D:). Main bundle 518 kB -> 498 kB after lazy-loading the QR code (back under Vite's 500 kB warning). Vitest **49/49** (3 new), tsc, build. Smoke: admin gated -> enrols with computed TOTP -> old session revoked -> password gives a ticket -> wrong code 401 -> next code signs in; secret handed to Playwright (E2E_ADMIN_TOTP_SECRET); after the restore the admin login must answer mfa_required. Playwright: e2e/mfa.ts (Node TOTP cross-checked with Python and the RFC vector: 287082/081804), admins sign in with a code, the fresh-install test adds a finance manager who sets up MFA in the browser and signs in again with a code (screenshots sale-02a-d). Not run locally (needs the Docker production stack): CI is the check. Next: step 3 (off-site backups) while CI runs.
+- **2026-11-28 14:29:24 CI 46127918252 on `2aee122`:** backend, frontend, docker, handbook, security green; production job stopped in 9 s: `yaml: line 30, column 66: mapping values are not allowed` (my `${FLOWOPS_MFA_KEY:?...: ...}` error text contained ': '). Fixed alone in `850cc17` (compose validated with a YAML parser), pushed, CI **46128308205** dispatched. Step 3 (off-site) in the working tree meanwhile: deploy/offsite.sh + offsite.Dockerfile (rclone 1.68.2 + postgresql16-client), compose `offsite` service (read-only backups, internal+edge, hardened, idle until configured), env.example block, installer generates FLOWOPS_OFFSITE_PASSPHRASE (also added to existing .env on re-run), restore.sh --from-offsite, health check 'offsite' + backup ping waits for the off-site copy, System health row, tests (test_health 14), CI: rclone serve s3 stand-in, offsite now after backup-now, ciphertext check (RCLONE header, no PGDMP; a negated `!` check was replaced by an explicit if because set -e ignores negation), restore drill from the off-site copy.
+- **2026-11-28 14:37:31 CI 46128308205 on `850cc17`:** five jobs green; production: smoke incl. the new MFA checks PASSED, restore + 'admin asked for a code' PASSED, dashboard.spec admin sign-in with a computed code PASSED; first-sale's new finance-manager test FAILED: neither the set-up page nor the overview appeared after the password change. Cause (real bug): the password gate allowed only /auth/change-password and the MFA gate then refused that route, so a new approver was deadlocked. Fixed in `20e7b66` (one gate at a time; regression test `test_a_new_approver_changes_the_temporary_password_then_sets_up_mfa`); pushed with step 3 (`0920d38`), CI **46128957452** dispatched. Step 4 in the working tree: migration 0009 (contacts.erased_at; flowops_apply_retention owner-only; flowops_erase_contact SECURITY DEFINER with whole-value regex, 25 scrubbed columns), audit rows mask full_name/contact_name (not tool args: the benchmark grader compares create_lead's contact_name), services/privacy/erasure.py + POST /contacts/{id}/erase (admins), backup.sh runs retention nightly and records heartbeat 'retention', compose/env.example retention settings.
+- **2026-11-28 14:43:07 CI 46128957452 on `20e7b66`:** production job reached the off-site step and failed: 'offsite: no finished backup yet' right after a backup. Cause: install.sh's `umask 077` stays in force after its first block, so deploy/backups is 0700 owned by the installing user (the CI runner); root with all capabilities dropped cannot list it. Fixed alone in `f02bc47` (offsite service cap_add DAC_READ_SEARCH only; restore --from-offsite's one-off download --cap-add DAC_OVERRIDE), CI **46129398404** dispatched. Step 4 meanwhile: tests/test_retention.py 7 passed (meta-test classifies all 160+ text/JSON columns; erasure everywhere + similar name spared; API admins-only + audited, chain verifies; new audit rows carry no names; retention clears only finished runs older than a year; too-short refused; owner-only), System health shows the nightly clean-up, Customers: Erase personal data (admins, typed name + reason) with an Erased pill, Vitest 50/50. Main bundle back under 500 kB by lazy-loading admin pages (Audit, Benchmark, System, Users): 387 kB.
+- **2026-11-28 14:52:16 CI 46129398404 on `f02bc47`: ALL GREEN** (production 7m35s): MFA smoke + browser (admin code sign-in, finance manager set-up in the browser + code sign-in), off-site copy recorded and stored as ciphertext, restore drill from the off-site copy. Steps 1-3 verified on the production stack. Step 5 written: benchmark declaration first (`c1b6f61`), migration 0010 (invoices.kind, nullable order_id + CHECK, external_number partial unique), services/finance/opening_balances.py (CSV rows -> invoices for the amount still to collect; design change from the plan: no 'opening allocation' payment row; importing the outstanding amount keeps every payment/allocation invariant unchanged), tool import_opening_invoices (customer.credit = finance managers + admins), preview/import routes, refunds/credit notes refuse opening balances, matcher recognises the external number in a memo, invoice lists outer-join orders and search the external number; Finance > Invoices: Import open invoices + Opening balance pill + drawer text; tests test_opening_balances.py (11) + constraint cases.
+- **2026-11-28 14:56:47 Steps 4 and 5 DONE** (`8b39bc7` retention/erasure, `0becbd5` opening balances). pytest 1534 passed (14:52:17-14:54:21 + route classification fix), Vitest 50, tsc, build (main bundle 389 kB). Benchmark on `0becbd5`: validate 14:54:57-14:56:08 **179/180** (SAL-040 only), Config A dev 14:56:08-14:56:39 **59/59** (`20261128-1456-A-dev`). Pushing, CI next; then step 6 (RUNBOOK, handbook, README, CHANGELOG 1.2.0, gap report, version, PR).
 
 
 # Appendix F — Handbook plan: phase-to-chapter map

@@ -343,7 +343,44 @@ permission `order.fulfil` (sales managers, support agents, admins), the owner's 
 letting the UTR be edited in place (no trail); accepting any amount (a typo pays the wrong sum and
 the books no longer agree); allowing the same UTR twice (one transfer "settles" two refunds).
 
-## 11.9 Interview questions for this chapter
+## 11.9 Opening balances: invoices that were open before FlowOps (Phase 13)
+
+**Status: Implemented · Tested** (2026-11-28, remainder of gap P1; `test_opening_balances.py`,
+11 tests).
+
+**The problem.** A business does not start on an empty ledger. On day one it has customers who
+still owe money on invoices issued months ago in Tally or Zoho. Before Phase 13, FlowOps could only
+track invoices for its own orders (`invoices.order_id` was required and unique), so those payments
+could not be recorded or matched.
+
+**The design.** Migration 0010 gives invoices a `kind`: `order` (every existing invoice) or
+`opening_balance`, a CHECK that only opening balances have no order, and `external_number` (the
+accounting software's number, unique when present). The human-only tool `import_opening_invoices`
+(permission `customer.credit`: finance managers and admins) takes a CSV, all or nothing, like the
+Phase 11 imports.
+
+**Import what is left to collect, not the history.** Each row has the original total and what the
+accounting software already received; FlowOps creates the invoice for `total - amount_paid`,
+unpaid. The plan first proposed importing the full total plus a synthetic "opening" payment for
+the received part; importing the outstanding amount gives the same result for the user and keeps
+every invariant about payments and allocations exactly as it was (a payment is always a real
+receipt, allocations always sum to `amount_paid`).
+
+| Rule | Why |
+|---|---|
+| The customer must already exist (company name or domain) | an invoice needs a billing customer; the Phase 11 customer import comes first |
+| Duplicate numbers in the file or already imported are refused | importing the same export twice must not double the receivables |
+| Nothing left to collect: refused | a fully paid invoice has nothing to track |
+| Due date from the row, or issue date + the customer's terms | many exports have no due date |
+| Dates as 2026-10-31, 31-10-2026, 31/10/2026; amounts with Indian grouping and ₹ | what Indian accounting exports contain |
+| Refunds and credit notes on an opening balance are refused | the tax documents live in the accounting software (owner decision P4), so corrections are made there |
+| The payment matcher also looks for the external number in a memo | customers quote the number on the invoice they received, e.g. "part payment TLY/2026/0412" |
+
+**Benchmark protection.** Declared in `heldout_declarations.md` before coding. Every existing and
+seeded invoice is kind `order`, the benchmark views join invoices to orders as before, and no
+scenario creates an opening balance; `bench-validate` 179/180 and Config A dev 59/59 afterwards.
+
+## 11.10 Interview questions for this chapter
 
 1. *Walk a refund from request to processed, naming each transaction boundary.* Request (commit);
    process: approval request (commit), then after approval approved→processing plus approval
@@ -371,3 +408,8 @@ the books no longer agree); allowing the same UTR twice (one transfer "settles" 
    INSERT and an UPDATE grant on the `reference` column only: the amount, method and date can never
    change and no row can be deleted. A wrong UTR is fixed by a finance manager through a separate
    audited action that requires a reason and keeps the old value in the audit row.
+9. *How do you bring a company's existing receivables into a new system without corrupting its
+   payment invariants?* Import each open invoice for the amount still owed, marked as an opening
+   balance with the old system's number, instead of inventing payments for what was already
+   received; corrections such as credit notes stay in the system that issued the tax document
+   (§11.9).

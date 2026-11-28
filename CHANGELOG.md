@@ -5,6 +5,52 @@ The newest entry must match `backend/app/__init__.py`, `pyproject.toml` and
 `frontend/package.json` (`backend/tests/test_version.py`). Each release is tagged `vX.Y.Z`;
 RUNBOOK §7 rolls back to the previous tag.
 
+## [1.2.0] — unreleased (Phase 13)
+
+Approvers sign in with a second factor, backups leave the server encrypted, personal data has a
+lifetime, and a business can bring its open invoices along.
+
+### Added
+- **Two-step sign-in (MFA)** with an authenticator app, required for admins, finance managers and
+  sales managers (optional for everyone else): QR set-up, ten one-time recovery codes, code step
+  at sign-in, admin "Reset two-step", server command `app.admin reset-mfa`. The secret is derived
+  from `FLOWOPS_MFA_KEY` and a per-enrolment nonce, never stored; codes cannot be replayed and
+  wrong codes count towards the lockout.
+- **Encrypted off-site backup copies** to any S3-compatible storage (AWS S3, Backblaze B2,
+  Cloudflare R2, Wasabi): a new `offsite` service encrypts each new backup on the server
+  (`FLOWOPS_OFFSITE_PASSPHRASE`), uploads, verifies and prunes it; System health alerts on a late
+  or failed copy; `restore.sh --from-offsite` restores from it.
+- **Data retention and erasure** (DPDP Act 2023): every night, free text older than a year (typed
+  requests, tool arguments and results, model outputs) and email bodies older than 90 days are
+  cleared; business records and the audit trail are kept. Admins can **erase a contact's personal
+  data** on request (name, email and phone replaced everywhere FlowOps holds free text; audited).
+- **Opening balances**: Finance › Invoices › Import open invoices brings in invoices still unpaid
+  in Tally/Zoho for the amount left to collect; payments match them, including by the accounting
+  software's number in a memo.
+
+### Changed
+- Migrations 0008-0010 (MFA columns and recovery codes; `contacts.erased_at` and the retention and
+  erasure functions; invoice `kind` and `external_number`, `order_id` nullable for opening
+  balances).
+- New audit rows mask contact names (emails and phones already were).
+- `install.sh` adds secrets that a new release needs to an existing `deploy/.env` (never changes
+  values already set). RUNBOOK sections 15-18.
+- Admin pages (Users, System health, Audit log, Benchmark) load on demand: smaller first load.
+
+### Fixed
+- A new approver account could neither change its temporary password nor set up MFA (each gate
+  refused the other's route); found by the fresh-install browser test before release.
+
+### Upgrade notes
+- Run `./deploy/install.sh` after checking out v1.2.0 (adds `FLOWOPS_MFA_KEY`, without which the
+  API does not start, and `FLOWOPS_OFFSITE_PASSPHRASE`). Admins, finance managers and sales
+  managers set up MFA at their next sign-in.
+
+### Benchmark
+- Declared before coding (`heldout_declarations.md`, 2026-11-28). `bench-validate` 179/180
+  (SAL-040 as disclosed) and Config A dev 59/59 after the steps that could touch it. No held-out
+  number changes.
+
 ## [1.1.0] — 2026-11-28 (Phase 12)
 
 Refunds move real money, people are told what needs them, and the server reports its own health.

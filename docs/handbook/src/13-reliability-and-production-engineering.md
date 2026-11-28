@@ -298,7 +298,7 @@ flowchart LR
 that finds no free slot **waits briefly** (2 s, so a burst is absorbed), then gets `503 OVERLOADED`.
 Waiting a little and then refusing is the point: queueing forever turns overload into timeouts for
 everyone, refusing at once turns every burst into errors. Liveness and readiness probes skip the
-guard, so a busy server is not restarted by its own health check (§13.15, question 5).
+guard, so a busy server is not restarted by its own health check (§13.16, question 5).
 
 **Timeouts at the database.** `get_engine` sets `pool_timeout` (5 s) and, for the application role
 only, PostgreSQL's `statement_timeout` (15 s); migrations run as the owner and are not limited.
@@ -447,7 +447,53 @@ reliable "was it new?" signal through the driver, so the code uses `RETURNING id
 time in a payout email used the wall clock instead of the planner's clock, which mattered on the
 demo's frozen business date.
 
-## 13.15 Interview questions for this chapter
+## 13.15 Off-site copies, and restoring from them (Phase 13)
+
+**Status: Implemented · Tested** (2026-11-28, gap P13; CI's production job uploads to an S3
+stand-in, checks the stored bytes are ciphertext and restores the database from the off-site copy).
+
+**Why.** A nightly backup on the same disk protects against mistakes, not against losing the
+server. The 3-2-1 rule (three copies, two media, one elsewhere) asks for a copy off the machine.
+
+**How** (`deploy/offsite.sh` in the `offsite` service: rclone 1.68.2 plus the PostgreSQL client):
+
+```mermaid
+flowchart LR
+  BK["backup service: pg_dump, verify"] --> D[("deploy/backups (read-only here)")]
+  D --> OS["offsite.sh: new finished dump?"]
+  OS -- "rclone crypt: encrypt on the server" --> S3[("S3-compatible bucket: ciphertext only")]
+  OS -- "cryptcheck: compare hashes" --> S3
+  OS -- "psql: offsite heartbeat ok / error" --> HB[("system_heartbeats")]
+  HB --> CK["check: copied within 3 h?"] --> AL["alerts (§13.13)"]
+  S3 -- "restore.sh --from-offsite: download, decrypt" --> R["the usual restore"]
+```
+
+*Figure 13.5 — Off-site copies: encrypted before they leave, checked, recorded, restorable.*
+
+* **Client-side encryption.** rclone's `crypt` layer encrypts each file with a key derived from
+  `FLOWOPS_OFFSITE_PASSPHRASE` before upload (file names stay readable: they are only timestamps).
+  The provider stores ciphertext; a leaked bucket key reveals nothing. The passphrase is the
+  single point of failure, so the installer generates it and the RUNBOOK says to keep it off the
+  server.
+* **Checked, not assumed.** After the upload, `rclone cryptcheck` encrypts the local file with the
+  remote file's nonce and compares hashes, so a truncated or corrupted upload is reported, not
+  recorded as done.
+* **Only a backup that is off-site counts.** The healthchecks.io backup ping waits for the
+  off-site copy, and the check "Off-site copies" alerts when a backup is not copied within 3
+  hours or an upload failed. Production without off-site configured shows a standing warning.
+* **No internet for the database.** The backup container stays on the internal network; only
+  the offsite service has outbound access, mounts the backups read-only, drops every Linux
+  capability but one (below) and records results as the owner role.
+
+**What CI found.** The first CI run reported "no finished backup yet" right after a backup. The
+installer's `umask 077` leaves `deploy/backups` at mode 0700, owned by whoever installed (the CI
+runner, or a non-root operator in the docker group); root with every capability dropped cannot
+list a directory it does not own. The service now gets exactly `DAC_READ_SEARCH` (read and list
+anything, write nothing), and the one-off download during a restore gets `DAC_OVERRIDE`. The CI
+check that the stored file is not a plain dump also had a bug: `! grep …` under `set -e` can
+never fail a step (bash ignores negated commands for `-e`), so it became an explicit `if`.
+
+## 13.16 Interview questions for this chapter
 
 1. *Why add jitter to exponential backoff?* Clients that failed at the same moment would otherwise
    retry at the same moments, synchronizing load spikes. Randomizing spreads them out.
@@ -490,3 +536,8 @@ demo's frozen business date.
 12. *How can a planner that runs every 15 s create each email exactly once?* Give every message a
     deterministic key (event + record + recipient) with a unique constraint and insert with
     `ON CONFLICT DO NOTHING RETURNING id`: a repeat finds the key and inserts nothing (§13.14).
+13. *Why encrypt backups before uploading them, when the storage provider encrypts at rest?*
+    Provider-side encryption protects against stolen disks at the provider; anyone with the
+    bucket's access key still reads plaintext. Encrypting on the server means the provider and a
+    leaked key only ever see ciphertext; the price is that the passphrase must be kept safe
+    elsewhere (§13.15).

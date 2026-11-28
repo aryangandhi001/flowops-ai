@@ -267,7 +267,107 @@ work (for example, queueing every request) is listed in Chapter 18.
   and the right role to open;
 - **escaped HTML**: customer-authored text cannot inject markup or links into the HTML part.
 
-## 14.11 Interview questions for this chapter
+## 14.11 Two-step sign-in: TOTP, a secret that is never stored, two gates (Phase 13)
+
+**Status: Implemented · Tested** (2026-11-28, gap P11; `test_mfa.py`, 20 tests; CI enrols the
+admin through the API and a finance manager in a real browser on the production stack).
+
+**Who must use it.** Admins (they manage users), finance managers (refunds, credit notes) and
+sales managers (discounts): the people whose account, if stolen, moves money or grants access.
+Everyone else may turn it on. In development and tests nobody is required, unless a test sets
+`mfa_required_roles`, so the seed world's development sign-in keeps working.
+
+**How TOTP works** (RFC 6238, `app/services/identity/mfa.py`, standard library only). The phone
+and the server share a secret `K`. Every 30 seconds both compute `T = floor(unix_time / 30)`, then
+`HMAC-SHA1(K, T as 8 bytes)`; four bytes chosen by the last nibble of the digest ("dynamic
+truncation", RFC 4226), modulo 10^6, give the six digits. Nothing travels between phone and
+server: both just know `K` and the time. The tests check the RFC's own vectors (for example
+`T = 59 s` gives `94287082` with eight digits).
+
+**The secret is derived, not stored.**
+`K = HMAC-SHA256(FLOWOPS_MFA_KEY, "totp:<user id>:<nonce>")[:20]`. The database keeps only the
+random nonce of the current enrolment. A stolen database dump gives an attacker password hashes
+(slow to crack, §14.9) and nonces (useless without the key in `deploy/.env`). A new enrolment
+means a new nonce, so a new secret; rotating the key ends every enrolment.
+
+**The rules, each tested:**
+
+| Rule | Stops |
+|---|---|
+| A code from the step before or after is accepted | a phone clock a few seconds off |
+| A code whose step is not later than `mfa_last_step` is refused | replaying a code someone saw |
+| Wrong codes count towards the lockout (5, then 15 min) | guessing 6 digits |
+| A correct password no longer resets that count for MFA accounts | alternating password and code guesses forever (found while writing step 1) |
+| After the password, a signed **ticket** (5 min, bound to `token_version`), not a session | using a half-finished sign-in as a session; `decode_access_token` refuses tickets |
+| Ten recovery codes (80 random bits each, SHA-256 stored), each once; a new set revokes the old | a lost phone locking someone out for good |
+| Turning MFA on, off, or an admin reset bumps `token_version` | a session from before enrolment surviving it |
+| Admin reset and `python -m app.admin reset-mfa` are audited | an unrecorded bypass |
+
+**Two gates, one at a time.** `get_current_user` (`api/deps.py`) has the old gate (a temporary
+password must be replaced first: 403 `PASSWORD_CHANGE_REQUIRED`) and a new one (a role that must
+use MFA and has not set it up: 403 `MFA_SETUP_REQUIRED`, except on `/me` and the set-up routes).
+The first version applied both at once, and a new finance manager was stuck: the password gate
+allowed only the password change, which the MFA gate then refused. No unit test covered "new
+approver with a temporary password"; the fresh-install browser test did and failed in CI. Now
+the password gate decides while it is set, the MFA gate afterwards, and a regression test pins it.
+
+**Why no "amr" claim on approvals.** The plan had approvals check that the session came through
+the code step. The token-version bump plus the gate give the same guarantee more simply: every
+session of an enrolled approver was issued after enrolment, by the code step, the enrolment
+confirmation (which needs a code) or a password change made from such a session.
+
+**An honest limit.** Right after an admin reset (or for a brand-new approver), the person sets
+MFA up with only their password. Someone holding that password at that moment could enrol their
+own phone. Admins are told to check it is really the person before resetting.
+
+## 14.12 Personal data: retention and erasure without breaking the audit chain (Phase 13)
+
+**Status: Implemented · Tested** (2026-11-28, gap P10; `test_retention.py`, 7 tests).
+
+**The conflict.** India's DPDP Act 2023 gives people a right to erasure and expects data to be
+kept only as long as needed. FlowOps' audit log is a hash chain (§13.2, Ch. 4): changing one old
+row breaks every later link, which is the point. And Indian tax and company law requires business
+records (invoices, payments) to be kept for 8 years.
+
+**The design** (migration 0009):
+
+* **Keep personal data out of the chain when it is written.** `redact()` already masked emails
+  and phones in audit `changes`; new audit rows now also mask `full_name` and `contact_name`.
+  Older rows keep the names they had; that is documented as the audit trail's retention.
+  Tool arguments keep names (the benchmark grader compares `create_lead`'s `contact_name`, so
+  masking them would have changed benchmark metrics); they are cleared by retention or erasure.
+* **Retention** (`flowops_apply_retention`, owner role, nightly from `backup.sh`): for finished
+  runs older than a year, request text and payload, step summaries, tool arguments and results,
+  model outputs and error texts are cleared, and the LangGraph checkpoints deleted; sent or dead
+  email bodies after 90 days; reset tokens after 30 days. Ids, statuses, hashes, timings and every
+  business record stay, so metrics, links and the audit chain still work. Runs still waiting for
+  an approval are never touched. The app role cannot call it.
+* **Erasure on request** (`flowops_erase_contact`, `SECURITY DEFINER` so the app role may call it
+  through one audited admin route): the contact becomes a tombstone ("Erased contact #12",
+  `erased-12@erased.invalid`), and every whole occurrence of the name, email or phone in 25
+  free-text columns becomes "[erased]".
+
+**Whole values only.** The pattern is the escaped name, email and phone joined by `|`, with a
+non-alphanumeric character (or the start) before and a lookahead for one (or the end) after:
+
+```text
+(^|[^[:alnum:]])(Ravi Kumar|ravi\.kumar@acme\.example|\+91 98765 43210)(?=$|[^[:alnum:]])
+```
+
+So "Ravi Kumar" is erased but "Ravi Kumaran", a different person, is not; the lookahead lets two
+mentions separated by a single comma both match. JSON columns are matched on their text form and
+cast back.
+
+**What is deliberately not erased:** company names and business records (law), approval payloads
+(their hash authorises the action, §14.4), bank and accounting fields (payer name, memo, credit
+note reason, payout note) and the audit trail. Backups keep old data until they age out (14 days
+locally, 30 off-site); the RUNBOOK says so.
+
+**The guard against forgetting a column.** A meta-test lists every text and JSON column of the
+schema and fails unless each one is classified (erased, tombstoned, kept, no personal data, or a
+code). A future migration that adds a free-text column cannot quietly escape erasure.
+
+## 14.13 Interview questions for this chapter
 
 1. *How do you stop an LLM from issuing an unauthorized refund?* It cannot: it has no credentials
    and no approval tool. Its output is a proposal validated against a schema and a candidate list.
@@ -305,3 +405,13 @@ work (for example, queueing every request) is listed in Chapter 18.
 10. *Why hash a reset token at all, and why is SHA-256 enough?* So a copy of the database cannot be
     used to reset anyone's password. Slow hashing protects low-entropy human passwords; a 256-bit
     random token cannot be guessed, so a fast hash suffices.
+11. *How does a TOTP code prove anything if nothing is sent to the phone?* Phone and server share a
+    secret and both compute HMAC(secret, current 30 s step) truncated to 6 digits; only someone
+    holding the secret produces the right code for this half-minute. FlowOps derives the secret
+    from a server key and a per-enrolment nonce, so the database alone cannot produce codes
+    (§14.11).
+12. *How can you honour "erase my data" when your audit log is an immutable hash chain?* Keep
+    personal data out of the hashed rows when they are written (mask names, emails, phones), erase
+    from the mutable tables only, and keep a test that forces every new text column to be
+    classified. Old chain rows that already hold a name are documented as lawful retention
+    (§14.12).

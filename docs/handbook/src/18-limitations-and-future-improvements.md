@@ -32,7 +32,7 @@ the table). SAL-040 and retrieval-not-in-prompts remain, on purpose.
 |---|---|---|---|---|---|
 | Synthetic data and a self-designed benchmark | No real customers; privacy | Results may not transfer to real businesses; author bias in scenarios | Yes, if stated in every report | External scenario authors; real anonymized cases | Access to real data; time |
 | Payouts are recorded by hand (manual mode, Phase 12); development and the benchmark use a simulated gateway | No bank or payment-provider API; the owner chose manual payouts (2026-11-22) | Finance makes each transfer in the bank's own portal and types the UTR; a payout API's webhooks, partial failures and settlement delays are not modelled | Yes for a small team | A bank or payout-provider API behind the same `PayoutGateway` interface | Integration work; asynchronous callbacks; a provider contract |
-| Email + password accounts only: no single sign-on, no MFA | Owner decision for the first deployment (2026-11-21); admins create accounts; since Phase 12 people reset forgotten passwords by email link | Each organisation's identity provider is not used | Yes for a small team | OIDC with an identity provider (MFA comes with it) | New dependency; token refresh flows |
+| Email + password accounts (TOTP MFA for approvers and admins since Phase 13), no single sign-on | Owner decision for the first deployment (2026-11-21); admins create accounts | Each organisation's identity provider is not used; a person enrolling MFA right after a reset proves only their password | Yes for a small team | OIDC with an identity provider; WebAuthn passkeys | New dependency; token refresh flows |
 | Password-reset requests are not timing-equalised | The request path inserts a token and an email only for a real account | A careful attacker might measure which emails have accounts; the answer itself never differs, and per-IP and per-account limits slow it (§14.10) | Yes | Queue every request and do the work in the worker | Small |
 | Email depends on the operator's SMTP account | FlowOps sends through a provider (Zoho, Google Workspace, SES, Brevo), it does not run a mail server | Without SMTP there are no notifications, alerts or self-service resets (System health says so) | Yes | — | — |
 | Fixed one-minute rate-limit windows | Simple, one upserted row per client | Up to 2× a limit across a window boundary; a flood from many IPs needs an upstream filter | Yes | Sliding window or token bucket; a CDN/WAF in front | Small / a service |
@@ -43,7 +43,8 @@ the table). SAL-040 and retrieval-not-in-prompts remain, on purpose.
 | Single global audit hash chain (planned) | Simplicity | Serializes audit inserts; contention at scale | Yes | Per-entity or per-partition chains | Verification becomes more complex |
 | Local environment differs from CI/Docker | No Docker locally | "Works on my machine" risk, reduced: a clean-clone run and CI found three hidden dependencies (Chapter 17 §17.2) | Yes: same checks in both, shared DB init script, pinned toolchain | Docker locally when available | — |
 | One server, no high availability | Owner decision: one Linux server with Docker (Chapter 17 §17.7) | Server down = FlowOps down; recovery is a restore that can lose up to a day (nightly dumps) | Yes for a small team | Managed PostgreSQL with point-in-time recovery; two or more API servers behind a load balancer | Moderate; hosting cost |
-| Backups stay on the server unless copied off | The stack cannot know where the operator's off-site storage is | Losing the disk loses the backups | Only with the runbook's off-server copy step | Built-in upload to object storage | Small |
+| Off-site copies need the owner's bucket and passphrase (built in since Phase 13) | The stack cannot create the owner's storage account | Until configured, losing the disk loses the backups (System health warns) | Yes once configured | Point-in-time recovery (WAL archiving) for less than a day of loss | Moderate |
+| Old audit rows keep contact names; erasure cannot edit them | The hash chain is immutable by design; names were masked only from Phase 13 on | A contact erased on request still appears by name in audit rows written before 1.2.0 | Yes: audit records are a lawful-retention case, documented (§14.12) | Re-chaining under a documented migration, or per-row keys deleted on erasure (crypto-shredding) | High; changes the chain's verification |
 | Not yet installed on a real server and domain | Needs the owner's server and DNS name | TLS issuance from a public CA is proven only by Caddy's design, not by this project (CI uses Caddy's internal CA for `localhost`) | Yes: one command when the server exists | Run `./deploy/install.sh` on the server | Minutes |
 | Synchronous runs, sync DB driver | Simplicity | Long LLM runs hold HTTP workers | Yes at low concurrency | Job queue or async | Complexity; harder tracing |
 | Development model is a 3B quantized model | 4 GB GPU (D3) | Misses negated preferences; same input can give different answers at temperature 0 (§6.10) | Yes: every task has a deterministic fallback and decides nothing | Stronger open model for benchmarks (Phase 6) | Cloud GPU time |
@@ -64,8 +65,15 @@ pays from the bank and records the UTR, and a production server refuses the simu
 gap P2). Approvers, escalation queues and finance are emailed, and people can reset a forgotten
 password by email link (§13.14, §14.10, gap P5). Admins are alerted when a backup fails, the
 worker stops, events die, payouts are overdue or a disk fills, and healthchecks.io alerts when the
-server goes silent (§13.13, gap P7). Still open, in the owner's order: data retention and erasure,
-MFA for approvers, opening balances, off-site backups, and the install on the owner's server.
+server goes silent (§13.13, gap P7).
+
+**Resolved in Phase 13 (2026-11-28, release 1.2.0).** Approvers and admins sign in with an
+authenticator app (§14.11, P11); every backup is encrypted and copied off the server, with a
+restore drill from the copy in CI (§13.15, P13); free text has a one-year lifetime and a contact's
+personal data can be erased on request without touching the audit chain (§14.12, P10); invoices
+still open in the accounting software can be imported as opening balances (§11.9). Still open: the
+install on the owner's server and domain, single sign-on, a bank or payout-provider integration,
+high availability.
 
 **Resolved on 2026-11-22 (production-readiness pass, PR #2).** The final review's minor items
 M2-M6, M8 and M9 were fixed, not just recorded: production deployment stack (M2), real-browser tests
@@ -109,7 +117,7 @@ new refund).
 
 ## 18.5 Security gaps
 
-No MFA or single sign-on; owner credentials are powerful and live in `deploy/.env` on the server
+No single sign-on (MFA covers approvers and admins since Phase 13); owner credentials are powerful and live in `deploy/.env` on the server
 (mode 600, root-only) and in the development `.env`; ticket text typed by customers may contain PII
 that will reach an LLM once one is enabled (redaction can only mask known patterns); image digests
 are not pinned (images are scanned by Trivy in CI since Phase 11). See the residual-risk column of

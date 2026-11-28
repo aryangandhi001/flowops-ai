@@ -297,7 +297,7 @@ Each of these was found by looking at real screens or by a test, not by reading 
    the total and that the list's status cell says Paid. A test must check the thing, not a word
    that happens to be near it.
 
-## 15.13 Phase 12 screens: payouts, password reset, System health
+## 15.13 Phase 12-13 screens: payouts, reset, System health, MFA, erasure, imports
 
 **Status: Implemented · Tested** (Vitest for the reset pages; the payout and reset flows in CI's
 fresh-install browser test on the production stack). Screenshots were not yet retaken for this
@@ -328,6 +328,31 @@ since …"; a side card with the version, payout mode, email server, whether the
 healthchecks.io are configured, the last backup and when the worker was last seen; and a list of
 emails that could not be delivered, with the error. The page and the worker use the same
 `run_checks`, so what the page shows is what the alerts are based on.
+
+**Two-step sign-in (Phase 13)** (`views/Mfa.tsx`). After the password, the sign-in page shows a
+second step for the 6-digit code (numeric keyboard, `autocomplete="one-time-code"`, spaces
+ignored) with "Lost your phone? Use a recovery code". Approvers and admins without MFA see the
+set-up instead of the workspace: install an app, **Start set-up**, scan the QR code (or type the
+key shown in groups of four), confirm one code, then the ten recovery codes with Copy and
+Download and an "I have saved these codes" check before **Continue**. The QR code is drawn as SVG
+`<rect>`/`<path>` elements from the module grid of `qrcode-generator` (2.0.4, no dependencies),
+not injected markup, so the strict Content-Security-Policy (no inline styles) holds; the library
+loads only on this screen (a 21 kB chunk). The Account page is now "Password and sign-in" with an
+MFA card (status, new recovery codes, turn off where the role allows); Users shows "Two-step on" /
+"not set up" and **Reset two-step** with a confirmation.
+
+**Erasure and opening balances (Phase 13).** On a company page, admins see **Erase personal data**
+beside each contact: a dialog explains what is replaced and what is kept, asks for a reason and
+the contact's name typed (case and spacing ignored) and stays disabled until both are there; an
+erased contact shows an "Erased" pill. Finance › Invoices has **Import open invoices** for
+finance managers and admins (the shared import dialog: template, preview with each row's problems,
+the rupees to collect), an "Opening balance" pill in the list, and a drawer that says refunds and
+credit notes for it belong in the accounting software. System health gained rows for off-site
+copies and the nightly clean-up.
+
+**Bundle size.** The MFA screens and the QR library pushed the main bundle over Vite's 500 kB
+warning (518 kB). Loading the QR code on demand brought it to 498 kB; lazy-loading the admin pages
+(Users, System health, Audit log, Benchmark), which most people never open, brought it to 387 kB.
 
 ## 15.14 Common mistakes
 

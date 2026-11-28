@@ -154,6 +154,12 @@ curl -s https://<domain>/healthz             # {"status":"ok","version":"X.Y.Z"}
 The `migrate` job applies new database migrations before the API starts; if it fails, the API
 does not start and the old containers are already stopped: read `$DC logs migrate`.
 
+**New settings in a release.** Run `./deploy/install.sh` once after checking out the tag: it adds
+secrets the new release needs to `deploy/.env` (it never changes values already set) and leaves
+everything else alone. Version 1.2.0 adds `FLOWOPS_MFA_KEY` and `FLOWOPS_OFFSITE_PASSPHRASE`;
+without the MFA key the API refuses to start. After upgrading to 1.2.0, admins, finance managers
+and sales managers set up two-step sign-in at their next sign-in (section 15).
+
 **Rollback.** Check out the previous tag (`git tag --sort=-v:refname | head` lists them) and run
 the same `up -d --build --wait`. If the new release had already migrated the database, also
 restore the backup taken before the upgrade (section 6): migrations are not reversed
@@ -323,12 +329,95 @@ page answers the same whether or not the email has an account, and requests are 
 (like sign-in) and to three an hour per account. Admins can still reset a password from **Users**
 or with `python -m app.admin reset-password` (section 3).
 
-## 15. What this deployment does not do
+## 15. Two-step sign-in (MFA)
+
+Admins, finance managers and sales managers must use an authenticator app (Google Authenticator,
+Microsoft Authenticator or similar) in addition to their password: they approve money or manage
+users. Everyone else can turn it on under **Password and sign-in** in the user menu.
+
+* **Setting it up.** At their first sign-in (or the first after upgrading to 1.2.0) the dashboard
+  shows the set-up instead of the workspace: scan the QR code, type one code, then save the ten
+  **recovery codes** (copy or download). Each recovery code signs in once without the phone.
+* **Lost phone.** Sign in with a recovery code, then *Password and sign-in › New recovery codes*
+  (or turn MFA off and on again to move to a new phone, where the role allows). Without recovery
+  codes, an admin uses **Users › Reset two-step** after checking it is really that person; they
+  are signed out everywhere and set it up again at the next sign-in.
+* **The last admin locked out.** On the server:
+  `docker compose -f deploy/compose.yaml --env-file deploy/.env exec api python -m app.admin reset-mfa --email you@company.com`.
+* **Wrong codes** count towards the normal lockout (5 attempts, 15 minutes; **Users › Unlock**).
+  Codes depend on the phone's clock: set it to automatic time.
+* **The key.** `FLOWOPS_MFA_KEY` in `deploy/.env`: every user's secret is derived from it and a
+  random value per enrolment; the database alone holds no usable secret. Keep it with the backup
+  of `deploy/.env`. Changing it ends every enrolment (everyone sets MFA up again).
+
+## 16. Off-site copies
+
+Backups on the same disk do not survive losing the disk. The `offsite` service copies every new
+backup, **encrypted on this server**, to S3-compatible storage, checks the copy and keeps
+`FLOWOPS_OFFSITE_KEEP_DAYS` (30) days there. It is idle until configured; System health warns
+until it is.
+
+1. Create a bucket and a key that may only read and write that bucket:
+   * **Backblaze B2**: a private bucket and an application key for it.
+     `FLOWOPS_OFFSITE_S3_PROVIDER=Other`, `FLOWOPS_OFFSITE_S3_ENDPOINT=https://s3.<region>.backblazeb2.com`.
+   * **Cloudflare R2**: a bucket and an API token with object read & write on it.
+     `PROVIDER=Cloudflare`, `ENDPOINT=https://<account id>.r2.cloudflarestorage.com`.
+   * **AWS S3 (Mumbai)**: a bucket and an IAM user limited to it. `PROVIDER=AWS`,
+     `REGION=ap-south-1`, no endpoint.
+2. In `deploy/.env` set `FLOWOPS_OFFSITE_REMOTE=<bucket>/<folder>` and the
+   `FLOWOPS_OFFSITE_S3_*` values, then `docker compose ... up -d` (api, worker and offsite pick them
+   up).
+3. **Store `FLOWOPS_OFFSITE_PASSPHRASE` somewhere other than this server** (a password manager the
+   owner controls). Without it the copies cannot be read; with the server gone, it is the only key.
+4. Run `./deploy/backup-now.sh`, then
+   `docker compose ... exec offsite /bin/sh /opt/flowops/offsite.sh now`: System health shows
+   "Off-site copies: OK" and the file. `offsite.sh list` lists what is stored.
+
+**Restore from an off-site copy** (also on a new server, after `install.sh` and copying the old
+`deploy/.env` with its passphrase): `./deploy/restore.sh --from-offsite latest` (or a file name
+from `list`). It downloads and decrypts the copy into `deploy/backups/offsite-…` and restores it
+like section 6. **Practise this every quarter**: a backup nobody has restored is a hope, not a
+backup. healthchecks.io's backup check (section 13) is pinged only after a backup is off-site.
+
+## 17. Data retention and erasure (DPDP Act)
+
+India's Digital Personal Data Protection Act, 2023 applies to the people in your customer
+records. FlowOps keeps what the business needs and clears the rest:
+
+* **Every night**, after the backup, free text older than `FLOWOPS_RETENTION_TEXT_DAYS` (365) is
+  cleared: what people typed in requests, tool arguments and results, model outputs, error texts;
+  email bodies after `FLOWOPS_RETENTION_EMAIL_DAYS` (90). System health shows the last run.
+* **Kept**: orders, invoices, payments, refunds, credit notes and the audit trail, which Indian
+  tax and company law requires for 8 years. The audit trail masks emails and phones, and (since
+  1.2.0) contact names, when each row is written; it is never edited, so its hash chain stays
+  verifiable.
+* **Erasure on request.** When a person asks to be erased: **Customers › the company › the
+  contact › Erase personal data** (admins). Give the reason (e.g. the request's reference) and
+  type their name. Their name, email and phone are replaced with "[erased]" everywhere FlowOps
+  holds free text, and the contact becomes "Erased contact #N". It cannot be undone; the audit
+  trail records who did it and why, without the data.
+* **Backups** still contain the old data until they age out (14 days locally,
+  `FLOWOPS_OFFSITE_KEEP_DAYS` off-site). Say so if someone asks; do not edit backups.
+
+## 18. Opening balances
+
+When you start, invoices that are still unpaid in Tally or Zoho can be brought in so payments for
+them are recorded and matched in FlowOps: **Finance › Invoices › Import open invoices** (finance
+managers and admins). Export the outstanding invoices as CSV with the columns
+`external_number, customer, issue_date, due_date, total, amount_paid` (Tally/Zoho names such as
+*Invoice No*, *Party Name*, *Bill Amount*, *Received* are understood). The customer must exist
+first (section 4's import). Each row becomes an invoice for the amount still to collect, marked
+"Opening balance" with your accounting number; a payment whose memo names that number is matched
+automatically. Refunds and credit notes for these invoices stay in the accounting software. An
+import adds every row or none: the preview lists each row's problems.
+
+## 19. What this deployment does not do
 
 * One server: no high availability. If the server is down, FlowOps is down; recovery is a restore
   (section 6). For more, run PostgreSQL as a managed service and several API servers behind a
   load balancer (the rate-limit counters already live in PostgreSQL, so they are shared).
-* No single sign-on (OIDC/SAML); accounts are email + password managed by an admin.
+* No single sign-on (OIDC/SAML); accounts are email + password (+ authenticator app for
+  approvers and admins) managed by an admin.
 * No payment-provider integration: refunds are paid from the bank and recorded by UTR
   (section 11); connecting RazorpayX or similar is development work.
 * No SMS or WhatsApp notifications, and no per-person email preferences yet.

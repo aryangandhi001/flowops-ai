@@ -8,7 +8,7 @@ The FlowOps handbook is long on purpose: it records every detail so nothing has 
 reconstructed later. **Nobody should read it cover to cover.** This guide tells you what matters,
 in what order, and where the full explanation is. It is rewritten at the end of every phase.
 
-**Edition:** after Phase 12 (2026-11-28, release 1.1.0). Phase 10 completed the MVP; the owner then judged the dashboard not professional enough and asked for every gap before calling it production-ready (`docs/reports/production-gaps-2026-11-22.md`). Phase 11 fixed the blockers a business would hit: no way to create products or customers on a fresh install (P1), the UI (P3), free text without a model (P6, guided forms), releases and scanning (P8, P9), and the error and overload experience (P14). Phase 12 made refunds real (finance pays from the bank and records the UTR; production refuses the simulator, P2), added email notifications and forgot-password by email (P5), and health checks with alerts and outside monitoring (P7). 1,478 backend tests on real PostgreSQL, 46 dashboard tests and real-browser tests, all in CI, including **the first sale and the first refund on a fresh install**, with the emails read from a mail catcher. Still open: data retention, MFA for approvers, opening balances, off-site backups, and the install on the owner's server.
+**Edition:** after Phase 13 (2026-11-28, release 1.2.0). Phase 10 completed the MVP; the owner then asked for every gap before calling it production-ready (`docs/reports/production-gaps-2026-11-22.md`). Phase 11 fixed the blockers a business would hit (creating products and customers, the UI, guided forms, releases, error handling). Phase 12 made refunds real (finance pays from the bank and records the UTR), added email notifications, forgot-password by email, and health checks with alerts. Phase 13 added two-step sign-in for approvers and admins, encrypted off-site backups with a tested restore, data retention and erasure on request (DPDP), and the import of invoices still open in the accounting software. 1,534 backend tests on real PostgreSQL, 50 dashboard tests and real-browser tests, all in CI, including the first sale and refund on a fresh install, MFA set-up in the browser and a restore from the off-site copy. Still open: the install on the owner's server, single sign-on, a bank integration, high availability.
 
 ## The three volumes
 
@@ -90,12 +90,13 @@ required (Chapter 12 §12.15–12.16). These are numbers for a small synthetic s
 | Hash-chained audit log, transactional outbox, worker, stuck-payout reconciler | |
 | Phase 7: failure matrix, payout crash points, guard sweep, injection corpus (23 attacks), `run_id` logs, `/metrics/summary`, import-linter contracts, latency profile | |
 | Config A: rule parser and playbooks, with workflow runs and approval resume | Installation on a real server and domain (needs the owner's server; one command, §17.7) |
-| Production stack (`deploy/`): Caddy HTTPS, password sign-in, rate limits, backups + restore drill, installer, runbook; verified in CI with an HTTPS smoke, real-browser tests and the first sale on a fresh install (§17.7, §14.9) | Single sign-on / MFA; high availability; off-site backups (a runbook step today) |
+| Production stack (`deploy/`): Caddy HTTPS, password sign-in, rate limits, backups + restore drill, installer, runbook; verified in CI with an HTTPS smoke, real-browser tests and the first sale on a fresh install (§17.7, §14.9) | Single sign-on; high availability |
 | Docker images, docker compose, GitHub Actions CI (green on a private repository; Docker path verified in CI) | |
 | React dashboard, rebuilt in Phase 11: design system, 16 screens, desktop and phone, guided forms for the whole sale, CSV imports, one error model; axe-checked (§15) | |
 | Master data: products, companies, contacts, customers created by people (human-only tools through the executor), CSV imports all or nothing (§15.5) | Opening balances (existing open invoices) |
 | Overload and outages: concurrency guard, pool and statement timeouts, `Retry-After` on every 503, Caddy error handling; load-tested (§13.12, RUNBOOK §10) | |
 | Phase 12: manual refund payouts with the UTR (§11.8), email notifications (§13.14), forgot password by email (§14.10), health checks, alerts and healthchecks.io (§13.13), System health page (§15.13) | Payouts through a bank API (recorded by hand today) |
+| Phase 13: two-step sign-in (§14.11), encrypted off-site copies and restore (§13.15), retention and erasure without breaking the audit chain (§14.12), opening balances (§11.9) | Single sign-on; high availability |
 | LLM client: local and hosted adapters, structured calls with retry, repair and fallback, cost records | |
 | Four LLM tasks with grounding checks | |
 | Config C: LangGraph workflow with bounded LLM choices, durable pause for approval, restart-safe | |
@@ -458,6 +459,8 @@ Every section marked ★ in the handbook, in order. Generated from `docs/handboo
 | 14.8 | Prompt-injection corpus against a compromised model (Phase 7) |
 | 14.9 | Authentication, revocation and rate limiting (Implemented · Tested; 2026-11-22) |
 | 14.10 | Password reset by email, and what an email may contain (Phase 12) |
+| 14.11 | Two-step sign-in: TOTP, a secret that is never stored, two gates (Phase 13) |
+| 14.12 | Personal data: retention and erasure without breaking the audit chain (Phase 13) |
 | 15.1 | What the dashboard is for |
 | 15.2 | Architecture and the design system |
 | 15.3 | Types generated from the API |
@@ -478,5 +481,5 @@ Every section marked ★ in the handbook, in order. Generated from `docs/handboo
 | 20.5 | What not to claim |
 | 20.6 | Difficult follow-ups to prepare |
 
-97 sections are ★ must know, 134 ☆ good to know, 28 ▫ reference.
+99 sections are ★ must know, 136 ☆ good to know, 28 ▫ reference.
 

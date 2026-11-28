@@ -8,11 +8,11 @@ the product day to day.
 
 Each finding was checked against the code on `main` at `f9369f2`.
 
-## Status after Phase 12 (2026-11-28, branch `phase-12-payouts-notifications`, release 1.1.0)
+## Status after Phase 13 (2026-11-28, branch `phase-13-mfa-offsite-retention`, release 1.2.0)
 
 | # | Status | Where it was fixed and how it is checked |
 |---|---|---|
-| P1 | **Fixed** (opening balances not built: open invoices still come only from FlowOps' own orders) | Products, companies, contacts, customers as human-only tools; CSV imports, all or nothing (`1c057d2`). CI's production job runs the first sale on a fresh install in a real browser: imports, lead → paid invoice (`first-sale.spec.ts`, `cf5fb7e`) |
+| P1 | **Fixed** (opening balances added in Phase 13: CSV import of invoices still open in Tally/Zoho, `0becbd5`) | Products, companies, contacts, customers as human-only tools; CSV imports, all or nothing (`1c057d2`). CI's production job runs the first sale on a fresh install in a real browser: imports, lead → paid invoice (`first-sale.spec.ts`, `cf5fb7e`) |
 | P2 | **Fixed** (Phase 12): manual payout mode; a production server refuses the simulator | `ManualPayoutGateway`, `record_refund_payout` (UTR checked, unique, amount must match), audited correction, overdue escalation (`bd7ce1f`); payout UI and order fulfilment buttons (`f5109c6`); `test_manual_payouts.py`; the fresh-install browser test pays the first refund in CI |
 | P3 | **Fixed** | Design system, every view rebuilt, phone layouts, en-IN formats, readable timeline and audit (`c0297b0`); axe 0 serious/critical; 31 screenshots on realistic data (`406ede6`) |
 | P4 | Decided: invoices come from the accounting software; import/sync is later work | — |
@@ -21,7 +21,9 @@ Each finding was checked against the code on `main` at `f9369f2`.
 | P7 | **Fixed** (Phase 12): heartbeats, checks every minute, alerts to admins (once, repeat 6 h, resolved), optional webhook, healthchecks.io pings for the server and the backup, Admin > System health | `app/health/`, `backup.sh` (`82a500f`); `test_health.py`; CI checks the backup's heartbeat. API 5xx rates are in the JSON logs and `/metrics/summary`, not alerted |
 | P8 | **Fixed** (the `v1.0.0` tag is created when this phase merges, with the owner's OK) | Version 1.0.0 in `/healthz` and the user menu, CHANGELOG, tag-based upgrade and rollback in RUNBOOK §7 (`de82eda`) |
 | P9 | **Fixed** | Dependabot; CI job `security`: pip-audit, npm audit, Trivy on both images (`de82eda`) |
-| P10, P11, P13 | Open: later | — |
+| P10 | **Fixed** (Phase 13): nightly retention (free text 1 year, email bodies 90 days; business records and audit kept 8 years), erasure of a contact on request, contact names masked in new audit rows | migration 0009, `services/privacy/`, `test_retention.py` (incl. a meta-test classifying every text column) (`8b39bc7`) |
+| P11 | **Fixed** (Phase 13): TOTP MFA required for admins, finance managers and sales managers; recovery codes; admin and CLI reset | `services/identity/mfa.py`, `test_mfa.py`; CI enrols the admin and a finance manager on the production stack (`d22c21b`, `2aee122`, `20e7b66`) |
+| P13 | **Partly fixed** (Phase 13): encrypted off-site copies to S3-compatible storage with alerts and a restore drill from them in CI; still one server (no HA) by decision | `deploy/offsite.sh`, `restore.sh --from-offsite` (`0920d38`, `f02bc47`) |
 | P12 | **Partly fixed**: load test, statement timeout and pool timeout with numbers in RUNBOOK §10; workflow runs still execute inside the HTTP request | `5d4ff14` |
 | P14 | **Fixed** | One error model and per-status states, restart-safe sessions, one idempotency key per submission (`c0297b0`, `5d4ff14`); concurrency guard, timeouts, Caddy error handling, `Retry-After` on every 503; `test_overload.py`; CI stops the API and checks the typed 503 |
 
