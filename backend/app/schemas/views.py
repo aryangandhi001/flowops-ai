@@ -278,7 +278,9 @@ class TicketRow(_Row):
 class InvoiceRow(_Row):
     id: int
     invoice_number: str
-    order_number: str
+    order_number: str | None          # None for an opening balance (no FlowOps order)
+    kind: str = "order"               # "opening_balance": imported from the accounting software
+    external_number: str | None = None
     customer_number: str
     company: str
     status: str

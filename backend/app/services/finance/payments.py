@@ -36,6 +36,12 @@ _MEMO_INVOICE = re.compile(r"\binv(?:oice)?[\s\-#:]*(\d{4,9})\b", re.IGNORECASE)
 OPEN_INVOICE = (InvoiceStatus.ISSUED, InvoiceStatus.PARTIALLY_PAID)
 
 
+def _memo_tokens(memo: str | None) -> set[str]:
+    """Words of a memo, for spotting an opening balance's external number (e.g. "TLY/2026/0412"
+    in "part payment against TLY/2026/0412")."""
+    return {t.strip(".,;:()[]").lower() for t in (memo or "").split() if t.strip(".,;:()[]")}
+
+
 def payment_by_reference(session: Session, reference: str, *, lock: bool = False) -> Payment:
     query = select(Payment).where(Payment.payment_reference == reference)
     payment = session.scalar(
@@ -145,8 +151,11 @@ def auto_match(session: Session, payment: Payment, policies: pe.PolicySet) -> Ma
     unallocated = payment.amount - payment.allocated_amount
 
     mentioned = {f"INV-{n}" for n in _MEMO_INVOICE.findall(payment.memo or "")}
-    if mentioned:
-        named = [i for i in open_invoices if i.invoice_number in mentioned]
+    memo_tokens = _memo_tokens(payment.memo)
+    external = [i for i in open_invoices
+                if i.external_number and i.external_number.lower() in memo_tokens]
+    if mentioned or external:
+        named = [i for i in open_invoices if i.invoice_number in mentioned] or external
         if len(named) == 1:
             invoice = named[0]
             return MatchDecision("allocate", "invoice named in the memo",

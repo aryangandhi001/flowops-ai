@@ -98,6 +98,11 @@ class InvoiceStatus(StrEnum):
     VOID = "void"
 
 
+class InvoiceKind(StrEnum):
+    ORDER = "order"                        # issued by FlowOps for an order
+    OPENING_BALANCE = "opening_balance"    # still open in the accounting software at go-live
+
+
 class ReconciliationStatus(StrEnum):
     UNRECONCILED = "unreconciled"
     RECONCILED = "reconciled"

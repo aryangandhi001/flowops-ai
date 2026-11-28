@@ -72,7 +72,8 @@ _AREA: dict[str, WorkflowType] = {
     **dict.fromkeys(("request_refund", "process_refund", "settle_refund", "reject_refund",
                      "record_payment", "allocate_payment", "flag_payment", "generate_invoice",
                      "issue_credit_note", "reconcile_invoice", "record_refund_payout",
-                     "correct_refund_payout_reference"), WorkflowType.FINANCE),
+                     "correct_refund_payout_reference", "import_opening_invoices"),
+                    WorkflowType.FINANCE),
 }
 
 

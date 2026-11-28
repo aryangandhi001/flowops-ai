@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import NotFoundError, ValidationFailedError
 from app.core.money import money
 from app.models import CreditNote, Invoice, Order, RefundRequest, SupportTicket
-from app.models.enums import RefundStatus, TicketStatus
+from app.models.enums import InvoiceKind, RefundStatus, TicketStatus
 from app.services.finance.states import INVOICE_PAYMENT, REFUND, derive_invoice_status
 from app.services.support.states import TICKET
 
@@ -93,6 +93,10 @@ def create_request(session: Session, *, invoice: Invoice, ticket: SupportTicket 
     # check refuses this first in configs A and C; Config B's reduced executor has no policy
     # engine, and without this check its refund would be paid out before the invoice CHECK
     # refused the bookkeeping (Phase 7 guard sweep).
+    if invoice.kind == InvoiceKind.OPENING_BALANCE:
+        raise ValidationFailedError(
+            f"{invoice.invoice_number} is an opening balance from the accounting software; "
+            "refunds for it are handled there")
     rest = refundable_balance(session, invoice)
     if amount <= 0 or amount > rest:
         raise ValidationFailedError(

@@ -19,8 +19,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.errors import ForbiddenError
 from app.core.security import Permission, has_permission
 from app.core.text import SKU_PATTERN
-from app.models import Company, Contact, Customer, Product
+from app.models import Company, Contact, Customer, Invoice, Product
 from app.services.catalog import products
+from app.services.finance import opening_balances
 from app.services.sales import accounts
 from app.tools.context import ToolContext
 from app.tools.registry import HandlerResult, Postconditions, ToolSpec
@@ -300,6 +301,20 @@ def _import_companies(ctx: ToolContext, a: ImportCompaniesArgs) -> HandlerResult
                           "company_ids": result.company_ids})
 
 
+class ImportOpeningInvoicesArgs(_Args):
+    rows: ImportRows
+
+
+def _import_opening_invoices(ctx: ToolContext, a: ImportOpeningInvoicesArgs) -> HandlerResult:
+    created = opening_balances.import_rows(ctx.session, list(a.rows))
+    return HandlerResult("import", f"opening_invoices:{len(created)}",
+                         {"kind": "opening_invoices", "created": len(created),
+                          "invoice_numbers": [i.invoice_number for i in created],
+                          "external_numbers": [i.external_number for i in created],
+                          "to_collect": str(sum((i.total_amount for i in created), Decimal(0))),
+                          "invoice_ids": [i.id for i in created]})
+
+
 def _imported(model: type[Any], ids_key: str) -> Postconditions:
     def check(ctx: ToolContext, _a: object, r: HandlerResult) -> list[str]:
         ids = r.data[ids_key]
@@ -322,6 +337,14 @@ IMPORT_COMPANIES = ToolSpec(
     input_model=ImportCompaniesArgs, permission=Permission.CUSTOMER_MANAGE, entity_type="import",
     handler=_import_companies, postconditions=_imported(Company, "company_ids"))
 
+IMPORT_OPENING_INVOICES = ToolSpec(
+    name="import_opening_invoices",
+    description="Bring in invoices still open in the accounting software (opening balances), "
+                "for the amount left to collect; nothing is added unless every row is valid.",
+    input_model=ImportOpeningInvoicesArgs, permission=Permission.CUSTOMER_CREDIT,
+    entity_type="import", handler=_import_opening_invoices,
+    postconditions=_imported(Invoice, "invoice_ids"))
+
 MASTER_DATA_TOOLS = (CREATE_PRODUCT, UPDATE_PRODUCT, CREATE_COMPANY, UPDATE_COMPANY,
                      CREATE_CONTACT, UPDATE_CONTACT, CREATE_CUSTOMER, UPDATE_CUSTOMER,
-                     IMPORT_PRODUCTS, IMPORT_COMPANIES)
+                     IMPORT_PRODUCTS, IMPORT_COMPANIES, IMPORT_OPENING_INVOICES)

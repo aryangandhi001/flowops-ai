@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { CreditCard, Landmark, PencilLine, Undo2 } from "lucide-react";
+import { CreditCard, Landmark, PencilLine, Undo2, Upload } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
@@ -7,6 +7,7 @@ import type { CreditNoteRow, InvoiceRow, RefundDetail, RefundRow } from "../api/
 import { useAuth } from "../auth";
 import { DataTable, FilterSelect } from "../components/DataTable";
 import { ErrorAlert } from "../components/errors";
+import { ImportDialog } from "../components/ImportDialog";
 import { Field, useAction } from "../components/forms";
 import { ConfirmDialog, Dialog, Drawer } from "../components/overlays";
 import { Tabs } from "../components/Tabs";
@@ -19,7 +20,8 @@ function InvoiceDrawer({ invoice, onClose }: { invoice: InvoiceRow; onClose: () 
   const { user } = useAuth();
   const can = (p: string) => Boolean(user?.permissions.includes(p));
   const paidShare = Number(invoice.total_amount) > 0 ? Math.min(100, (Number(invoice.amount_paid) / Number(invoice.total_amount)) * 100) : 0;
-  const refundable = Number(invoice.amount_paid) - Number(invoice.amount_refunded) > 0;
+  const opening = invoice.kind === "opening_balance";   // refunds and credits stay in the accounting software
+  const refundable = !opening && Number(invoice.amount_paid) - Number(invoice.amount_refunded) > 0;
   const owed = Number(invoice.outstanding) > 0;
   const link = (action: string, extra: Record<string, string>) =>
     `/tasks?${new URLSearchParams({ action, invoice: invoice.invoice_number, company: invoice.company, ...extra }).toString()}`;
@@ -36,18 +38,26 @@ function InvoiceDrawer({ invoice, onClose }: { invoice: InvoiceRow; onClose: () 
       <KeyValue items={[
         ["Customer", <>{invoice.company} <span className="tag">{invoice.customer_number}</span></>],
         ["Status", <StatusPill value={invoice.status} />],
-        ["Order", <Link to={`/support?tab=orders&open=${invoice.order_number}`}>{invoice.order_number}</Link>],
+        opening
+          ? ["Opening balance", <>{invoice.external_number} <span className="muted small">from your accounting software</span></>]
+          : ["Order", <Link to={`/support?tab=orders&open=${invoice.order_number}`}>{invoice.order_number}</Link>],
         ["Issued", formatDate(invoice.issue_date)], ["Due", formatDate(invoice.due_date)],
         ["Outstanding", <Money value={invoice.outstanding} className="strong" />],
         ["Refunded", <Money value={invoice.amount_refunded} />], ["Credited", <Money value={invoice.amount_credited} />],
         ["Reconciliation", <StatusPill value={invoice.reconciliation_status} />],
       ]} />
-      <p className="small muted">The legal tax invoice is issued from your accounting software; this record tracks payments, refunds and credits against it.</p>
+      <p className="small muted">{opening
+        ? "Imported for the amount still to collect when you started using FlowOps. Record payments here; refunds and credit notes for it are handled in your accounting software."
+        : "The legal tax invoice is issued from your accounting software; this record tracks payments, refunds and credits against it."}</p>
     </Drawer>
   );
 }
 
+const OPENING_TEMPLATE = "external_number,customer,issue_date,due_date,total,amount_paid\nTLY/2026/0412,Godavari Prints Pvt Ltd,31-10-2026,30-11-2026,118000.00,18000.00\n";
+
 function Invoices() {
+  const { user } = useAuth();
+  const [importing, setImporting] = useState(false);
   const nav = useOpenParam();
   const [status, setStatus] = useState("");
   const [selected, setSelected] = useState<InvoiceRow | null>(null);
@@ -55,12 +65,18 @@ function Invoices() {
   const current = selected ?? linked.data ?? null;
   return (
     <>
+      {user?.permissions.includes("customer.credit") && (
+        <div className="row" style={{ justifyContent: "flex-end", marginBottom: 12 }}>
+          <Button variant="secondary" icon={Upload} onClick={() => setImporting(true)}>Import open invoices</Button>
+        </div>
+      )}
       <DataTable<InvoiceRow> label="Invoices" path="/finance/invoices" params={{ status: status || undefined }} rowKey={(r) => r.id}
-        searchPlaceholder="Search invoice, order or company" onRowClick={setSelected}
+        searchPlaceholder="Search invoice, order, company or your accounting number" onRowClick={setSelected}
         filters={<FilterSelect label="Status" value={status} onChange={setStatus} options={[["", "All statuses"], ["issued", "Issued"], ["partially_paid", "Partially paid"], ["paid", "Paid"], ["void", "Void"]]} />}
         emptyTitle="No invoices yet" empty="Invoices are generated from orders."
         columns={[
-          { header: "Invoice", primary: true, cell: (r) => r.invoice_number },
+          { header: "Invoice", primary: true, cell: (r) => r.kind === "opening_balance"
+            ? <>{r.invoice_number} <StatusPill tone="info">Opening balance</StatusPill></> : r.invoice_number },
           { header: "Customer", cell: (r) => r.company },
           { header: "Status", cell: (r) => <StatusPill value={r.status} /> },
           { header: "Total", align: "right", cell: (r) => <Money value={r.total_amount} /> },
@@ -68,6 +84,9 @@ function Invoices() {
           { header: "Due", cell: (r) => formatDate(r.due_date) },
         ]} />
       {current && <InvoiceDrawer invoice={current} onClose={() => { setSelected(null); nav.set(null); }} />}
+      <ImportDialog open={importing} onClose={() => setImporting(false)} kind="opening_invoices" title="Import open invoices"
+        template={OPENING_TEMPLATE} templateName="open-invoices.csv" invalidate={["/finance/invoices"]}
+        help="Invoices still unpaid in Tally or Zoho when you start using FlowOps: one row each, for an existing customer (company name or domain). Dates as 31-10-2026 or 2026-10-31; due_date may be left empty (the customer's payment terms apply). FlowOps tracks what is left to collect: total minus amount_paid." />
     </>
   );
 }

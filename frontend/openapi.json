@@ -1716,6 +1716,17 @@
       "title": "Due Date",
       "type": "string"
      },
+     "external_number": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "External Number"
+     },
      "id": {
       "title": "Id",
       "type": "integer"
@@ -1729,9 +1740,21 @@
       "title": "Issue Date",
       "type": "string"
      },
-     "order_number": {
-      "title": "Order Number",
+     "kind": {
+      "default": "order",
+      "title": "Kind",
       "type": "string"
+     },
+     "order_number": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Order Number"
      },
      "outstanding": {
       "title": "Outstanding",
@@ -7283,6 +7306,99 @@
     "summary": "List Invoices",
     "tags": [
      "reads"
+    ]
+   }
+  },
+  "/api/v1/finance/invoices/import": {
+   "post": {
+    "operationId": "import_opening_invoices_api_v1_finance_invoices_import_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImportRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DirectActionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Import Opening Invoices",
+    "tags": [
+     "master data"
+    ]
+   }
+  },
+  "/api/v1/finance/invoices/import/preview": {
+   "post": {
+    "description": "Opening balances (Phase 13): check a CSV of invoices still open in the accounting\nsoftware; writes nothing.",
+    "operationId": "preview_opening_invoices_api_v1_finance_invoices_import_preview_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImportRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ImportPreview"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Preview Opening Invoices",
+    "tags": [
+     "master data"
     ]
    }
   },

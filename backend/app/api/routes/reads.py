@@ -261,11 +261,11 @@ def list_tickets(session: SessionDep, limit: Limit = 50, cursor: Cursor = None,
 def list_invoices(session: SessionDep, limit: Limit = 50, cursor: Cursor = None,
                   q: Search = None, status: Status = None) -> Page[InvoiceRow]:
     query = select(Invoice, Order.order_number, Customer.customer_number, Company.name) \
-        .join(Order, Invoice.order_id == Order.id) \
+        .outerjoin(Order, Invoice.order_id == Order.id) \
         .join(Customer, Invoice.customer_id == Customer.id) \
         .join(Company, Customer.company_id == Company.id)
-    query = _filter(query, q, (Invoice.invoice_number, Order.order_number, Company.name),
-                Invoice.status, status)
+    query = _filter(query, q, (Invoice.invoice_number, Order.order_number, Company.name,
+                               Invoice.external_number), Invoice.status, status)
     return _page(session, query, Invoice.id, cursor, limit, lambda r: InvoiceRow.model_validate(
         {**_cols(r[0]), "order_number": r[1], "customer_number": r[2], "company": r[3],
          "outstanding": invoice_outstanding(r[0])}))

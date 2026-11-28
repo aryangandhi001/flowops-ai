@@ -19,6 +19,9 @@ PRODUCT_REQUIRED = {"sku", "name", "unit_price"}
 COMPANY_COLUMNS = {"company_name", "domain", "industry", "contact_name", "contact_email",
                    "contact_phone", "contact_title", "customer", "payment_terms_days"}
 COMPANY_REQUIRED = {"company_name"}
+OPENING_COLUMNS = {"external_number", "customer", "issue_date", "due_date", "total",
+                   "amount_paid"}
+OPENING_REQUIRED = {"external_number", "customer", "issue_date", "total"}
 
 ALIASES = {
     "price": "unit_price", "unit price": "unit_price", "rate": "unit_price", "mrp": "unit_price",
@@ -30,6 +33,13 @@ ALIASES = {
     "title": "contact_title", "designation": "contact_title", "is customer": "customer",
     "payment terms": "payment_terms_days", "terms": "payment_terms_days",
     "credit days": "payment_terms_days",
+    # opening balances, as Tally / Zoho export outstanding invoices
+    "invoice number": "external_number", "invoice no": "external_number",
+    "bill no": "external_number", "voucher no": "external_number", "ref no": "external_number",
+    "party": "customer", "party name": "customer", "customer": "customer",
+    "invoice date": "issue_date", "date": "issue_date", "bill date": "issue_date",
+    "due on": "due_date", "invoice amount": "total", "amount": "total", "bill amount": "total",
+    "received": "amount_paid", "paid": "amount_paid", "amount received": "amount_paid",
 }
 
 

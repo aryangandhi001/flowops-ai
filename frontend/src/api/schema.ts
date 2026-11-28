@@ -781,6 +781,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/invoices/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Opening Invoices */
+        post: operations["import_opening_invoices_api_v1_finance_invoices_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/invoices/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Opening Invoices
+         * @description Opening balances (Phase 13): check a CSV of invoices still open in the accounting
+         *     software; writes nothing.
+         */
+        post: operations["preview_opening_invoices_api_v1_finance_invoices_import_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/finance/payments": {
         parameters: {
             query?: never;
@@ -1825,6 +1863,8 @@ export interface components {
              * Format: date
              */
             due_date: string;
+            /** External Number */
+            external_number?: string | null;
             /** Id */
             id: number;
             /** Invoice Number */
@@ -1834,8 +1874,13 @@ export interface components {
              * Format: date
              */
             issue_date: string;
+            /**
+             * Kind
+             * @default order
+             */
+            kind: string;
             /** Order Number */
-            order_number: string;
+            order_number: string | null;
             /** Outstanding */
             outstanding: string;
             /** Reconciliation Status */
@@ -4354,6 +4399,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_InvoiceRow_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_opening_invoices_api_v1_finance_invoices_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectActionResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_opening_invoices_api_v1_finance_invoices_import_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportPreview"];
                 };
             };
             /** @description Validation Error */

@@ -62,6 +62,8 @@ CHECK_CASES: list[Case] = [
                                      count=0))),
     ("ck_users_system_has_no_password",
      lambda s: f.make_user(s, role=Role.SYSTEM, password_hash="scrypt$x")),
+    ("ck_invoices_kind_matches_order",
+     lambda s: f.make_invoice(s, kind="opening_balance")),      # an opening balance with an order
     ("ck_users_mfa_enabled_has_nonce",
      lambda s: f.make_user(s, mfa_enabled_at=dt.datetime.now(dt.UTC), mfa_nonce=None)),
     ("ck_companies_domain_lowercase", lambda s: f.make_company(s, domain="UPPER.example")),
@@ -259,11 +261,21 @@ def test_one_successful_tool_execution_per_idempotency_key(db: Session) -> None:
         f.make_tool_execution(db, run_id=run.id, idempotency_key=key, attempt=3)
 
 
+def test_an_external_invoice_number_is_imported_once(db: Session) -> None:
+    first = f.make_invoice(db, kind="opening_balance", order_id=None, external_number="TLY/1")
+    with violates(db, "uq_invoices_external_number"):
+        f.make_invoice(db, kind="opening_balance", order_id=None,
+                       customer_id=first.customer_id, external_number="TLY/1")
+    f.make_invoice(db)              # invoices for orders have no external number: many allowed
+    f.make_invoice(db)
+
+
 PARTIAL_UNIQUE_INDEXES = {
     "uq_leads_open_company_product", "uq_quotes_live_per_opportunity",
     "uq_orders_replacement_per_ticket", "uq_refund_requests_live_per_ticket",
     "uq_business_policies_active_key", "uq_approval_requests_pending_action",
     "uq_escalations_open_issue", "uq_tool_executions_succeeded_key",
+    "uq_invoices_external_number",
 }
 
 

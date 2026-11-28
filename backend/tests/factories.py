@@ -202,6 +202,8 @@ def make_invoice(s: Session, **o: Any) -> Invoice:
         order = make_order(s)
         o["order_id"] = order.id
         o.setdefault("customer_id", order.customer_id)
+    elif o["order_id"] is None:                     # an opening balance: no FlowOps order
+        o.setdefault("customer_id", make_customer(s).id)
     elif "customer_id" not in o:
         o["customer_id"] = s.get_one(Order, o["order_id"]).customer_id
     return _add(s, Invoice(**{  # type: ignore[no-any-return]

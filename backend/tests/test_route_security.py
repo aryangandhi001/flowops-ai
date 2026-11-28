@@ -183,6 +183,14 @@ ROUTES: dict[tuple[str, str], Rule] = {
     ("POST", "/api/v1/companies/import"): Rule(
         "/api/v1/companies/import", "support.agent1",
         {"csv": "company_name\nSecurity Test Company\n"}),
+    ("POST", "/api/v1/finance/invoices/import/preview"): Rule(
+        "/api/v1/finance/invoices/import/preview", "finance.analyst1",
+        {"csv": "external_number,customer,issue_date,total\nX1,Nobody,2026-10-01,10\n"},
+        why="customer.credit: finance managers and admins"),
+    ("POST", "/api/v1/finance/invoices/import"): Rule(
+        "/api/v1/finance/invoices/import", "finance.analyst1",
+        {"csv": "external_number,customer,issue_date,total\nX1,Nobody,2026-10-01,10\n"},
+        why="customer.credit: finance managers and admins"),
     ("GET", "/api/v1/search"): Rule("/api/v1/search?q=ord", None,
                                     why="results filtered per read permission"),
     ("GET", "/api/v1/sales/quotes/{quote_number}"): Rule("/api/v1/sales/quotes/QT-1001", None),

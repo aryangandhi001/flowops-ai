@@ -8,10 +8,11 @@ import type { ImportPreview } from "../api/types";
 import { ErrorAlert } from "./errors";
 import { useAction } from "./forms";
 import { Dialog } from "./overlays";
+import { formatMoney } from "../lib/format";
 import { Button } from "./ui";
 
 export function ImportDialog({ open, onClose, kind, title, template, templateName, invalidate, help, allowSimilarOption }: {
-  open: boolean; onClose: () => void; kind: "products" | "companies"; title: string; template: string; templateName: string;
+  open: boolean; onClose: () => void; kind: "products" | "companies" | "opening_invoices"; title: string; template: string; templateName: string;
   invalidate: readonly string[]; help: string; allowSimilarOption?: boolean;
 }) {
   const client = useQueryClient();
@@ -21,16 +22,18 @@ export function ImportDialog({ open, onClose, kind, title, template, templateNam
   const [drag, setDrag] = useState(false);
   const [allowSimilar, setAllowSimilar] = useState(false);
   const [tooBig, setTooBig] = useState(false);
-  const base = kind === "products" ? "/catalog/products/import" : "/companies/import";
+  const base = kind === "products" ? "/catalog/products/import" : kind === "companies" ? "/companies/import" : "/finance/invoices/import";
   const preview = useMutation({
-    // Literal paths, so the UI-contract test can check both routes exist.
+    // Literal paths, so the UI-contract test can check every route exists.
     mutationFn: (body: { csv: string; allow_similar: boolean }) => (kind === "products"
       ? api.post<ImportPreview>("/catalog/products/import/preview", body)
-      : api.post<ImportPreview>("/companies/import/preview", body)),
+      : kind === "companies"
+        ? api.post<ImportPreview>("/companies/import/preview", body)
+        : api.post<ImportPreview>("/finance/invoices/import/preview", body)),
   });
   const commit = useAction<{ csv: string; allow_similar: boolean }>(base, {
     invalidate, toastErrors: false,
-    successTitle: () => (kind === "products" ? "Products imported" : "Companies imported"),
+    successTitle: () => (kind === "products" ? "Products imported" : kind === "companies" ? "Companies imported" : "Open invoices imported"),
     onDone: () => { reset(); onClose(); for (const k of invalidate) void client.invalidateQueries({ queryKey: [k] }); },
   });
 
@@ -104,7 +107,7 @@ export function ImportDialog({ open, onClose, kind, title, template, templateNam
               <CheckCircle2 aria-hidden="true" />
               <div>
                 <div className="alert-title">{p.rows === 1 ? "The row is ready to import" : `All ${p.rows} rows are ready to import`}</div>
-                <div className="alert-text">{Object.entries(p.summary).map(([k, v]) => `${String(v)} ${k.replaceAll("_", " ")}`).join(" · ")}</div>
+                <div className="alert-text">{Object.entries(p.summary).map(([k, v]) => (k === "to_collect_rupees" ? `${formatMoney(String(v))} to collect` : `${String(v)} ${k.replaceAll("_", " ")}`)).join(" · ")}</div>
               </div>
             </div>
           ) : (

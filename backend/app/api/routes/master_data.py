@@ -55,6 +55,7 @@ from app.schemas.views import (
     TicketRow,
 )
 from app.services.catalog import products
+from app.services.finance import opening_balances
 from app.services.finance.payments import invoice_outstanding
 from app.services.privacy.erasure import erase_contact as _erase_contact
 from app.services.sales import accounts
@@ -175,7 +176,8 @@ def get_company(company_id: int, session: SessionDep, user: CurrentUser) -> Comp
                 {**_cols(i), "order_number": on, "customer_number": number,
                  "company": company.name, "outstanding": invoice_outstanding(i)})
                 for i, on in session.execute(
-                    select(Invoice, Order.order_number).join(Order, Invoice.order_id == Order.id)
+                    select(Invoice, Order.order_number)
+                    .outerjoin(Order, Invoice.order_id == Order.id)
                     .where(Invoice.customer_id == customer.id).order_by(Invoice.id.desc())
                     .limit(RECENT))]
         if has_permission(user.role, Permission.SUPPORT_READ):
@@ -332,6 +334,37 @@ def import_companies(body: ImportRequest, request: Request, session: UnitSession
     return _act(request, session, user, clock, executor, "import_companies",
                 {"rows": rows, "allow_similar": body.allow_similar},
                 f"import {len(rows)} company rows")
+
+
+def _opening_rows(body: ImportRequest) -> list[dict[str, str | None]]:
+    return csv_import.parse(body.csv, allowed=csv_import.OPENING_COLUMNS,
+                            required=csv_import.OPENING_REQUIRED,
+                            max_rows=opening_balances.MAX_IMPORT_ROWS)
+
+
+@router.post("/finance/invoices/import/preview", response_model=ImportPreview)
+def preview_opening_invoices(body: ImportRequest, session: SessionDep,
+                             _user: Annotated[User, Depends(require_permission(
+                                 Permission.CUSTOMER_CREDIT))]) -> ImportPreview:
+    """Opening balances (Phase 13): check a CSV of invoices still open in the accounting
+    software; writes nothing."""
+    rows = _opening_rows(body)
+    verdicts = opening_balances.plan_import(session, rows)
+    problems = _problems(verdicts)
+    to_collect = sum((v.plan["to_collect"] for v in verdicts if v.ok), start=0)
+    return ImportPreview(kind="opening_invoices", rows=len(rows), valid=len(rows) - len(problems),
+                         problems=problems,
+                         summary={"invoices_new": len(rows) - len(problems),
+                                  "to_collect_rupees": int(to_collect)})
+
+
+@router.post("/finance/invoices/import", **TYPED)
+def import_opening_invoices(body: ImportRequest, request: Request, session: UnitSessionDep,
+                            user: CurrentUser, clock: ClockDep,
+                            executor: DirectExecutorDep) -> JSONResponse:
+    rows = _opening_rows(body)
+    return _act(request, session, user, clock, executor, "import_opening_invoices",
+                {"rows": rows}, f"import {len(rows)} opening balances")
 
 
 # --- search -------------------------------------------------------------------------------------

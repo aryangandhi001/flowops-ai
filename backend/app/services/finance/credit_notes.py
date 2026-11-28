@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import ValidationFailedError
 from app.core.money import money
 from app.models import CreditNote, Invoice
+from app.models.enums import InvoiceKind
 from app.services.finance.states import INVOICE_PAYMENT, derive_invoice_status, outstanding
 
 
@@ -17,6 +18,10 @@ def issue(session: Session, *, invoice: Invoice, amount: Decimal, reason_code: s
           created_by: int) -> CreditNote:
     # The policy check refuses this first in configs A and C; Config B's reduced executor has no
     # policy engine, so the service must refuse it with a typed error itself.
+    if invoice.kind == InvoiceKind.OPENING_BALANCE:
+        raise ValidationFailedError(
+            f"{invoice.invoice_number} is an opening balance from the accounting software; "
+            "credit notes for it are issued there")
     rest = outstanding(total=invoice.total_amount, paid=invoice.amount_paid,
                        refunded=invoice.amount_refunded, credited=invoice.amount_credited)
     if amount > rest:

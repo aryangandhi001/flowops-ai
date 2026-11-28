@@ -33,6 +33,7 @@ from app.database.base import (
 from app.models.enums import (
     CreditNoteStatus,
     GatewayPayoutStatus,
+    InvoiceKind,
     InvoiceStatus,
     PaymentMethod,
     PaymentStatus,
@@ -54,7 +55,11 @@ class Invoice(IdPk, Timestamps, Versioned, Base):
 
     invoice_number: Mapped[str] = business_number("INV", "invoice_number_seq")
     # One invoice per order: a retried or redelivered order.created event cannot double-bill.
-    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), unique=True)
+    # NULL only for an opening balance (Phase 13, migration 0010): an invoice still open in the
+    # accounting software when the business started using FlowOps; it has no FlowOps order.
+    order_id: Mapped[int | None] = mapped_column(ForeignKey("orders.id"), unique=True)
+    kind: Mapped[InvoiceKind] = enum_column(InvoiceKind, "kind", server_default="order")
+    external_number: Mapped[str | None] = mapped_column(String(40))   # Tally / Zoho number
     customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"), index=True)
     status: Mapped[InvoiceStatus] = enum_column(InvoiceStatus, "status",
                                                 default=InvoiceStatus.ISSUED)
@@ -81,6 +86,9 @@ class Invoice(IdPk, Timestamps, Versioned, Base):
         CheckConstraint(f"{_NET_PAID} + amount_credited <= total_amount",
                         name="settlement_le_total"),
         CheckConstraint("due_date >= issue_date", name="due_after_issue"),
+        CheckConstraint("(kind = 'order') = (order_id IS NOT NULL)", name="kind_matches_order"),
+        Index("uq_invoices_external_number", "external_number", unique=True,
+              postgresql_where=text("external_number IS NOT NULL")),
         CheckConstraint(
             f"(status = 'void' AND amount_paid = 0) "
             f"OR (status = 'paid' AND {_OUTSTANDING} = 0) "
