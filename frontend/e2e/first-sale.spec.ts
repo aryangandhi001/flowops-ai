@@ -331,6 +331,7 @@ test("the rep forgot the password and resets it from the emailed link", async ()
   await ask.getByLabel("Email").fill(REP.email);
   await ask.getByRole("button", { name: "Send the link" }).click();
   await expect(page.getByText("Check your email")).toBeVisible();
+  await shot("sale-09-reset-link-sent", false);
 
   const text = await latestEmailText(REP.email, /^Reset your FlowOps password$/);
   const link = text.match(/https?:\/\/\S+\/reset-password\?token=[\w-]+/)?.[0];
@@ -338,6 +339,8 @@ test("the rep forgot the password and resets it from the emailed link", async ()
   await page.goto(link!);
   const form = page.getByRole("form", { name: "Choose a new password" });
   const renewed = "ravi's renewed long passphrase";
+  await expect(form).toBeVisible();
+  await shot("sale-10-choose-new-password", false);
   await form.getByLabel("New password", { exact: true }).fill(renewed);
   await form.getByLabel("Repeat new password").fill(renewed);
   await form.getByRole("button", { name: "Save new password" }).click();
@@ -345,6 +348,16 @@ test("the rep forgot the password and resets it from the emailed link", async ()
   await page.getByRole("button", { name: "Sign in" }).click();
   await signIn(REP.email, renewed);
   await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening), Ravi/ })).toBeVisible();
+});
+
+test("the admin opens System health on the live stack", async () => {
+  await signOut();
+  await signIn(ADMIN_EMAIL, ADMIN_PASSWORD);
+  await nav().getByRole("link", { name: "System health" }).click();
+  await expect(page.getByRole("heading", { name: "System health" })).toBeVisible();
+  await expect(page.getByText("Background worker", { exact: true })).toBeVisible();
+  await expect(page.getByText("Nightly backup", { exact: true })).toBeVisible();
+  await shot("sale-11-system-health");
 });
 
 test("no console errors or Content-Security-Policy violations", async () => {
