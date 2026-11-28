@@ -35,6 +35,11 @@ Refunds move real money, people are told what needs them, and the server reports
   `system_heartbeats`, `system_alerts`; escalation reason `payout_overdue`).
 - New permission `order.fulfil`; RUNBOOK sections 11-14 (payouts, email, alerts, forgot password).
 
+### Fixed
+- `deploy/backup.sh`: when called as `backup_now || ...` (the nightly loop), `sh` ignores `set -e`
+  inside the function, so a failed `pg_dump` carried on and renamed the partial file as a
+  finished backup. Each step now stops the backup explicitly, and the failure is recorded.
+
 ### Benchmark
 - Declared before coding (`heldout_declarations.md`, 2026-11-22). The harness keeps the simulated
   gateway; `bench-validate` 179/180 (SAL-040 as disclosed) and Config A dev 59/59 after each step.
