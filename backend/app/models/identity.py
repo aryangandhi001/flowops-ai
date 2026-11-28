@@ -7,7 +7,7 @@ password: seeded demo users (development sign-in only) and the ``system`` princi
 
 import datetime as dt
 
-from sqlalchemy import CheckConstraint, String, Text, false, text, true
+from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, String, Text, false, text, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.security import Role
@@ -28,6 +28,12 @@ class User(IdPk, Timestamps, Base):
     must_change_password: Mapped[bool] = mapped_column(default=False, server_default=false())
     password_changed_at: Mapped[dt.datetime | None]
     last_login_at: Mapped[dt.datetime | None]
+    # Two-step sign-in (Phase 13, migration 0008). The TOTP secret is derived from FLOWOPS_MFA_KEY
+    # and this nonce (services/identity/mfa.py); a nonce without mfa_enabled_at is an unconfirmed
+    # enrolment. mfa_last_step refuses a code whose 30 s step was already used (replay).
+    mfa_nonce: Mapped[str | None] = mapped_column(String(64))
+    mfa_enabled_at: Mapped[dt.datetime | None]
+    mfa_last_step: Mapped[int | None] = mapped_column(BigInteger)
 
     __table_args__ = (
         CheckConstraint("email = lower(email)", name="email_lowercase"),
@@ -35,7 +41,22 @@ class User(IdPk, Timestamps, Base):
         CheckConstraint("token_version >= 0", name="token_version_nonnegative"),
         CheckConstraint("role <> 'system' OR password_hash IS NULL",
                         name="system_has_no_password"),
+        CheckConstraint("mfa_enabled_at IS NULL OR mfa_nonce IS NOT NULL",
+                        name="mfa_enabled_has_nonce"),
     )
+
+
+class MfaRecoveryCode(IdPk, Base):
+    """One-time recovery codes for two-step sign-in (0008). Only the SHA-256 of each code is
+    stored; ``used_at`` marks a used code, ``revoked_at`` one replaced by a new set."""
+
+    __tablename__ = "mfa_recovery_codes"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[dt.datetime] = mapped_column(server_default=text("now()"))
+    used_at: Mapped[dt.datetime | None]
+    revoked_at: Mapped[dt.datetime | None]
 
 
 class RateLimitBucket(Base):

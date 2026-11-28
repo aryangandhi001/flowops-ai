@@ -65,6 +65,8 @@ class UserRead(BaseModel):
     role: Role
     permissions: list[str]
     must_change_password: bool = False
+    mfa_enabled: bool = False      # two-step sign-in is on
+    mfa_required: bool = False     # the role must use it (the dashboard shows the set-up first)
 
 
 class TokenResponse(BaseModel):
@@ -72,6 +74,51 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
     expires_in: int = Field(description="seconds until the access token expires")
     user: UserRead
+
+
+class MfaChallenge(BaseModel):
+    """The password was right; the account uses two-step sign-in, so send a code with this
+    ticket to ``POST /auth/mfa/verify``."""
+    mfa_required: bool = True
+    ticket: str
+    expires_in: int = Field(description="seconds the ticket stays valid")
+
+
+MfaCode = Annotated[str, Field(min_length=6, max_length=10)]
+RecoveryCode = Annotated[str, Field(min_length=16, max_length=32)]
+
+
+class MfaVerifyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ticket: Annotated[str, Field(min_length=20, max_length=2000)]
+    code: MfaCode | None = None
+    recovery_code: RecoveryCode | None = None
+
+
+class MfaSetup(BaseModel):
+    secret: str = Field(description="base32 secret, for typing into the app by hand")
+    otpauth_uri: str = Field(description="otpauth:// URI, shown as a QR code")
+
+
+class MfaCodeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: MfaCode
+
+
+class RecoveryCodes(BaseModel):
+    recovery_codes: list[str] = Field(description="one-time codes; shown only this once")
+
+
+class MfaEnabledResponse(TokenResponse):
+    """MFA is on: every older session was signed out, so this carries a fresh token."""
+    recovery_codes: list[str] = Field(description="one-time codes; shown only this once")
+
+
+class MfaStatus(BaseModel):
+    enabled: bool
+    required: bool
+    enabled_at: dt.datetime | None
+    recovery_codes_left: int
 
 
 class AdminUserRow(BaseModel):
@@ -87,6 +134,8 @@ class AdminUserRow(BaseModel):
     last_login_at: dt.datetime | None
     password_changed_at: dt.datetime | None
     created_at: dt.datetime
+    mfa_enabled: bool = False
+    mfa_required: bool = False
 
 
 class CreateUserRequest(BaseModel):

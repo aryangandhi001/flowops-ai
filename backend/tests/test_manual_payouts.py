@@ -109,7 +109,7 @@ def _awaiting(db: Session, executor: ToolExecutor, amount: str = "900.00",
 
 def _prod(settings: Settings, **extra: Any) -> dict[str, Any]:
     values = settings.model_dump()
-    values.update(env="prod", frozen_now=None, jwt_secret="s" * 40,
+    values.update(env="prod", frozen_now=None, jwt_secret="s" * 40, mfa_key="m" * 40,
                   db_owner_password="o" * 20, db_app_password="a" * 20, **extra)
     return values
 

@@ -4,6 +4,11 @@
 * ``POST /auth/change-password``: the signed-in user picks a new password (required after an
   admin creates the account or resets it); every older token of theirs stops working.
 * ``POST /auth/logout``: revokes every token of the user (all devices).
+* Two-step sign-in (Phase 13): when the account uses MFA, ``/auth/login`` answers with a short
+  ticket instead of a token, and ``POST /auth/mfa/verify`` exchanges the ticket and a code (or a
+  recovery code) for the token. ``/auth/mfa/setup`` and ``/auth/mfa/confirm`` turn it on;
+  ``/auth/mfa/recovery-codes`` replaces the codes; ``/auth/mfa/disable`` turns it off where the
+  role allows. See ``app/services/identity/mfa.py``.
 * ``GET /auth/config``: tells the sign-in page which methods exist.
 * ``POST /auth/dev-token``: development only. Issues a token for a seeded user **without a
   password**, so the dashboard and tests can act as different roles. Returns 404 when
@@ -25,7 +30,13 @@ from app.api.deps import ClockDep, CurrentUser, SessionDep, SettingsDep, UnitSes
 from app.core.clock import BUSINESS_TIMEZONE, SystemClock
 from app.core.config import Settings
 from app.core.errors import NotFoundError, UnauthenticatedError, ValidationFailedError
-from app.core.security import ROLE_PERMISSIONS, create_access_token
+from app.core.security import (
+    MFA_TICKET_TTL,
+    ROLE_PERMISSIONS,
+    create_access_token,
+    create_mfa_ticket,
+    decode_mfa_ticket,
+)
 from app.models import User
 from app.schemas.auth import (
     AuthConfig,
@@ -33,20 +44,28 @@ from app.schemas.auth import (
     DevTokenRequest,
     LoginRequest,
     MessageResponse,
+    MfaChallenge,
+    MfaCodeRequest,
+    MfaEnabledResponse,
+    MfaSetup,
+    MfaStatus,
+    MfaVerifyRequest,
     PasswordResetConfirm,
     PasswordResetRequest,
+    RecoveryCodes,
     TokenResponse,
     UserRead,
 )
-from app.services.identity import accounts, password_reset
+from app.services.identity import accounts, mfa, password_reset
 
 router = APIRouter(tags=["auth"])
 
 
-def user_read(user: User) -> UserRead:
+def user_read(user: User, settings: Settings) -> UserRead:
     return UserRead(id=user.id, email=user.email, display_name=user.display_name, role=user.role,
                     permissions=sorted(p.value for p in ROLE_PERMISSIONS[user.role]),
-                    must_change_password=user.must_change_password)
+                    must_change_password=user.must_change_password,
+                    mfa_enabled=mfa.is_enabled(user), mfa_required=mfa.is_required(user, settings))
 
 
 def _token_response(user: User, settings: Settings) -> TokenResponse:
@@ -54,7 +73,7 @@ def _token_response(user: User, settings: Settings) -> TokenResponse:
                                 settings=settings, clock=SystemClock(),
                                 token_version=user.token_version)
     return TokenResponse(access_token=token, expires_in=settings.jwt_ttl_minutes * 60,
-                         user=user_read(user))
+                         user=user_read(user, settings))
 
 
 def _policy(settings: Settings) -> accounts.LoginPolicy:
@@ -70,14 +89,20 @@ def auth_config(settings: SettingsDep, clock: ClockDep) -> AuthConfig:
                       password_reset=settings.email_enabled)
 
 
-@router.post("/auth/login", response_model=TokenResponse)
-def login(body: LoginRequest, session: UnitSessionDep, settings: SettingsDep) -> TokenResponse:
+@router.post("/auth/login", response_model=TokenResponse | MfaChallenge)
+def login(body: LoginRequest, session: UnitSessionDep,
+          settings: SettingsDep) -> TokenResponse | MfaChallenge:
     try:
         user = accounts.authenticate(session, email=body.email, password=body.password,
                                      clock=SystemClock(), policy=_policy(settings))
     except UnauthenticatedError:
         session.commit()        # keep the failure count and its audit row; then answer 401
         raise
+    if mfa.is_enabled(user):
+        ticket = create_mfa_ticket(user_id=user.id, token_version=user.token_version,
+                                   settings=settings, clock=SystemClock())
+        session.commit()
+        return MfaChallenge(ticket=ticket, expires_in=int(MFA_TICKET_TTL.total_seconds()))
     response = _token_response(user, settings)
     session.commit()
     return response
@@ -110,6 +135,84 @@ def confirm_password_reset(body: PasswordResetConfirm, session: UnitSessionDep) 
     session.commit()
     return MessageResponse(detail="Password changed. Sign in with the new password; other "
                                   "devices were signed out.")
+
+
+@router.post("/auth/mfa/verify", response_model=TokenResponse)
+def verify_mfa(body: MfaVerifyRequest, session: UnitSessionDep,
+               settings: SettingsDep) -> TokenResponse:
+    """Second sign-in step: the ticket from ``/auth/login`` and a code from the authenticator
+    app (or one recovery code). Public; limited per IP with sign-in's budget."""
+    user_id, token_version = decode_mfa_ticket(body.ticket, settings=settings)
+    user = session.get(User, user_id, with_for_update=True)
+    if user is None or user.token_version != token_version:
+        raise UnauthenticatedError("this sign-in step expired; sign in again")
+    try:
+        mfa.verify_sign_in(session, user, code=body.code, recovery_code=body.recovery_code,
+                           settings=settings, clock=SystemClock(), policy=_policy(settings))
+    except UnauthenticatedError:
+        session.commit()        # the failure count, a lockout and the audit row stay
+        raise
+    response = _token_response(user, settings)
+    session.commit()
+    return response
+
+
+@router.get("/auth/mfa", response_model=MfaStatus)
+def mfa_status(user: CurrentUser, session: SessionDep, settings: SettingsDep) -> MfaStatus:
+    return MfaStatus(enabled=mfa.is_enabled(user), required=mfa.is_required(user, settings),
+                     enabled_at=user.mfa_enabled_at,
+                     recovery_codes_left=mfa.remaining_recovery_codes(session, user))
+
+
+@router.post("/auth/mfa/setup", response_model=MfaSetup)
+def mfa_setup(user: CurrentUser, session: UnitSessionDep, settings: SettingsDep) -> MfaSetup:
+    me_ = session.get_one(User, user.id)
+    enrolment = mfa.begin_enrolment(session, me_, settings=settings, clock=SystemClock())
+    session.commit()
+    return MfaSetup(secret=enrolment.secret, otpauth_uri=enrolment.otpauth_uri)
+
+
+@router.post("/auth/mfa/confirm", response_model=MfaEnabledResponse)
+def mfa_confirm(body: MfaCodeRequest, user: CurrentUser, session: UnitSessionDep,
+                settings: SettingsDep) -> MfaEnabledResponse:
+    me_ = session.get_one(User, user.id)
+    try:
+        codes = mfa.confirm_enrolment(session, me_, code=body.code, settings=settings,
+                                      clock=SystemClock())
+    except ValidationFailedError:
+        session.commit()        # the failed attempt is audited
+        raise
+    token = _token_response(me_, settings)    # older sessions were signed out
+    session.commit()
+    return MfaEnabledResponse(**token.model_dump(), recovery_codes=codes)
+
+
+@router.post("/auth/mfa/recovery-codes", response_model=RecoveryCodes)
+def mfa_recovery_codes(body: MfaCodeRequest, user: CurrentUser, session: UnitSessionDep,
+                       settings: SettingsDep) -> RecoveryCodes:
+    me_ = session.get_one(User, user.id)
+    try:
+        codes = mfa.regenerate_recovery_codes(session, me_, code=body.code, settings=settings,
+                                              clock=SystemClock())
+    except ValidationFailedError:
+        session.commit()
+        raise
+    session.commit()
+    return RecoveryCodes(recovery_codes=codes)
+
+
+@router.post("/auth/mfa/disable", response_model=TokenResponse)
+def mfa_disable(body: MfaCodeRequest, user: CurrentUser, session: UnitSessionDep,
+                settings: SettingsDep) -> TokenResponse:
+    me_ = session.get_one(User, user.id)
+    try:
+        mfa.disable(session, me_, code=body.code, settings=settings, clock=SystemClock())
+    except ValidationFailedError:
+        session.commit()
+        raise
+    response = _token_response(me_, settings)    # older sessions were signed out
+    session.commit()
+    return response
 
 
 @router.post("/auth/change-password", response_model=TokenResponse)
@@ -146,5 +249,5 @@ def issue_dev_token(body: DevTokenRequest, session: SessionDep, settings: Settin
 
 
 @router.get("/me", response_model=UserRead)
-def me(user: CurrentUser) -> UserRead:
-    return user_read(user)
+def me(user: CurrentUser, settings: SettingsDep) -> UserRead:
+    return user_read(user, settings)

@@ -4,6 +4,7 @@
     python -m app.admin create-user  --email a@company.com --name "A" --role support_agent
     python -m app.admin reset-password --email you@company.com
     python -m app.admin unlock --email you@company.com
+    python -m app.admin reset-mfa --email you@company.com
     python -m app.admin list-users
 
 Passwords are read from ``FLOWOPS_ADMIN_PASSWORD`` if set (for automation, e.g. CI), otherwise
@@ -11,7 +12,9 @@ asked twice on the terminal without echo. They are never accepted as command-lin
 which would leave them in shell history and the process list.
 
 ``create-admin`` and ``reset-password`` set the operator's own password (no forced change);
-``create-user`` sets a temporary one that the user must change at first sign-in. Every command
+``create-user`` sets a temporary one that the user must change at first sign-in. ``reset-mfa``
+clears two-step sign-in for someone who lost their phone and recovery codes (they set it up again
+at next sign-in). Every command
 writes an audit row with the system as actor. Uses the application database role.
 """
 
@@ -27,7 +30,7 @@ from app.core.errors import FlowOpsError
 from app.core.security import Role
 from app.database.session import get_engine, session_scope
 from app.models import User
-from app.services.identity import accounts
+from app.services.identity import accounts, mfa
 
 PASSWORD_ENV = "FLOWOPS_ADMIN_PASSWORD"
 
@@ -63,7 +66,7 @@ def main(argv: list[str] | None = None) -> int:
         if name == "create-user":
             p.add_argument("--role", required=True,
                            choices=sorted(r.value for r in accounts.ASSIGNABLE_ROLES))
-    for name in ("reset-password", "unlock"):
+    for name in ("reset-password", "unlock", "reset-mfa"):
         sub.add_parser(name).add_argument("--email", required=True)
     sub.add_parser("list-users")
     args = parser.parse_args(argv)
@@ -93,13 +96,19 @@ def main(argv: list[str] | None = None) -> int:
                 user = accounts.unlock(session, actor=None,
                                        user_id=_user_id(session, args.email), clock=clock)
                 print(f"unlocked {user.email}")
+            elif args.command == "reset-mfa":
+                user = mfa.admin_reset(session, actor=None,
+                                       user_id=_user_id(session, args.email), clock=clock)
+                print(f"two-step sign-in cleared for {user.email}; they are signed out and set "
+                      "it up again at next sign-in")
             else:
                 for u in session.scalars(select(User).where(User.role != Role.SYSTEM)
                                          .order_by(User.email)):
                     flags = [f for f, on in (("inactive", not u.is_active),
                                              ("no-password", u.password_hash is None),
                                              ("must-change", u.must_change_password),
-                                             ("locked", u.locked_until is not None)) if on]
+                                             ("locked", u.locked_until is not None),
+                                             ("mfa", u.mfa_enabled_at is not None)) if on]
                     print(f"{u.id:>5}  {u.email:<40} {u.role.value:<16} {' '.join(flags)}")
     except FlowOpsError as exc:
         print(f"error: {exc.detail}", file=sys.stderr)

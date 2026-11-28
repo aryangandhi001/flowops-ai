@@ -14,7 +14,12 @@ from sqlalchemy.orm import Session
 
 from app.core.clock import Clock, FrozenClock, SystemClock
 from app.core.config import Settings, get_settings
-from app.core.errors import ForbiddenError, PasswordChangeRequiredError, UnauthenticatedError
+from app.core.errors import (
+    ForbiddenError,
+    MfaSetupRequiredError,
+    PasswordChangeRequiredError,
+    UnauthenticatedError,
+)
 from app.core.security import Permission, decode_access_token, has_permission
 from app.database.session import get_engine, make_session_factory
 from app.models import User
@@ -62,6 +67,11 @@ PASSWORD_CHANGE_PATHS = frozenset({"/api/v1/me", "/api/v1/auth/change-password",
                                    "/api/v1/auth/logout"})
 
 
+# Roles that must use MFA (Settings.mfa_roles) reach only these paths until they have set it up.
+MFA_SETUP_PATHS = frozenset({"/api/v1/me", "/api/v1/auth/mfa", "/api/v1/auth/mfa/setup",
+                             "/api/v1/auth/mfa/confirm", "/api/v1/auth/logout"})
+
+
 def get_current_user(
     request: Request,
     session: SessionDep,
@@ -79,6 +89,10 @@ def get_current_user(
     if user.must_change_password and request.url.path not in PASSWORD_CHANGE_PATHS:
         raise PasswordChangeRequiredError(
             "choose a new password first (POST /auth/change-password)")
+    if (user.mfa_enabled_at is None and user.role.value in settings.mfa_roles
+            and request.url.path not in MFA_SETUP_PATHS):
+        raise MfaSetupRequiredError(
+            "your role must use two-step sign-in: set it up first (POST /auth/mfa/setup)")
     return user
 
 

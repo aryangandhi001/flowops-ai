@@ -35,9 +35,24 @@ if [ ! -f "$ENV_FILE" ]; then
       -e "s|^FLOWOPS_DB_OWNER_PASSWORD=.*|FLOWOPS_DB_OWNER_PASSWORD=$(secret)|" \
       -e "s|^FLOWOPS_DB_APP_PASSWORD=.*|FLOWOPS_DB_APP_PASSWORD=$(secret)|" \
       -e "s|^FLOWOPS_JWT_SECRET=.*|FLOWOPS_JWT_SECRET=$(secret)|" \
+      -e "s|^FLOWOPS_MFA_KEY=.*|FLOWOPS_MFA_KEY=$(secret)|" \
       deploy/env.example > "$ENV_FILE"
   echo "wrote $ENV_FILE (mode 600). Back it up somewhere safe: without it the backups are hard to use."
 fi
+
+# Secrets added by later releases: an existing deploy/.env gets each missing one once; values
+# already set are never changed (re-running the installer is otherwise a no-op).
+for name in FLOWOPS_MFA_KEY; do
+  if ! grep -q "^$name=." "$ENV_FILE"; then
+    value=$(secret)
+    if grep -q "^$name=" "$ENV_FILE"; then
+      sed -i "s|^$name=.*|$name=$value|" "$ENV_FILE"
+    else
+      printf '%s=%s\n' "$name" "$value" >> "$ENV_FILE"
+    fi
+    echo "added $name to $ENV_FILE (new in this release)"
+  fi
+done
 mkdir -p deploy/backups
 
 echo "building and starting (first build takes a few minutes)..."

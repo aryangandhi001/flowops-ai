@@ -5,7 +5,7 @@ Fixed-window counters keyed by client and request class:
 =================  ==================================  =============================
 class              key                                 default limit
 =================  ==================================  =============================
-``login``          client IP (sign-in, password reset)   10 per minute
+``login``          client IP (sign-in, MFA code, reset)  10 per minute
 ``runs``           user (or IP if no valid token)      20 per minute (LLM cost)
 ``write``          user (or IP)                        60 per minute
 ``read``           user (or IP)                        600 per minute
@@ -50,7 +50,7 @@ EXEMPT_PATHS = frozenset({"/healthz", "/readyz"})
 LOGIN_PATH = "/api/v1/auth/login"
 # Public endpoints that take an email or a secret: limited per IP with sign-in's budget.
 LOGIN_LIKE = frozenset({LOGIN_PATH, "/api/v1/auth/password-reset/request",
-                        "/api/v1/auth/password-reset/confirm"})
+                        "/api/v1/auth/password-reset/confirm", "/api/v1/auth/mfa/verify"})
 RUNS_PATH = "/api/v1/workflow-runs"
 
 

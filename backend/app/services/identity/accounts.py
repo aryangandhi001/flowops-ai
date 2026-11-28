@@ -108,9 +108,13 @@ def authenticate(session: Session, *, email: str, password: str, clock: Clock,
                subject=user, changes={"reason": reason, **locked_detail})
         raise UnauthenticatedError(GENERIC_LOGIN_ERROR)
 
-    user.failed_logins = 0
-    user.locked_until = None
-    user.last_login_at = now
+    if user.mfa_enabled_at is None:
+        # With two-step sign-in the code step finishes the sign-in (services/identity/mfa.py).
+        # Resetting the failure count here would let someone who knows the password re-enter it
+        # between wrong codes and never reach the lockout.
+        user.failed_logins = 0
+        user.locked_until = None
+        user.last_login_at = now
     if needs_rehash(user.password_hash):
         user.password_hash = hash_password(password)   # upgrade old parameters transparently
     _audit(session, clock, action="auth.login", outcome=AuditOutcome.SUCCEEDED, actor=user,

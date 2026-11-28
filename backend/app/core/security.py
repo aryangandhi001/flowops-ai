@@ -150,6 +150,45 @@ def decode_access_token(token: str, *, settings: Settings) -> tuple[int, int]:
             issuer=settings.jwt_issuer,
             options={"require": ["sub", "exp", "iat", "iss", "tv"]},
         )
+        if claims.get("typ") == MFA_TICKET_TYPE:     # a sign-in ticket is not a session
+            raise UnauthenticatedError("invalid or expired token")
         return int(claims["sub"]), int(claims["tv"])
     except (jwt.PyJWTError, ValueError, TypeError) as exc:
         raise UnauthenticatedError("invalid or expired token") from exc
+
+
+# --- Two-step sign-in tickets (Phase 13) -------------------------------------------------------
+# After a correct password, an account with MFA gets a ticket instead of a session: proof that the
+# password was right, valid for a few minutes, bound to ``token_version``. Only
+# ``POST /auth/mfa/verify`` accepts it; ``decode_access_token`` refuses it (its own ``typ`` and
+# audience).
+
+MFA_TICKET_TYPE = "mfa_ticket"
+MFA_TICKET_AUDIENCE = "flowops-mfa"
+MFA_TICKET_TTL = timedelta(minutes=5)
+
+
+def create_mfa_ticket(*, user_id: int, token_version: int, settings: Settings,
+                      clock: Clock) -> str:
+    now = clock.now()
+    claims: dict[str, Any] = {
+        "sub": str(user_id), "tv": token_version, "typ": MFA_TICKET_TYPE,
+        "aud": MFA_TICKET_AUDIENCE, "iss": settings.jwt_issuer,
+        "iat": int(now.timestamp()), "exp": int((now + MFA_TICKET_TTL).timestamp()),
+    }
+    return jwt.encode(claims, settings.jwt_secret.get_secret_value(),
+                      algorithm=settings.jwt_algorithm)
+
+
+def decode_mfa_ticket(ticket: str, *, settings: Settings) -> tuple[int, int]:
+    """Return ``(user id, token version)`` from a valid, unexpired ticket."""
+    try:
+        claims = jwt.decode(
+            ticket, settings.jwt_secret.get_secret_value(), algorithms=[settings.jwt_algorithm],
+            issuer=settings.jwt_issuer, audience=MFA_TICKET_AUDIENCE,
+            options={"require": ["sub", "exp", "iat", "iss", "tv", "aud", "typ"]})
+        if claims["typ"] != MFA_TICKET_TYPE:
+            raise UnauthenticatedError("this sign-in step expired; sign in again")
+        return int(claims["sub"]), int(claims["tv"])
+    except (jwt.PyJWTError, ValueError, TypeError) as exc:
+        raise UnauthenticatedError("this sign-in step expired; sign in again") from exc

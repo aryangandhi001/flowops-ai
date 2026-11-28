@@ -163,7 +163,8 @@ def test_a_frozen_clock_is_dev_only_and_used_by_the_api(settings: Any, db: Sessi
     frozen = dt.datetime(2026, 10, 20, 10, 0, tzinfo=dt.UTC)
     base = settings.model_dump()
     with pytest.raises(ValueError, match="dev/test only"):
-        Settings(**{**base, "env": "prod", "payout_mode": "manual", "frozen_now": frozen})
+        Settings(**{**base, "env": "prod", "payout_mode": "manual", "mfa_key": "m" * 40,
+                    "frozen_now": frozen})
     with pytest.raises(ValueError, match="timezone"):
         Settings(**{**base, "frozen_now": frozen.replace(tzinfo=None)})
     app = create_app(Settings(**{**base, "frozen_now": frozen}))

@@ -24,7 +24,7 @@ from app.models.governance import (
     PolicyChunk,
     PolicyDocument,
 )
-from app.models.identity import RateLimitBucket, User
+from app.models.identity import MfaRecoveryCode, RateLimitBucket, User
 from app.models.messaging import (
     Notification,
     PasswordResetToken,
@@ -58,6 +58,7 @@ __all__ = [
     "Invoice",
     "Lead",
     "LlmCall",
+    "MfaRecoveryCode",
     "Notification",
     "Opportunity",
     "Order",

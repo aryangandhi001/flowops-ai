@@ -42,6 +42,11 @@ class PasswordChangeRequiredError(ForbiddenError):
     title = "Choose a new password before continuing"
 
 
+class MfaSetupRequiredError(ForbiddenError):
+    code = "MFA_SETUP_REQUIRED"
+    title = "Set up two-step sign-in before continuing"
+
+
 class ForbiddenRoleError(ForbiddenError):
     code = "FORBIDDEN_ROLE"
     title = "Role lacks the permission for this decision"

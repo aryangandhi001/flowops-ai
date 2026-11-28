@@ -288,11 +288,12 @@ def test_production_has_password_login_and_no_dev_token(prod_client: TestClient,
     assert _login(prod_client, user.email).status_code == 200  # type: ignore[attr-defined]
 
 
-@pytest.mark.parametrize("field", ["jwt_secret", "db_owner_password", "db_app_password"])
+@pytest.mark.parametrize("field", ["jwt_secret", "db_owner_password", "db_app_password",
+                                   "mfa_key"])
 def test_production_refuses_placeholder_secrets(settings: Settings, field: str) -> None:
     values = settings.model_dump()
     values.update(env="prod", frozen_now=None, **{field: "change-me-" + "x" * 40})
-    for name in ("jwt_secret", "db_owner_password", "db_app_password"):
+    for name in ("jwt_secret", "db_owner_password", "db_app_password", "mfa_key"):
         values[name] = values[name] if name == field else "s3cret-" + "y" * 40
     with pytest.raises(ValueError, match=field.upper()):
         Settings.model_validate({k: v for k, v in values.items()}, by_name=True)

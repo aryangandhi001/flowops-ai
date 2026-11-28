@@ -7,6 +7,7 @@ formatting, which handles escaping of special characters in passwords.
 """
 
 import datetime as dt
+import hashlib
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -19,6 +20,8 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 
 Environment = Literal["dev", "test", "prod"]
 DbRole = Literal["app", "owner"]
+# Role values (core.security.Role) that must use MFA in production unless configured otherwise.
+MFA_DEFAULT_ROLES = frozenset({"admin", "finance_manager", "sales_manager"})
 
 
 class Settings(BaseSettings):
@@ -84,6 +87,14 @@ class Settings(BaseSettings):
     smtp_timeout_seconds: float = Field(default=10.0, gt=0, le=120)
     public_url: str = ""                         # https://flowops.yourcompany.in (links in emails)
 
+    # Two-step sign-in (Phase 13, gap P11). Each user's TOTP secret is derived from this key and a
+    # random per-enrolment nonce, so the database alone never holds a usable secret. Rotating the
+    # key ends every enrolment. Required in production (install.sh generates it).
+    mfa_key: SecretStr = SecretStr("")
+    # Roles that must use MFA, comma-separated. Unset: admin, finance_manager and sales_manager in
+    # production (the people who manage users or approve money), nobody in dev/test.
+    mfa_required_roles: str | None = None
+
     # Alerting (Phase 12, gap P7). Admins are emailed when a check fails; these are optional.
     alert_webhook_url: SecretStr = SecretStr("")     # Slack-compatible incoming webhook ({"text"})
     healthcheck_ping_url: SecretStr = SecretStr("")  # e.g. healthchecks.io: pinged every minute
@@ -125,10 +136,13 @@ class Settings(BaseSettings):
                 name for name, secret in (
                     ("FLOWOPS_JWT_SECRET", self.jwt_secret),
                     ("FLOWOPS_DB_OWNER_PASSWORD", self.db_owner_password),
-                    ("FLOWOPS_DB_APP_PASSWORD", self.db_app_password))
+                    ("FLOWOPS_DB_APP_PASSWORD", self.db_app_password),
+                    ("FLOWOPS_MFA_KEY", self.mfa_key))
                 if not secret.get_secret_value() or "change-me" in secret.get_secret_value()]
             if placeholders:
                 raise ValueError(f"set real values for {', '.join(placeholders)} in production")
+            if len(self.mfa_key.get_secret_value()) < 32:
+                raise ValueError("FLOWOPS_MFA_KEY must be at least 32 characters")
             if self.llm_provider == "scripted":
                 raise ValueError("FLOWOPS_LLM_PROVIDER=scripted is a test double, not for prod")
             if self.payout_mode == "simulated":
@@ -139,6 +153,23 @@ class Settings(BaseSettings):
     @property
     def email_enabled(self) -> bool:
         return bool(self.smtp_host)
+
+    @property
+    def mfa_roles(self) -> frozenset[str]:
+        """Role values that must use MFA (see ``mfa_required_roles``)."""
+        if self.mfa_required_roles is None:
+            return MFA_DEFAULT_ROLES if self.env == "prod" else frozenset()
+        return frozenset(r.strip() for r in self.mfa_required_roles.split(",") if r.strip())
+
+    @property
+    def mfa_key_bytes(self) -> bytes:
+        """The MFA key; outside production an unset key falls back to one derived from the JWT
+        secret, so development and tests need no extra setting."""
+        key = self.mfa_key.get_secret_value()
+        if key:
+            return key.encode("utf-8")
+        return hashlib.sha256(b"flowops-dev-mfa:" + self.jwt_secret.get_secret_value()
+                              .encode("utf-8")).digest()
 
     @model_validator(mode="after")
     def _email_needs_a_sender(self) -> "Settings":

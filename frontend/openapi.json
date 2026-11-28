@@ -52,6 +52,16 @@
       ],
       "title": "Locked Until"
      },
+     "mfa_enabled": {
+      "default": false,
+      "title": "Mfa Enabled",
+      "type": "boolean"
+     },
+     "mfa_required": {
+      "default": false,
+      "title": "Mfa Required",
+      "type": "boolean"
+     },
      "must_change_password": {
       "title": "Must Change Password",
       "type": "boolean"
@@ -1993,6 +2003,183 @@
     "title": "MetricsSummary",
     "type": "object"
    },
+   "MfaChallenge": {
+    "description": "The password was right; the account uses two-step sign-in, so send a code with this\nticket to ``POST /auth/mfa/verify``.",
+    "properties": {
+     "expires_in": {
+      "description": "seconds the ticket stays valid",
+      "title": "Expires In",
+      "type": "integer"
+     },
+     "mfa_required": {
+      "default": true,
+      "title": "Mfa Required",
+      "type": "boolean"
+     },
+     "ticket": {
+      "title": "Ticket",
+      "type": "string"
+     }
+    },
+    "required": [
+     "ticket",
+     "expires_in"
+    ],
+    "title": "MfaChallenge",
+    "type": "object"
+   },
+   "MfaCodeRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "maxLength": 10,
+      "minLength": 6,
+      "title": "Code",
+      "type": "string"
+     }
+    },
+    "required": [
+     "code"
+    ],
+    "title": "MfaCodeRequest",
+    "type": "object"
+   },
+   "MfaEnabledResponse": {
+    "description": "MFA is on: every older session was signed out, so this carries a fresh token.",
+    "properties": {
+     "access_token": {
+      "title": "Access Token",
+      "type": "string"
+     },
+     "expires_in": {
+      "description": "seconds until the access token expires",
+      "title": "Expires In",
+      "type": "integer"
+     },
+     "recovery_codes": {
+      "description": "one-time codes; shown only this once",
+      "items": {
+       "type": "string"
+      },
+      "title": "Recovery Codes",
+      "type": "array"
+     },
+     "token_type": {
+      "default": "bearer",
+      "title": "Token Type",
+      "type": "string"
+     },
+     "user": {
+      "$ref": "#/components/schemas/UserRead"
+     }
+    },
+    "required": [
+     "access_token",
+     "expires_in",
+     "user",
+     "recovery_codes"
+    ],
+    "title": "MfaEnabledResponse",
+    "type": "object"
+   },
+   "MfaSetup": {
+    "properties": {
+     "otpauth_uri": {
+      "description": "otpauth:// URI, shown as a QR code",
+      "title": "Otpauth Uri",
+      "type": "string"
+     },
+     "secret": {
+      "description": "base32 secret, for typing into the app by hand",
+      "title": "Secret",
+      "type": "string"
+     }
+    },
+    "required": [
+     "secret",
+     "otpauth_uri"
+    ],
+    "title": "MfaSetup",
+    "type": "object"
+   },
+   "MfaStatus": {
+    "properties": {
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "enabled_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Enabled At"
+     },
+     "recovery_codes_left": {
+      "title": "Recovery Codes Left",
+      "type": "integer"
+     },
+     "required": {
+      "title": "Required",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "enabled",
+     "required",
+     "enabled_at",
+     "recovery_codes_left"
+    ],
+    "title": "MfaStatus",
+    "type": "object"
+   },
+   "MfaVerifyRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "anyOf": [
+       {
+        "maxLength": 10,
+        "minLength": 6,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Code"
+     },
+     "recovery_code": {
+      "anyOf": [
+       {
+        "maxLength": 32,
+        "minLength": 16,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Recovery Code"
+     },
+     "ticket": {
+      "maxLength": 2000,
+      "minLength": 20,
+      "title": "Ticket",
+      "type": "string"
+     }
+    },
+    "required": [
+     "ticket"
+    ],
+    "title": "MfaVerifyRequest",
+    "type": "object"
+   },
    "OpportunityRow": {
     "properties": {
      "company": {
@@ -2936,6 +3123,23 @@
      "text"
     ],
     "title": "Rate",
+    "type": "object"
+   },
+   "RecoveryCodes": {
+    "properties": {
+     "recovery_codes": {
+      "description": "one-time codes; shown only this once",
+      "items": {
+       "type": "string"
+      },
+      "title": "Recovery Codes",
+      "type": "array"
+     }
+    },
+    "required": [
+     "recovery_codes"
+    ],
+    "title": "RecoveryCodes",
     "type": "object"
    },
    "RefundDetail": {
@@ -4416,6 +4620,16 @@
       "title": "Id",
       "type": "integer"
      },
+     "mfa_enabled": {
+      "default": false,
+      "title": "Mfa Enabled",
+      "type": "boolean"
+     },
+     "mfa_required": {
+      "default": false,
+      "title": "Mfa Required",
+      "type": "boolean"
+     },
      "must_change_password": {
       "default": false,
       "title": "Must Change Password",
@@ -4649,6 +4863,54 @@
      }
     ],
     "summary": "Update User",
+    "tags": [
+     "admin: users"
+    ]
+   }
+  },
+  "/api/v1/admin/users/{user_id}/reset-mfa": {
+   "post": {
+    "description": "Lost phone: clear the user's two-step sign-in. They are signed out everywhere and set it\nup again at next sign-in if their role requires it.",
+    "operationId": "reset_mfa_api_v1_admin_users__user_id__reset_mfa_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "title": "User Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AdminUserRow"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Reset Mfa",
     "tags": [
      "admin: users"
     ]
@@ -5185,7 +5447,15 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/TokenResponse"
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/TokenResponse"
+          },
+          {
+           "$ref": "#/components/schemas/MfaChallenge"
+          }
+         ],
+         "title": "Response Login Api V1 Auth Login Post"
         }
        }
       },
@@ -5222,6 +5492,238 @@
      }
     ],
     "summary": "Logout",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
+  "/api/v1/auth/mfa": {
+   "get": {
+    "operationId": "mfa_status_api_v1_auth_mfa_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MfaStatus"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Mfa Status",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
+  "/api/v1/auth/mfa/confirm": {
+   "post": {
+    "operationId": "mfa_confirm_api_v1_auth_mfa_confirm_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MfaCodeRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MfaEnabledResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Mfa Confirm",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
+  "/api/v1/auth/mfa/disable": {
+   "post": {
+    "operationId": "mfa_disable_api_v1_auth_mfa_disable_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MfaCodeRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TokenResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Mfa Disable",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
+  "/api/v1/auth/mfa/recovery-codes": {
+   "post": {
+    "operationId": "mfa_recovery_codes_api_v1_auth_mfa_recovery_codes_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MfaCodeRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecoveryCodes"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Mfa Recovery Codes",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
+  "/api/v1/auth/mfa/setup": {
+   "post": {
+    "operationId": "mfa_setup_api_v1_auth_mfa_setup_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MfaSetup"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Mfa Setup",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
+  "/api/v1/auth/mfa/verify": {
+   "post": {
+    "description": "Second sign-in step: the ticket from ``/auth/login`` and a code from the authenticator\napp (or one recovery code). Public; limited per IP with sign-in's budget.",
+    "operationId": "verify_mfa_api_v1_auth_mfa_verify_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MfaVerifyRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TokenResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Verify Mfa",
     "tags": [
      "auth"
     ]

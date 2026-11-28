@@ -24,7 +24,9 @@ PUBLIC = {("GET", "/healthz"), ("GET", "/readyz"), ("POST", "/api/v1/auth/dev-to
           ("GET", "/api/v1/auth/config"), ("POST", "/api/v1/auth/login"),
           # forgot password: enumeration-safe, rate-limited per IP and account (test_password_reset)
           ("POST", "/api/v1/auth/password-reset/request"),
-          ("POST", "/api/v1/auth/password-reset/confirm")}
+          ("POST", "/api/v1/auth/password-reset/confirm"),
+          # second sign-in step: needs a signed ticket from a correct password (test_mfa)
+          ("POST", "/api/v1/auth/mfa/verify")}
 ANY_UUID = str(uuid.uuid4())
 
 
@@ -45,6 +47,16 @@ ROUTES: dict[tuple[str, str], Rule] = {
         "/api/v1/auth/change-password", None,
         {"current_password": "x", "new_password": "a long new passphrase"}, why="own password"),
     ("POST", "/api/v1/auth/logout"): Rule("/api/v1/auth/logout", None, why="own sessions"),
+    ("GET", "/api/v1/auth/mfa"): Rule("/api/v1/auth/mfa", None, why="own two-step sign-in"),
+    ("POST", "/api/v1/auth/mfa/setup"): Rule("/api/v1/auth/mfa/setup", None,
+                                             why="own two-step sign-in"),
+    ("POST", "/api/v1/auth/mfa/confirm"): Rule("/api/v1/auth/mfa/confirm", None,
+                                               {"code": "000000"}, why="own two-step sign-in"),
+    ("POST", "/api/v1/auth/mfa/recovery-codes"): Rule(
+        "/api/v1/auth/mfa/recovery-codes", None, {"code": "000000"},
+        why="own two-step sign-in"),
+    ("POST", "/api/v1/auth/mfa/disable"): Rule("/api/v1/auth/mfa/disable", None,
+                                               {"code": "000000"}, why="own two-step sign-in"),
     ("GET", "/api/v1/admin/users"): Rule("/api/v1/admin/users", "finance.manager1"),
     ("POST", "/api/v1/admin/users"): Rule(
         "/api/v1/admin/users", "finance.manager1",
@@ -57,6 +69,8 @@ ROUTES: dict[tuple[str, str], Rule] = {
         {"temporary_password": "temporary passphrase 9"}),
     ("POST", "/api/v1/admin/users/{user_id}/unlock"): Rule(
         "/api/v1/admin/users/2/unlock", "finance.manager1"),
+    ("POST", "/api/v1/admin/users/{user_id}/reset-mfa"): Rule(
+        "/api/v1/admin/users/2/reset-mfa", "finance.manager1"),
     ("GET", "/api/v1/workflow-runs"): Rule("/api/v1/workflow-runs", None,
                                            why="filtered to own runs unless audit.read"),
     ("POST", "/api/v1/workflow-runs"): Rule("/api/v1/workflow-runs", None,
