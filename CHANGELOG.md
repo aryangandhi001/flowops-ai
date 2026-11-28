@@ -5,7 +5,7 @@ The newest entry must match `backend/app/__init__.py`, `pyproject.toml` and
 `frontend/package.json` (`backend/tests/test_version.py`). Each release is tagged `vX.Y.Z`;
 RUNBOOK §7 rolls back to the previous tag.
 
-## [1.2.0] — unreleased (Phase 13)
+## [1.2.0] — 2026-11-28 (Phase 13)
 
 Approvers sign in with a second factor, backups leave the server encrypted, personal data has a
 lifetime, and a business can bring its open invoices along.
