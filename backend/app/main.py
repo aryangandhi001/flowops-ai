@@ -20,6 +20,7 @@ from app.api.routes import (
     master_data,
     metrics,
     reads,
+    system,
     users,
     workflow_runs,
 )
@@ -61,7 +62,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth.router, prefix=API_PREFIX)
     for router in (actions.router, approvals.router, audit.router, master_data.router,
-                   metrics.router, reads.router, users.router, workflow_runs.router):
+                   metrics.router, reads.router, system.router, users.router,
+                   workflow_runs.router):
         app.include_router(router, prefix=API_PREFIX)
     app.state.registry = default_registry()               # workflows (Configs A, B, C)
     app.state.direct_registry = direct_action_registry()  # + human-only tools, direct actions

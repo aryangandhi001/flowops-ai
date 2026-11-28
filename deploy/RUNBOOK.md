@@ -98,7 +98,8 @@ $DC logs --since 1h worker
 $DC restart api worker
 ```
 
-* Health: `https://<domain>/healthz` answers `{"status":"ok"}`; point an uptime monitor at it.
+* Health: `https://<domain>/healthz` answers `{"status":"ok"}`; **Admin > System health**
+  and the alerts in section 13 cover the rest.
 * Logs are capped at 5 × 10 MB per service (Docker json-file rotation).
 * Rate limits (per minute): 10 sign-in attempts per IP; per user 20 workflow runs, 60 other writes,
   600 reads. Over the limit: HTTP 429 with `Retry-After`. Tune in `deploy/.env`
@@ -119,7 +120,7 @@ $DC restart api worker
 * Backup now (before an upgrade): `./deploy/backup-now.sh`
 * Check a backup without touching live data (restores it into a scratch database and checks it):
   `$DC exec backup /bin/sh /opt/flowops/backup.sh verify /backups/flowops-....dump`
-* Watch for failures: `$DC logs backup | grep -i failed`.
+* Failures are alerted (section 13); details in `$DC logs backup`.
 
 ## 6. Restore
 
@@ -236,11 +237,99 @@ within 15 s. To give the API more room on a bigger server: raise `FLOWOPS_API_WO
 CPU core is a good start; each worker opens up to `FLOWOPS_DB_POOL_SIZE` +
 `FLOWOPS_DB_MAX_OVERFLOW` = 10 database connections, and PostgreSQL allows 100).
 
-## 11. What this deployment does not do
+## 11. Payouts to make (refunds)
+
+FlowOps never moves money. Refunds are paid by finance from the company's bank account and the
+bank reference (UTR) is recorded in FlowOps, which then completes the refund, issues the paired
+credit note, updates the invoice and closes the customer's ticket. Production always runs this way
+(`FLOWOPS_PAYOUT_MODE=manual`; the API refuses to start in the simulated mode).
+
+1. A refund is requested (support, a form or a free-text request) and processed; above the
+   auto-approval limit a finance manager approves it first.
+2. It appears under **Finance > Refunds > Payout due** (count in the sidebar, "Payouts to make"
+   on the Overview), and finance analysts and managers get an email.
+3. Open it: the drawer shows the amount, the customer and **how the customer paid** (the payment
+   references allocated to the invoice), so you can send the money back the same way.
+4. Pay it from the bank (NEFT, RTGS, IMPS, UPI or cheque), then enter the **UTR**, the method and
+   the date, and confirm. The amount is always the full refund; one UTR can settle one refund only.
+5. A mistyped UTR is corrected by a finance manager (**Correct reference**, with a reason); the old
+   value stays in the audit log. Amount and date cannot be changed.
+
+An approved refund nobody has paid within `FLOWOPS_PAYOUT_OVERDUE_HOURS` (default 48) raises one
+`payout_overdue` escalation for finance managers and shows on System health.
+
+Orders must be marked **shipped** and **delivered** (Support > Orders, by sales managers, support
+agents or admins) before they can be refunded or replaced: the return window counts from the
+delivery date, which can be entered late with its real date.
+
+## 12. Email
+
+FlowOps emails approvers, escalation queues and finance (payouts due), sends password-reset links
+and alerts admins. Set your provider's SMTP details in `deploy/.env` and apply with `$DC up -d`:
+
+```bash
+FLOWOPS_SMTP_HOST=smtp.zoho.in          # Google Workspace: smtp.gmail.com (an app password)
+FLOWOPS_SMTP_PORT=587                   # Amazon SES: email-smtp.ap-south-1.amazonaws.com
+FLOWOPS_SMTP_USERNAME=flowops@yourcompany.in   # Brevo: smtp-relay.brevo.com
+FLOWOPS_SMTP_PASSWORD=...
+FLOWOPS_SMTP_FROM=FlowOps <flowops@yourcompany.in>
+FLOWOPS_SMTP_SECURITY=starttls          # ssl for port 465
+```
+
+* Use a sender address on your own domain with SPF and DKIM set up at your provider, or mail
+  lands in spam.
+* Without a host the server still runs, but nobody is emailed and "Forgot your password?" is
+  hidden; System health shows this as a problem.
+* Delivery is retried after 1, 5 and 30 minutes and 2 hours; then the email is listed on System
+  health as undeliverable (check the SMTP settings and the recipient address).
+* Emails carry business numbers, amounts and company names, never customer contact details or
+  secrets. A password-reset email's stored copy is blanked once it is sent.
+
+## 13. Alerts and monitoring
+
+**Admin > System health** shows the checks below; the worker runs them every minute and emails
+every active admin when one starts failing (again at most every 6 hours while it lasts) and when
+it recovers. Optionally `FLOWOPS_ALERT_WEBHOOK_URL` (a Slack-compatible incoming webhook) gets the
+same messages.
+
+| Check | Fails when | What to do |
+|---|---|---|
+| Background worker | no heartbeat for 2 minutes | `$DC up -d worker`; read `$DC logs --since 1h worker` |
+| Nightly backup | the last backup failed, or none succeeded for 26 h | `$DC logs backup`; run `./deploy/backup-now.sh` |
+| Backup disk space | under 10 % free where backups are written | copy old dumps off the server, lower `FLOWOPS_BACKUP_KEEP_DAYS` |
+| Undelivered events | an event failed 5 times (last 7 days) | each has an escalation for finance managers; fix the cause, then handle it there |
+| Event delivery | events wait more than 10 minutes | the worker is down or stuck |
+| Email | SMTP not configured (production) | section 12 |
+| Email delivery | an email failed 5 times (last 7 days) | SMTP settings, recipient address |
+| Refund payouts | an approved refund is unpaid past `FLOWOPS_PAYOUT_OVERDUE_HOURS` | section 11 |
+| Server disk space | under 10 % free | Docker images (`docker image prune`), logs, backups |
+
+An alarm from inside cannot report that the whole server is down, so also set up two free checks
+at healthchecks.io (or any service that alerts when pings stop):
+
+1. "FlowOps server", period 1 minute, grace 5 minutes: put its ping URL in
+   `FLOWOPS_HEALTHCHECK_PING_URL`. The worker pings it every minute while it can reach the
+   database; if the server, the worker or the database dies, healthchecks.io emails you.
+2. "FlowOps backup", period 1 day, grace 2 hours: its URL in `FLOWOPS_BACKUP_PING_URL`. The worker
+   pings it once after each good backup.
+
+Apply with `$DC up -d`. Failed pings are only logged; they never stop the worker.
+
+## 14. Forgot password
+
+With email configured, the sign-in page offers **Forgot your password?**. The link in the email
+works once, for 30 minutes; using it signs the person out everywhere and clears a lockout. The
+page answers the same whether or not the email has an account, and requests are limited per IP
+(like sign-in) and to three an hour per account. Admins can still reset a password from **Users**
+or with `python -m app.admin reset-password` (section 3).
+
+## 15. What this deployment does not do
 
 * One server: no high availability. If the server is down, FlowOps is down; recovery is a restore
   (section 6). For more, run PostgreSQL as a managed service and several API servers behind a
   load balancer (the rate-limit counters already live in PostgreSQL, so they are shared).
 * No single sign-on (OIDC/SAML); accounts are email + password managed by an admin.
-* No email delivery: password resets go through an admin.
-* Payments use the simulated gateway; connecting a real payment provider is development work.
+* No payment-provider integration: refunds are paid from the bank and recorded by UTR
+  (section 11); connecting RazorpayX or similar is development work.
+* No SMS or WhatsApp notifications, and no per-person email preferences yet.
+* No error tracking service (Sentry/GlitchTip); errors are in the JSON logs.

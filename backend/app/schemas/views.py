@@ -476,3 +476,35 @@ class DirectActionResult(BaseModel):
     replayed: bool
     errors: list[Json] | None = None
 
+
+
+class HealthCheckView(BaseModel):
+    key: str
+    label: str
+    ok: bool
+    detail: str
+    since: dt.datetime | None = None          # when the alert started, if it is firing
+
+
+class DeadEmail(BaseModel):
+    id: int
+    kind: str
+    recipient_email: str
+    subject: str
+    last_error: str | None
+    updated_at: dt.datetime
+
+
+class SystemStatus(BaseModel):
+    """Admin > System health (Phase 12, gap P7)."""
+    version: str
+    payout_mode: str
+    email_enabled: bool
+    smtp_host: str | None
+    webhook_configured: bool
+    healthcheck_configured: bool
+    last_backup_at: dt.datetime | None
+    last_backup_file: str | None
+    worker_last_seen: dt.datetime | None
+    checks: list[HealthCheckView]
+    dead_emails: list[DeadEmail]

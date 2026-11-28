@@ -183,6 +183,18 @@ jobs:
           published=$(docker compose -f deploy/compose.yaml --env-file deploy/.env ps --format '{{.Ports}}' | grep -o '0.0.0.0:[0-9]*' | sort -u | tr '\n' ' ')
           echo "published: $published"
           test "$published" = "0.0.0.0:443 0.0.0.0:80 "
+      - name: Email goes to a mail catcher (Mailpit) for the email checks
+        run: |
+          set -euo pipefail
+          DC="docker compose -f deploy/compose.yaml --env-file deploy/.env"
+          # On the stack's outbound network, like a real SMTP provider; its API only on loopback.
+          docker run -d --name mailpit --network flowops-prod_edge --network-alias mailpit \
+            -p 127.0.0.1:8025:8025 axllent/mailpit:v1.21.8
+          printf '%s\n' FLOWOPS_SMTP_HOST=mailpit FLOWOPS_SMTP_PORT=1025 FLOWOPS_SMTP_SECURITY=none \
+            'FLOWOPS_SMTP_FROM=FlowOps CI <flowops@example.com>' >> deploy/.env
+          $DC up -d --wait --wait-timeout 300 api worker
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8025/api/v1/info > /dev/null && break; sleep 1; done
+          curl -sf http://127.0.0.1:8025/api/v1/info
       - name: Fetch Caddy's local root certificate (TLS is verified, not skipped)
         run: |
           for i in $(seq 1 30); do
@@ -204,6 +216,8 @@ jobs:
           ticket=$(cat smoke-ticket.txt)
           dump=$(./deploy/backup-now.sh)
           echo "backup: $dump"
+          # The backup reports itself (Phase 12, P7): the worker alerts on a missing or failed one.
+          test "$($DC exec -T db psql -U flowops -d flowops -tA -c "SELECT count(*) FROM system_heartbeats WHERE component = 'backup' AND last_ok_at IS NOT NULL AND detail ? 'free_kb'")" = "1"
           $DC exec -T backup /bin/sh /opt/flowops/backup.sh verify "/backups/$(basename "$dump")"
           # A change after the backup must disappear on restore.
           $DC exec -T -e FLOWOPS_ADMIN_PASSWORD api python -m app.admin create-user \
@@ -234,7 +248,7 @@ jobs:
           # the worker) on this policies-only install
           E2E_BASE_URL=https://localhost E2E_ADMIN_EMAIL="$FLOWOPS_ADMIN_EMAIL" \
             E2E_ADMIN_PASSWORD="$FLOWOPS_ADMIN_PASSWORD" E2E_SCREENSHOTS=e2e-screenshots \
-            E2E_EXPECT_WORKER=1 npx playwright test
+            E2E_EXPECT_WORKER=1 E2E_MAILPIT_URL=http://127.0.0.1:8025 npx playwright test
       - name: Upload screenshots and the browser-test report
         if: always()
         uses: actions/upload-artifact@v4
@@ -278,7 +292,9 @@ jobs:
         run: docker compose -f deploy/compose.yaml --env-file deploy/.env logs --no-color
       - name: Stop
         if: always()
-        run: docker compose -f deploy/compose.yaml --env-file deploy/.env down --volumes
+        run: |
+          docker rm -f mailpit || true
+          docker compose -f deploy/compose.yaml --env-file deploy/.env down --volumes
 
   handbook:
     name: handbook (build 3 volumes, QA, DOCX opened in LibreOffice)

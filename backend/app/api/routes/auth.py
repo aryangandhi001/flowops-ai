@@ -17,7 +17,7 @@ real time. Lockout uses the real clock for the same reason.
 import datetime as dt
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from sqlalchemy import select
 
 from app import __version__
@@ -32,10 +32,13 @@ from app.schemas.auth import (
     ChangePasswordRequest,
     DevTokenRequest,
     LoginRequest,
+    MessageResponse,
+    PasswordResetConfirm,
+    PasswordResetRequest,
     TokenResponse,
     UserRead,
 )
-from app.services.identity import accounts
+from app.services.identity import accounts, password_reset
 
 router = APIRouter(tags=["auth"])
 
@@ -63,7 +66,8 @@ def _policy(settings: Settings) -> accounts.LoginPolicy:
 def auth_config(settings: SettingsDep, clock: ClockDep) -> AuthConfig:
     return AuthConfig(password_login=True, dev_login=settings.env != "prod", version=__version__,
                       payout_mode=settings.payout_mode,
-                      business_date=clock.now().astimezone(ZoneInfo(BUSINESS_TIMEZONE)).date())
+                      business_date=clock.now().astimezone(ZoneInfo(BUSINESS_TIMEZONE)).date(),
+                      password_reset=settings.email_enabled)
 
 
 @router.post("/auth/login", response_model=TokenResponse)
@@ -77,6 +81,35 @@ def login(body: LoginRequest, session: UnitSessionDep, settings: SettingsDep) ->
     response = _token_response(user, settings)
     session.commit()
     return response
+
+
+RESET_SENT = ("If an active account uses that email, a link to choose a new password is on its "
+              "way. It works once, for 30 minutes.")
+
+
+@router.post("/auth/password-reset/request", response_model=MessageResponse, status_code=202)
+def request_password_reset(body: PasswordResetRequest, request: Request,
+                           session: UnitSessionDep, settings: SettingsDep) -> MessageResponse:
+    """Always the same answer, so it never tells whether an account exists. Limited per IP like
+    sign-in (``api/ratelimit.py``) and per account (three an hour) in the service."""
+    password_reset.request_reset(session, email=body.email, settings=settings,
+                                 ip=request.client.host if request.client else None,
+                                 clock=SystemClock())
+    session.commit()
+    return MessageResponse(detail=RESET_SENT)
+
+
+@router.post("/auth/password-reset/confirm", response_model=MessageResponse)
+def confirm_password_reset(body: PasswordResetConfirm, session: UnitSessionDep) -> MessageResponse:
+    try:
+        password_reset.confirm_reset(session, token=body.token, new_password=body.new_password,
+                                     clock=SystemClock())
+    except ValidationFailedError:
+        session.commit()        # an invalid or expired link is audited
+        raise
+    session.commit()
+    return MessageResponse(detail="Password changed. Sign in with the new password; other "
+                                  "devices were signed out.")
 
 
 @router.post("/auth/change-password", response_model=TokenResponse)

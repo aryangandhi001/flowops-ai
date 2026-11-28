@@ -2,7 +2,7 @@
 // search and "New", the user menu, offline banner and toasts.
 import { useQuery } from "@tanstack/react-query";
 import {
-  Building2, ChevronUp, ClipboardCheck, FlaskConical, KeyRound, LayoutDashboard, LifeBuoy, ListChecks,
+  Building2, ChevronUp, ClipboardCheck, FlaskConical, HeartPulse, KeyRound, LayoutDashboard, LifeBuoy, ListChecks,
   LogOut, Menu, Package, Plus, Receipt, ScrollText, Siren, TrendingUp, Users, Workflow, type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -34,6 +34,7 @@ const GROUPS: { label: string; items: Item[] }[] = [
   ] },
   { label: "Admin", items: [
     { to: "/users", label: "Users", icon: Users, needs: "user.manage" },
+    { to: "/system", label: "System health", icon: HeartPulse, needs: "user.manage" },
     { to: "/audit", label: "Audit log", icon: ScrollText, needs: "audit.read" },
     { to: "/benchmark", label: "Benchmark", icon: FlaskConical, needs: "audit.read" },
   ] },

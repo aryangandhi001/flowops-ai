@@ -1,6 +1,6 @@
 [project]
 name = "flowops-ai"
-version = "1.0.0"
+version = "1.1.0"
 description = "AI-assisted business workflow orchestration and evaluation platform (Sales, Support, Finance)"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"

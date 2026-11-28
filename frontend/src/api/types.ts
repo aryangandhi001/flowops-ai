@@ -40,4 +40,5 @@ export type OrderDetail = S["OrderDetail"];
 export type LineView = S["LineView"];
 export type ImportPreview = S["ImportPreview"];
 export type SearchHit = S["SearchHit"];
+export type SystemStatus = S["SystemStatus"];
 export type Page<T> = { items: T[]; next_cursor: string | null };

@@ -1,4 +1,4 @@
-"""Outgoing email and password-reset tokens (Phase 12, gap P5).
+"""Outgoing email, password-reset tokens, heartbeats and alerts (Phase 12, gaps P5 and P7).
 
 ``notifications`` is an outbox for email: the worker's planner inserts one row per message with a
 unique ``dedupe_key`` (so each email is created exactly once however often the planner runs), and
@@ -7,6 +7,7 @@ each emailed token, never the token itself.
 """
 
 import datetime as dt
+from typing import Any
 
 from sqlalchemy import CheckConstraint, ForeignKey, Index, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
@@ -48,3 +49,29 @@ class PasswordResetToken(IdPk, CreatedAt, Base):
     expires_at: Mapped[dt.datetime]
     used_at: Mapped[dt.datetime | None]
     requested_ip: Mapped[str | None] = mapped_column(String(64))
+
+
+class SystemHeartbeat(Base):
+    """The last time a background part reported in: ``worker`` (every 30 s) and ``backup``
+    (written by deploy/backup.sh as the owner after each run, with the free space it saw)."""
+
+    __tablename__ = "system_heartbeats"
+
+    component: Mapped[str] = mapped_column(String(40), primary_key=True)
+    last_ok_at: Mapped[dt.datetime | None]
+    last_error_at: Mapped[dt.datetime | None]
+    detail: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
+    updated_at: Mapped[dt.datetime] = mapped_column(server_default=text("now()"))
+
+
+class SystemAlert(Base):
+    """One row per health condition the worker watches; ``firing`` and when admins were told."""
+
+    __tablename__ = "system_alerts"
+
+    condition: Mapped[str] = mapped_column(String(60), primary_key=True)
+    firing: Mapped[bool] = mapped_column(server_default=text("false"))
+    since: Mapped[dt.datetime | None]
+    last_notified_at: Mapped[dt.datetime | None]
+    detail: Mapped[str | None] = mapped_column(String(500))
+    updated_at: Mapped[dt.datetime] = mapped_column(server_default=text("now()"))

@@ -22,6 +22,8 @@ from app.core.clock import SystemClock
 from app.core.config import Settings, get_settings
 from app.database.session import get_engine, make_session_factory
 from app.gateway.factory import build_gateway
+from app.health.alerts import beat, evaluate, ping_monitors
+from app.health.checks import run_checks
 from app.notifications.planner import plan_notifications
 from app.notifications.sender import send_due, transport_for
 from app.observability.logging import configure_logging, get_logger
@@ -54,7 +56,26 @@ def notify(session: Session, settings: Settings, clock: SystemClock) -> int:
         return 0
 
 
-def tick(*, test: bool = False, reconcile: bool = True, emails: bool = True) -> Tick:
+def health(session: Session, settings: Settings, clock: SystemClock, *, checks: bool) -> None:
+    """Heartbeat (every 30 s); checks, alerts and outside pings (every minute). Never fatal."""
+    try:
+        now = clock.now()
+        beat(session, "worker", now=now)
+        session.commit()
+        if checks:
+            evaluate(session, run_checks(session, now=now, settings=settings), now=now,
+                     settings=settings)
+            ping_monitors(session, settings=settings)
+            session.commit()
+    except Exception:
+        session.rollback()
+        log.exception("health_step_failed")
+
+
+def tick(*, test: bool = False, reconcile: bool = True, emails: bool = False,
+         heartbeat: bool = False, checks: bool = False) -> Tick:
+    """One pass. ``main`` decides which periodic steps run on this tick; called directly (tests),
+    only the outbox and the reconciler run."""
     structlog.contextvars.clear_contextvars()       # nothing carries over from the last tick
     engine = get_engine("app", test=test)
     clock = SystemClock()
@@ -68,6 +89,8 @@ def tick(*, test: bool = False, reconcile: bool = True, emails: bool = True) -> 
             settled = len(reconcile_stuck_payouts(
                 session, executor, clock=clock,
                 overdue_after=dt.timedelta(hours=settings.payout_overdue_hours)).settled)
+        if heartbeat or checks:
+            health(session, settings, clock, checks=checks)
         sent = notify(session, settings, clock) if emails else 0
     return Tick(events, settled, sent)
 
@@ -80,6 +103,10 @@ def main() -> None:
                         "reconciliations")
     parser.add_argument("--notify-every", type=int, default=8, help="ticks between email "
                         "planning and sending (about 15 s at the default interval)")
+    parser.add_argument("--heartbeat-every", type=int, default=15, help="ticks between worker "
+                        "heartbeats (about 30 s)")
+    parser.add_argument("--checks-every", type=int, default=30, help="ticks between health "
+                        "checks, alerts and monitor pings (about 1 min)")
     args = parser.parse_args()
     configure_logging()
     test = get_settings().env == "test"
@@ -94,7 +121,9 @@ def main() -> None:
     n = 0
     while not stop:
         result = tick(test=test, reconcile=n % args.reconcile_every == 0,
-                      emails=n % args.notify_every == 0)
+                      emails=n % args.notify_every == 0,
+                      heartbeat=n % args.heartbeat_every == 0,
+                      checks=n % args.checks_every == 0)
         if result.events or result.payouts_settled or result.emails_sent:
             log.info("worker_tick", events=result.events, payouts_settled=result.payouts_settled,
                      emails_sent=result.emails_sent)

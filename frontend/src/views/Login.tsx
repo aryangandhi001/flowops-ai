@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { ClipboardCheck, ScrollText, ShieldCheck } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import type { AuthConfig } from "../api/types";
 import { useAuth } from "../auth";
@@ -88,7 +89,9 @@ export function Login() {
         </Field>
         {error !== null && <ErrorAlert error={error} />}
         <Button type="submit" loading={busy} style={{ width: "100%", height: 42 }}>{busy ? "Signing in…" : "Sign in"}</Button>
-        <p className="muted small">Forgot your password? Ask an administrator to reset it.</p>
+        {config.data?.password_reset
+          ? <Link to="/forgot-password" className="small">Forgot your password?</Link>
+          : <p className="muted small">Forgot your password? Ask an administrator to reset it.</p>}
       </form>
       {config.data?.dev_login && (
         <details className="tech" style={{ marginTop: 32 }}>

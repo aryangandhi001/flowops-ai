@@ -25,7 +25,12 @@ from app.models.governance import (
     PolicyDocument,
 )
 from app.models.identity import RateLimitBucket, User
-from app.models.messaging import Notification, PasswordResetToken
+from app.models.messaging import (
+    Notification,
+    PasswordResetToken,
+    SystemAlert,
+    SystemHeartbeat,
+)
 from app.models.sales import (
     Company,
     Contact,
@@ -70,6 +75,8 @@ __all__ = [
     "RefundRequest",
     "SimGatewayPayout",
     "SupportTicket",
+    "SystemAlert",
+    "SystemHeartbeat",
     "ToolExecution",
     "User",
     "WorkflowRun",

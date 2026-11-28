@@ -5,6 +5,41 @@ The newest entry must match `backend/app/__init__.py`, `pyproject.toml` and
 `frontend/package.json` (`backend/tests/test_version.py`). Each release is tagged `vX.Y.Z`;
 RUNBOOK §7 rolls back to the previous tag.
 
+## [1.1.0] — unreleased (Phase 12)
+
+Refunds move real money, people are told what needs them, and the server reports its own health.
+
+### Added
+- **Manual payout mode** (production default; the API refuses the simulated gateway in
+  production): an approved refund waits under Finance > Refunds > Payout due until finance pays it
+  from the bank and records the UTR, which completes the refund, issues the paired credit note,
+  updates the invoice and resolves the customer's ticket. The drawer shows how the customer paid.
+  One UTR settles one refund; finance managers can correct a mistyped UTR (audited). An approved
+  refund unpaid after `FLOWOPS_PAYOUT_OVERDUE_HOURS` raises one escalation.
+- **Fulfilment**: sales managers, support agents and admins mark orders shipped and delivered
+  (with the real delivery date), so orders sold in FlowOps can be refunded or replaced. Before,
+  no production path could deliver an order.
+- **Email notifications** (SMTP): approvers, the requester of a decision, escalation queues and
+  finance (payouts due); each email once, retried, listed on System health if undeliverable.
+- **Forgot password by email**: one-time links valid for 30 minutes; enumeration-safe; limited
+  per IP and per account; sessions revoked and lockout cleared on use.
+- **System health and alerts**: worker heartbeat, backup result (recorded by the backup job),
+  outbox, email, overdue payouts and disk checks every minute; admins emailed on failure and
+  recovery, optional Slack-compatible webhook, healthchecks.io pings (server alive, each backup);
+  Admin > System health page.
+- Fresh-install acceptance test now covers the first refund (deliver, ticket, refund, payout due,
+  UTR) and a password reset read from a mail catcher (Mailpit) in CI.
+
+### Changed
+- Migrations 0005-0007 (`refund_payouts`, `notifications`, `password_reset_tokens`,
+  `system_heartbeats`, `system_alerts`; escalation reason `payout_overdue`).
+- New permission `order.fulfil`; RUNBOOK sections 11-14 (payouts, email, alerts, forgot password).
+
+### Benchmark
+- Declared before coding (`heldout_declarations.md`, 2026-11-22). The harness keeps the simulated
+  gateway; `bench-validate` 179/180 (SAL-040 as disclosed) and Config A dev 59/59 after each step.
+  No held-out number changes.
+
 ## [1.0.0] — 2026-11-22 (Phase 11)
 
 First release meant for a real business. Tagged `v1.0.0` on `main` when Phase 11 (PR #3) was

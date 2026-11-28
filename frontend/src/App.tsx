@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { Route, Routes } from "react-router-dom";
+import { Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./auth";
 import { AppShell } from "./components/AppShell";
 import { ForbiddenPage, NotFoundPage, UnavailablePage } from "./components/errors";
@@ -14,18 +14,23 @@ import { Finance } from "./views/Finance";
 import { Escalations } from "./views/Escalations";
 import { Login } from "./views/Login";
 import { Overview } from "./views/Overview";
+import { ForgotPassword, ResetPassword } from "./views/PasswordReset";
 import { RunTimeline } from "./views/RunTimeline";
 import { Runs } from "./views/Runs";
 import { Sales } from "./views/Sales";
 import { Support } from "./views/Support";
+import { SystemHealth } from "./views/System";
 import { Tasks } from "./views/Tasks";
 import { Users } from "./views/Users";
 
 export function App() {
   const { user, loading, unavailable } = useAuth();
+  const { pathname } = useLocation();
+  // The emailed reset link works whether or not someone is signed in on this browser.
+  if (pathname === "/reset-password") return <ResetPassword />;
   if (loading) return <div className="state-page"><Spinner label="Checking your session" /></div>;
   if (!user && unavailable) return <UnavailablePage error={unavailable} />;
-  if (!user) return <Login />;
+  if (!user) return pathname === "/forgot-password" ? <ForgotPassword /> : <Login />;
   if (user.must_change_password) return <ChangePassword forced />;
   const can = (p: string) => user.permissions.includes(p);
   const guard = (permission: string, element: ReactElement) => (can(permission) ? element : <ForbiddenPage />);
@@ -49,6 +54,7 @@ export function App() {
         <Route path="benchmark" element={<Benchmark />} />
         <Route path="benchmark/:reportId" element={<BenchmarkReport />} />
         <Route path="users" element={guard("user.manage", <Users />)} />
+        <Route path="system" element={guard("user.manage", <SystemHealth />)} />
         <Route path="account" element={<ChangePassword />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

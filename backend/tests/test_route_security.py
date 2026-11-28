@@ -21,7 +21,10 @@ from app.core.security import create_access_token
 from app.models import User
 
 PUBLIC = {("GET", "/healthz"), ("GET", "/readyz"), ("POST", "/api/v1/auth/dev-token"),
-          ("GET", "/api/v1/auth/config"), ("POST", "/api/v1/auth/login")}
+          ("GET", "/api/v1/auth/config"), ("POST", "/api/v1/auth/login"),
+          # forgot password: enumeration-safe, rate-limited per IP and account (test_password_reset)
+          ("POST", "/api/v1/auth/password-reset/request"),
+          ("POST", "/api/v1/auth/password-reset/confirm")}
 ANY_UUID = str(uuid.uuid4())
 
 
@@ -92,6 +95,7 @@ ROUTES: dict[tuple[str, str], Rule] = {
     ("GET", "/api/v1/orders"): Rule("/api/v1/orders", None, why="all staff: orders.read"),
     ("GET", "/api/v1/support/tickets"): Rule("/api/v1/support/tickets", None),
     ("GET", "/api/v1/finance/invoices"): Rule("/api/v1/finance/invoices", "sales.rep1"),
+    ("GET", "/api/v1/admin/system"): Rule("/api/v1/admin/system", "finance.manager1"),
     ("GET", "/api/v1/finance/refunds"): Rule("/api/v1/finance/refunds", "sales.rep1"),
     ("GET", "/api/v1/finance/refunds/{refund_number}"): Rule(
         "/api/v1/finance/refunds/RF-1001", "sales.rep1"),

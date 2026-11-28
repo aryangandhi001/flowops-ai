@@ -18,14 +18,37 @@ KEEP_DAYS="${FLOWOPS_BACKUP_KEEP_DAYS:-14}"
 
 log() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) backup: $*"; }
 
+# Tell FlowOps how the backup went (Phase 12, P7). This container has no internet: the worker
+# reads the row, alerts the admins and pings the backup monitor. Never fails the backup itself.
+record() {   # record ok FILE | record error MESSAGE
+    free=$(df -Pk "$DIR" | awk 'NR==2 {print $4}'); total=$(df -Pk "$DIR" | awk 'NR==2 {print $2}')
+    if [ "$1" = ok ]; then
+        set_ok="last_ok_at = now(), detail = (h.detail - 'error') ||"
+        detail="{\"file\": \"$(basename "$2")\", \"free_kb\": ${free:-0}, \"total_kb\": ${total:-0}}"
+    else
+        set_ok="last_error_at = now(), detail = h.detail ||"
+        msg=$(printf '%s' "$2" | tr -d "\"'\\\\" | cut -c1-300)
+        detail="{\"error\": \"$msg\", \"free_kb\": ${free:-0}, \"total_kb\": ${total:-0}}"
+    fi
+    psql -q -v ON_ERROR_STOP=1 "$PGDATABASE" -c "INSERT INTO system_heartbeats AS h \
+        (component, last_ok_at, last_error_at, detail, updated_at) VALUES ('backup', \
+        CASE WHEN '$1' = 'ok' THEN now() END, CASE WHEN '$1' = 'ok' THEN NULL ELSE now() END, \
+        '$detail'::jsonb, now()) ON CONFLICT (component) DO UPDATE SET $set_ok \
+        EXCLUDED.detail, updated_at = now()" \
+        || log "could not record the result in the database (older schema?)"
+}
+
 backup_now() {
+    # Called as `backup_now || ...`, where sh ignores `set -e`: every step that matters returns
+    # on failure explicitly, so a failed dump is never renamed or recorded as good.
     stamp=$(date -u +%Y%m%d-%H%M%S)
     tmp="$DIR/.flowops-$stamp.dump.partial"
     out="$DIR/flowops-$stamp.dump"
-    pg_dump --format=custom --compress=6 --file="$tmp" "$PGDATABASE"
-    pg_restore --list "$tmp" > /dev/null          # the archive is readable end to end
-    mv "$tmp" "$out"                              # only complete dumps get the final name
+    pg_dump --format=custom --compress=6 --file="$tmp" "$PGDATABASE" || { rm -f "$tmp"; return 1; }
+    pg_restore --list "$tmp" > /dev/null || { rm -f "$tmp"; return 1; }   # readable end to end
+    mv "$tmp" "$out" || return 1                  # only complete dumps get the final name
     log "wrote $out ($(du -h "$out" | cut -f1))"
+    record ok "$out"
     # Housekeeping as the owner role (the app role has no DELETE anywhere).
     psql -q -v ON_ERROR_STOP=1 -c \
         "DELETE FROM rate_limit_buckets WHERE window_start < now() - interval '1 day'" "$PGDATABASE"
@@ -62,9 +85,11 @@ case "${1:-}" in
             next=$(date -d "today $at" +%s 2>/dev/null || date -d "$at" +%s)
             [ "$next" -le "$now" ] && next=$((next + 86400))
             sleep $((next - now))
-            backup_now || log "FAILED (will retry tomorrow; check the logs)"
+            backup_now || { log "FAILED (will retry tomorrow; check the logs)"
+                            record error "the nightly backup failed; see the backup service logs"; }
         done ;;
-    now) backup_now ;;
+    now) backup_now || { record error "a manual backup failed; see the backup service logs"
+                         exit 1; } ;;
     restore) restore_into "$PGDATABASE" "${2:?usage: backup.sh restore FILE}"; check_db "$PGDATABASE" ;;
     verify)
         restore_into flowops_restore_check "${2:?usage: backup.sh verify FILE}"

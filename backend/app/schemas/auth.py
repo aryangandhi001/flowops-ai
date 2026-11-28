@@ -31,6 +31,21 @@ class ChangePasswordRequest(BaseModel):
     new_password: Password
 
 
+class PasswordResetRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: Email
+
+
+class PasswordResetConfirm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: Annotated[str, Field(min_length=20, max_length=200)]
+    new_password: Password
+
+
+class MessageResponse(BaseModel):
+    detail: str
+
+
 class AuthConfig(BaseModel):
     """What the sign-in page should offer. ``dev_login`` is false in production."""
 
@@ -39,6 +54,7 @@ class AuthConfig(BaseModel):
     version: str
     payout_mode: str = "simulated"   # "manual" in production: finance records bank payouts
     business_date: dt.date | None = None   # today on the server's business clock (IST)
+    password_reset: bool = False           # "Forgot your password?" by email (SMTP configured)
 
 
 class UserRead(BaseModel):

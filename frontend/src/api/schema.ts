@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/v1/admin/system": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** System Status */
+        get: operations["system_status_api_v1_admin_system_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users": {
         parameters: {
             query?: never;
@@ -244,6 +261,44 @@ export interface paths {
         put?: never;
         /** Logout */
         post: operations["logout_api_v1_auth_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password-reset/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Password Reset */
+        post: operations["confirm_password_reset_api_v1_auth_password_reset_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password-reset/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Password Reset
+         * @description Always the same answer, so it never tells whether an account exists. Limited per IP like
+         *     sign-in (``api/ratelimit.py``) and per account (three an hour) in the service.
+         */
+        post: operations["request_password_reset_api_v1_auth_password_reset_request_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1221,6 +1276,11 @@ export interface components {
             /** Password Login */
             password_login: boolean;
             /**
+             * Password Reset
+             * @default false
+             */
+            password_reset: boolean;
+            /**
              * Payout Mode
              * @default simulated
              */
@@ -1365,6 +1425,24 @@ export interface components {
             /** Payment Terms Days */
             payment_terms_days: number;
         };
+        /** DeadEmail */
+        DeadEmail: {
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /** Last Error */
+            last_error: string | null;
+            /** Recipient Email */
+            recipient_email: string;
+            /** Subject */
+            subject: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /** DecisionBody */
         DecisionBody: {
             /**
@@ -1503,6 +1581,19 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HealthCheckView */
+        HealthCheckView: {
+            /** Detail */
+            detail: string;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Ok */
+            ok: boolean;
+            /** Since */
+            since?: string | null;
+        };
         /** ImportPreview */
         ImportPreview: {
             /** Kind */
@@ -1637,6 +1728,11 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+        };
+        /** MessageResponse */
+        MessageResponse: {
+            /** Detail */
+            detail: string;
         };
         /** MetricsSummary */
         MetricsSummary: {
@@ -1862,6 +1958,18 @@ export interface components {
              * Format: date-time
              */
             received_at: string;
+        };
+        /** PasswordResetConfirm */
+        PasswordResetConfirm: {
+            /** New Password */
+            new_password: string;
+            /** Token */
+            token: string;
+        };
+        /** PasswordResetRequest */
+        PasswordResetRequest: {
+            /** Email */
+            email: string;
         };
         /** ProductRow */
         ProductRow: {
@@ -2312,6 +2420,34 @@ export interface components {
             /** Status */
             status: string;
         };
+        /**
+         * SystemStatus
+         * @description Admin > System health (Phase 12, gap P7).
+         */
+        SystemStatus: {
+            /** Checks */
+            checks: components["schemas"]["HealthCheckView"][];
+            /** Dead Emails */
+            dead_emails: components["schemas"]["DeadEmail"][];
+            /** Email Enabled */
+            email_enabled: boolean;
+            /** Healthcheck Configured */
+            healthcheck_configured: boolean;
+            /** Last Backup At */
+            last_backup_at: string | null;
+            /** Last Backup File */
+            last_backup_file: string | null;
+            /** Payout Mode */
+            payout_mode: string;
+            /** Smtp Host */
+            smtp_host: string | null;
+            /** Version */
+            version: string;
+            /** Webhook Configured */
+            webhook_configured: boolean;
+            /** Worker Last Seen */
+            worker_last_seen: string | null;
+        };
         /** TicketRow */
         TicketRow: {
             /** Category */
@@ -2430,6 +2566,26 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    system_status_api_v1_admin_system_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemStatus"];
+                };
+            };
+        };
+    };
     list_users_api_v1_admin_users_get: {
         parameters: {
             query?: never;
@@ -2870,6 +3026,72 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    confirm_password_reset_api_v1_auth_password_reset_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetConfirm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_password_reset_api_v1_auth_password_reset_request_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

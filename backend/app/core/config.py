@@ -84,6 +84,11 @@ class Settings(BaseSettings):
     smtp_timeout_seconds: float = Field(default=10.0, gt=0, le=120)
     public_url: str = ""                         # https://flowops.yourcompany.in (links in emails)
 
+    # Alerting (Phase 12, gap P7). Admins are emailed when a check fails; these are optional.
+    alert_webhook_url: SecretStr = SecretStr("")     # Slack-compatible incoming webhook ({"text"})
+    healthcheck_ping_url: SecretStr = SecretStr("")  # e.g. healthchecks.io: pinged every minute
+    backup_ping_url: SecretStr = SecretStr("")       # pinged when a new good backup is seen
+
     # LLM (Phase 4)
     llm_provider: Literal["none", "scripted", "openai_compatible", "anthropic"] = "none"
     # Dev/test only: pin the API clock, e.g. to the seed world's date (2026-10-20T10:00:00+00:00),

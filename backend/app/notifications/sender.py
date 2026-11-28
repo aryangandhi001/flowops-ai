@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.models import Notification
 from app.models.enums import NotificationStatus
+from app.notifications.outbox import SECRET_KINDS
 from app.observability.logging import get_logger
 
 log = get_logger("notifications")
@@ -134,6 +135,7 @@ def send_due(session: Session, transport: Transport, *, now: dt.datetime, settin
     sent = failed = dead = 0
     for n, error in zip(rows, results, strict=True):
         n.attempts += 1
+        settled = error is None or n.attempts >= MAX_ATTEMPTS
         if error is None:
             n.status, n.sent_at, n.last_error = NotificationStatus.SENT, now, None
             sent += 1
@@ -145,5 +147,7 @@ def send_due(session: Session, transport: Transport, *, now: dt.datetime, settin
             n.status, n.last_error = NotificationStatus.FAILED, error
             n.next_attempt_at = now + RETRY_AFTER[n.attempts - 1]
             failed += 1
+        if settled and n.kind in SECRET_KINDS:
+            n.body_text = n.body_html = "[removed after sending: it contained a one-time link]"
     session.commit()
     return SendReport(sent, failed, dead)

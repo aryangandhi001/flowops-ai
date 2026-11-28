@@ -14,8 +14,8 @@ long outage never sends a flood of stale mail):
   managers this way);
 * payout due (manual payout mode): finance analysts and managers.
 
-Password-reset links (``identity``) and alerts (``health``) insert their own rows with
-``enqueue``.
+Password-reset links (``services/identity/password_reset.py``) and alerts (``health``) insert
+their own rows with ``app.notifications.outbox.enqueue``.
 """
 
 import datetime as dt
@@ -24,7 +24,6 @@ from collections.abc import Iterable
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.approvals.labels import approval_subject
@@ -38,7 +37,6 @@ from app.models import (
     Customer,
     Escalation,
     Invoice,
-    Notification,
     RefundPayout,
     RefundRequest,
     User,
@@ -46,10 +44,10 @@ from app.models import (
 from app.models.enums import (
     ApprovalStatus,
     EscalationStatus,
-    NotificationStatus,
     RefundStatus,
 )
 from app.notifications.content import Email, build, link, rupees
+from app.notifications.outbox import enqueue
 
 LOOKBACK = dt.timedelta(hours=24)
 IST = ZoneInfo(BUSINESS_TIMEZONE)
@@ -69,17 +67,6 @@ def when(at: dt.datetime) -> str:
 def words(code: str) -> str:
     text = code.replace("_", " ").replace(".", " ")
     return text[:1].upper() + text[1:]
-
-
-def enqueue(session: Session, *, kind: str, key: str, user: User | None, email: str,
-            content: Email, now: dt.datetime) -> bool:
-    """Insert one email unless one with ``key`` exists. Returns whether it was new."""
-    new_id = session.scalar(insert(Notification).values(
-        kind=kind, dedupe_key=key[:200], recipient_user_id=user.id if user else None,
-        recipient_email=email, subject=content.subject, body_text=content.text,
-        body_html=content.html, status=NotificationStatus.PENDING, next_attempt_at=now,
-    ).on_conflict_do_nothing(index_elements=["dedupe_key"]).returning(Notification.id))
-    return new_id is not None
 
 
 def _people(session: Session) -> list[User]:

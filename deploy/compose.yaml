@@ -47,6 +47,21 @@ x-app-env: &app-env
   # "Payouts to make"). FlowOps itself moves no money; the API refuses to start in simulated mode.
   FLOWOPS_PAYOUT_MODE: manual
   FLOWOPS_PAYOUT_OVERDUE_HOURS: ${FLOWOPS_PAYOUT_OVERDUE_HOURS:-48}
+  # Email (approvals, escalations, payouts due, password-reset links, alerts). Set the SMTP
+  # values in deploy/.env (RUNBOOK "Email") and run `up -d` again. Without a host the server runs
+  # and the System page warns that nobody is being emailed.
+  FLOWOPS_SMTP_HOST: ${FLOWOPS_SMTP_HOST:-}
+  FLOWOPS_SMTP_PORT: ${FLOWOPS_SMTP_PORT:-587}
+  FLOWOPS_SMTP_USERNAME: ${FLOWOPS_SMTP_USERNAME:-}
+  FLOWOPS_SMTP_PASSWORD: ${FLOWOPS_SMTP_PASSWORD:-}
+  FLOWOPS_SMTP_FROM: ${FLOWOPS_SMTP_FROM:-}
+  FLOWOPS_SMTP_SECURITY: ${FLOWOPS_SMTP_SECURITY:-starttls}
+  FLOWOPS_PUBLIC_URL: https://${FLOWOPS_DOMAIN}
+  # Alerting (RUNBOOK "Alerts"): admins are emailed when a check fails. Optional extras: a
+  # Slack-compatible webhook, and healthchecks.io URLs (server alive every minute; each backup).
+  FLOWOPS_ALERT_WEBHOOK_URL: ${FLOWOPS_ALERT_WEBHOOK_URL:-}
+  FLOWOPS_HEALTHCHECK_PING_URL: ${FLOWOPS_HEALTHCHECK_PING_URL:-}
+  FLOWOPS_BACKUP_PING_URL: ${FLOWOPS_BACKUP_PING_URL:-}
   # No model at first: Config A rules and Config C's rule fallbacks. To add one later, set these
   # three (e.g. anthropic + claude-sonnet-5-5 + key) and run `up -d` again.
   FLOWOPS_LLM_PROVIDER: ${FLOWOPS_LLM_PROVIDER:-none}
@@ -116,7 +131,7 @@ services:
       retries: 12
       start_period: 20s
 
-  worker:           # outbox dispatcher + stuck-payout reconciler
+  worker:           # outbox dispatcher, stuck-payout reconciler, email
     image: flowops-backend:prod
     environment: *app-env
     command: ["python", "-m", "app.worker"]

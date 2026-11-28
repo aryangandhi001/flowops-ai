@@ -275,9 +275,9 @@ def test_auth_config_reports_methods(client: TestClient, prod_client: TestClient
     assert dt.date.fromisoformat(dev.pop("business_date"))        # the payout form's "today"
     assert dt.date.fromisoformat(prod.pop("business_date"))
     assert dev == {"password_login": True, "dev_login": True, "version": __version__,
-                   "payout_mode": "simulated"}
+                   "payout_mode": "simulated", "password_reset": False}
     assert prod == {"password_login": True, "dev_login": False, "version": __version__,
-                    "payout_mode": "simulated"}
+                    "payout_mode": "simulated", "password_reset": False}
 
 
 def test_production_has_password_login_and_no_dev_token(prod_client: TestClient,

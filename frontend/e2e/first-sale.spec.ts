@@ -25,6 +25,7 @@ const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "";
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "";
 const SHOTS = process.env.E2E_SCREENSHOTS ?? "e2e-screenshots";
 const WORKER = Boolean(process.env.E2E_EXPECT_WORKER);
+const MAILPIT = process.env.E2E_MAILPIT_URL ?? "";        // CI: a mail catcher receives FlowOps' email
 const id = Date.now().toString(36).toUpperCase();
 const SKU = `PRN-${id}`;
 const COMPANY = `Godavari Prints ${id}`;
@@ -63,6 +64,29 @@ const toast = (text: string | RegExp) => page.getByRole("status").filter({ hasTe
 async function shot(name: string, full = true) {
   await page.waitForTimeout(400);                 // let drawers and dialogs finish sliding in
   await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: full });
+}
+
+/** Wait until the mail catcher holds an email to ``address`` whose subject matches. */
+async function emailTo(address: string, subject: RegExp) {
+  await expect(async () => {
+    const r = await page.request.get(`${MAILPIT}/api/v1/messages?limit=200`);
+    const body = (await r.json()) as { messages: { Subject: string; To: { Address: string }[] }[] };
+    const found = body.messages.some((m) => m.To.some((t) => t.Address === address) && subject.test(m.Subject));
+    expect(found, `an email to ${address} matching ${subject}`).toBe(true);
+  }).toPass({ timeout: 90_000, intervals: [3000] });
+}
+
+/** The plain-text body of the newest email to ``address`` whose subject matches. */
+async function latestEmailText(address: string, subject: RegExp): Promise<string> {
+  let id = "";
+  await expect(async () => {
+    const r = await page.request.get(`${MAILPIT}/api/v1/messages?limit=200`);
+    const body = (await r.json()) as { messages: { ID: string; Subject: string; To: { Address: string }[] }[] };
+    id = body.messages.find((m) => m.To.some((t) => t.Address === address) && subject.test(m.Subject))?.ID ?? "";
+    expect(id, `an email to ${address} matching ${subject}`).not.toBe("");
+  }).toPass({ timeout: 90_000, intervals: [3000] });
+  const message = (await (await page.request.get(`${MAILPIT}/api/v1/message/${id}`)).json()) as { Text: string };
+  return message.Text;
 }
 
 async function signIn(email: string, password: string) {
@@ -266,6 +290,7 @@ test("finance processes the refund and records the bank payout", async () => {
   await page.goto(`/finance?tab=refunds&open=${refundNumber}`);
   await page.getByRole("dialog", { name: refundNumber }).getByRole("button", { name: "Process refund" }).click();
   await expect(toast(`Refund ${refundNumber} processed`)).toBeVisible();     // within the limit: no approval
+  if (MAILPIT) await emailTo(FIN.email, new RegExp(`^Refund to pay: ${refundNumber} `));   // the worker emails finance
 
   await page.goto("/finance?tab=refunds&filter=due");
   await page.getByRole("row").filter({ hasText: refundNumber }).click();
@@ -295,6 +320,31 @@ test("finance processes the refund and records the bank payout", async () => {
   const resolved = page.getByRole("dialog", { name: /One printer arrived/ });
   await expect(resolved.locator(".pill", { hasText: "Resolved" })).toBeVisible();     // the status, not the row label
   await expect(resolved.getByText("Refund", { exact: true })).toBeVisible();        // resolution type
+});
+
+test("the rep forgot the password and resets it from the emailed link", async () => {
+  test.skip(!MAILPIT, "set E2E_MAILPIT_URL (CI runs a mail catcher)");
+  await page.goto("/");
+  await signOut();
+  await page.getByRole("link", { name: "Forgot your password?" }).click();
+  const ask = page.getByRole("form", { name: "Request a password reset" });
+  await ask.getByLabel("Email").fill(REP.email);
+  await ask.getByRole("button", { name: "Send the link" }).click();
+  await expect(page.getByText("Check your email")).toBeVisible();
+
+  const text = await latestEmailText(REP.email, /^Reset your FlowOps password$/);
+  const link = text.match(/https?:\/\/\S+\/reset-password\?token=[\w-]+/)?.[0];
+  expect(link, "the reset link in the email").toBeTruthy();
+  await page.goto(link!);
+  const form = page.getByRole("form", { name: "Choose a new password" });
+  const renewed = "ravi's renewed long passphrase";
+  await form.getByLabel("New password", { exact: true }).fill(renewed);
+  await form.getByLabel("Repeat new password").fill(renewed);
+  await form.getByRole("button", { name: "Save new password" }).click();
+  await expect(page.getByText("Password changed")).toBeVisible();
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await signIn(REP.email, renewed);
+  await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening), Ravi/ })).toBeVisible();
 });
 
 test("no console errors or Content-Security-Policy violations", async () => {

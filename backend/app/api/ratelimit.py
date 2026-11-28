@@ -5,7 +5,7 @@ Fixed-window counters keyed by client and request class:
 =================  ==================================  =============================
 class              key                                 default limit
 =================  ==================================  =============================
-``login``          client IP                           10 per minute
+``login``          client IP (sign-in, password reset)   10 per minute
 ``runs``           user (or IP if no valid token)      20 per minute (LLM cost)
 ``write``          user (or IP)                        60 per minute
 ``read``           user (or IP)                        600 per minute
@@ -48,6 +48,9 @@ from app.observability.logging import get_logger
 log = get_logger("ratelimit")
 EXEMPT_PATHS = frozenset({"/healthz", "/readyz"})
 LOGIN_PATH = "/api/v1/auth/login"
+# Public endpoints that take an email or a secret: limited per IP with sign-in's budget.
+LOGIN_LIKE = frozenset({LOGIN_PATH, "/api/v1/auth/password-reset/request",
+                        "/api/v1/auth/password-reset/confirm"})
 RUNS_PATH = "/api/v1/workflow-runs"
 
 
@@ -116,7 +119,7 @@ class RateLimiter:
     def classify(self, method: str, path: str) -> Limit | None:
         if path in EXEMPT_PATHS or not path.startswith("/api/"):
             return None
-        if method == "POST" and path == LOGIN_PATH:
+        if method == "POST" and path in LOGIN_LIKE:
             return self.limits["login"]
         if method == "POST" and path == RUNS_PATH:
             return self.limits["runs"]
