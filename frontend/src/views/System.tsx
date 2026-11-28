@@ -41,8 +41,9 @@ export function SystemHealth() {
               ["Refund payouts", s.payout_mode === "manual" ? "Paid from the bank, UTR recorded" : label(s.payout_mode)],
               ["Email", s.email_enabled ? `On (${s.smtp_host})` : "Not configured"],
               ["Last backup", s.last_backup_at ? <When at={s.last_backup_at} /> : "None yet"],
+              ["Off-site copies", s.offsite_remote ? (s.last_offsite_at ? <>Last <When at={s.last_offsite_at} /> to {s.offsite_remote}</> : `Set up (${s.offsite_remote}); none yet`) : "Not set up (RUNBOOK §16)"],
               ["Worker last seen", s.worker_last_seen ? <When at={s.worker_last_seen} /> : "Never"],
-              ["Uptime monitor", s.healthcheck_configured ? "Pinged every minute" : "Not set up (RUNBOOK \"Alerts\")"],
+              ["Uptime monitor", s.healthcheck_configured ? "Pinged every minute" : "Not set up (RUNBOOK §13)"],
               ["Chat alerts", s.webhook_configured ? "Webhook on" : "Off"],
             ]} />
           </Card>

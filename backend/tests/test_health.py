@@ -78,6 +78,26 @@ def test_a_fresh_install_without_a_backup_is_not_an_alarm_yet(db: Session) -> No
     assert fresh.ok and not old.ok
 
 
+def test_offsite_checks(db: Session, settings: Settings) -> None:
+    assert hc.offsite(db, NOW, settings) == []                    # dev, not configured: silent
+    prod = settings.model_copy(update={"env": "prod"})
+    unset = hc.offsite(db, NOW, prod)[0]
+    assert not unset.ok and "this server only" in unset.detail   # production without copies
+    cfg = settings.model_copy(update={"offsite_remote": "flowops-backups/server1"})
+    assert hc.offsite(db, NOW, cfg)[0].ok                         # waiting for the first backup
+    _set(db, "backup", last_ok_at=NOW - dt.timedelta(hours=4), last_error_at=None,
+         detail={"file": "flowops-b.dump"})
+    late = hc.offsite(db, NOW, cfg)[0]
+    assert not late.ok and "not off-site yet" in late.detail
+    _set(db, "offsite", last_ok_at=NOW - dt.timedelta(hours=3), last_error_at=None,
+         detail={"file": "flowops-b.dump", "bytes": 10})
+    copied = hc.offsite(db, NOW, cfg)[0]
+    assert copied.ok and "flowops-b.dump" in copied.detail and "encrypted" in copied.detail
+    _set(db, "offsite", last_error_at=NOW, detail={"error": "access denied"})
+    failed = hc.offsite(db, NOW + dt.timedelta(minutes=1), cfg)[0]
+    assert not failed.ok and "access denied" in failed.detail
+
+
 def test_outbox_checks(db: Session) -> None:
     db.add(DomainEvent(event_type="order.created", aggregate_type="order", aggregate_id=1,
                        payload={}, status=EventStatus.DEAD, available_at=NOW))
@@ -151,6 +171,18 @@ def test_the_ping_and_the_backup_ping(db: Session, settings: Settings) -> None:
     _set(db, "backup", last_ok_at=NOW + dt.timedelta(days=1))
     ping_monitors(db, settings=cfg, post=calls)
     assert [u for u, _ in calls.calls].count("https://hc-ping.com/backup") == 2
+
+
+def test_the_backup_ping_waits_for_the_offsite_copy(db: Session, settings: Settings) -> None:
+    cfg = settings.model_copy(update={"backup_ping_url": SecretStr("https://hc-ping.com/backup"),
+                                      "offsite_remote": "flowops-backups/server1"})
+    _set(db, "backup", last_ok_at=NOW, detail={"file": "flowops-c.dump"})
+    calls = Recorder()
+    ping_monitors(db, settings=cfg, post=calls)
+    assert calls.calls == []                                      # on this server only, so far
+    _set(db, "offsite", last_ok_at=NOW, detail={"file": "flowops-c.dump"})
+    ping_monitors(db, settings=cfg, post=calls)
+    assert [u for u, _ in calls.calls] == ["https://hc-ping.com/backup"]
 
 
 def test_an_unreachable_monitor_is_survived() -> None:

@@ -99,6 +99,9 @@ class Settings(BaseSettings):
     alert_webhook_url: SecretStr = SecretStr("")     # Slack-compatible incoming webhook ({"text"})
     healthcheck_ping_url: SecretStr = SecretStr("")  # e.g. healthchecks.io: pinged every minute
     backup_ping_url: SecretStr = SecretStr("")       # pinged when a new good backup is seen
+    # Off-site copies (Phase 13, gap P13): the bucket/path the offsite service uploads to. Set,
+    # the worker checks each backup was copied; unset in production, System health warns.
+    offsite_remote: str = ""
 
     # LLM (Phase 4)
     llm_provider: Literal["none", "scripted", "openai_compatible", "anthropic"] = "none"

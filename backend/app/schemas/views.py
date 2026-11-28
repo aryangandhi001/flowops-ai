@@ -505,6 +505,8 @@ class SystemStatus(BaseModel):
     healthcheck_configured: bool
     last_backup_at: dt.datetime | None
     last_backup_file: str | None
+    offsite_remote: str | None = None          # where encrypted copies go (bucket/path), if set
+    last_offsite_at: dt.datetime | None = None
     worker_last_seen: dt.datetime | None
     checks: list[HealthCheckView]
     dead_emails: list[DeadEmail]

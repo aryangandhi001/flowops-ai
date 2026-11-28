@@ -21,6 +21,7 @@ from app.models.enums import EventStatus, NotificationStatus, RefundStatus
 WORKER_STALE = dt.timedelta(minutes=2)
 BACKUP_STALE = dt.timedelta(hours=26)
 OUTBOX_STUCK = dt.timedelta(minutes=10)
+OFFSITE_LATE = dt.timedelta(hours=3)     # a new backup should be off-site well before this
 RECENT = dt.timedelta(days=7)          # dead items older than this no longer keep an alert firing
 MIN_FREE = 0.10
 
@@ -99,6 +100,34 @@ def backup(session: Session, now: dt.datetime) -> list[Check]:
     return checks
 
 
+def offsite(session: Session, now: dt.datetime, settings: Settings) -> list[Check]:
+    label = "Off-site copies"
+    if not settings.offsite_remote:
+        if settings.env != "prod":
+            return []
+        return [Check("offsite", label, False,
+                      "Backups stay on this server only: losing its disk loses them. Set "
+                      "FLOWOPS_OFFSITE_* in deploy/.env (RUNBOOK \"Off-site copies\").")]
+    hb, backup_hb = _heartbeat(session, "offsite"), _heartbeat(session, "backup")
+    if hb is not None and hb.last_error_at is not None and (
+            hb.last_ok_at is None or hb.last_error_at > hb.last_ok_at):
+        return [Check("offsite", label, False,
+                      f"The last off-site copy failed {_ago(now, hb.last_error_at)}: "
+                      f"{hb.detail.get('error', 'see the offsite service logs')}")]
+    latest = backup_hb.detail.get("file") if backup_hb and backup_hb.last_ok_at else None
+    copied = hb.detail.get("file") if hb and hb.last_ok_at else None
+    if latest and copied != latest and backup_hb is not None and backup_hb.last_ok_at \
+            and now - backup_hb.last_ok_at > OFFSITE_LATE:
+        return [Check("offsite", label, False,
+                      f"The backup of {_ago(now, backup_hb.last_ok_at)} is not off-site yet. Is "
+                      "the offsite service running? (`docker compose logs offsite`)")]
+    if hb is None or hb.last_ok_at is None:
+        return [Check("offsite", label, True, "Waiting for the first backup to copy.")]
+    return [Check("offsite", label, True,
+                  f"Last copy {_ago(now, hb.last_ok_at)}: {copied} to {settings.offsite_remote}, "
+                  "encrypted.")]
+
+
 def outbox(session: Session, now: dt.datetime) -> list[Check]:
     dead = session.scalar(select(func.count()).select_from(DomainEvent).where(
         DomainEvent.status == EventStatus.DEAD, DomainEvent.available_at >= now - RECENT)) or 0
@@ -161,5 +190,6 @@ def disk(statvfs: StatVfs = os.statvfs, path: str = "/") -> Check:
 
 def run_checks(session: Session, *, now: dt.datetime, settings: Settings,
                statvfs: StatVfs = os.statvfs) -> list[Check]:
-    return [worker(session, now), *backup(session, now), *outbox(session, now),
+    return [worker(session, now), *backup(session, now), *offsite(session, now, settings),
+            *outbox(session, now),
             *email(session, now, settings), *payouts(session, now, settings), disk(statvfs)]

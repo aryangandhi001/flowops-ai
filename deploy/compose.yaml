@@ -28,6 +28,7 @@ x-app-env: &app-env
   FLOWOPS_DB_APP_PASSWORD: ${FLOWOPS_DB_APP_PASSWORD:?set FLOWOPS_DB_APP_PASSWORD in deploy/.env}
   FLOWOPS_JWT_SECRET: ${FLOWOPS_JWT_SECRET:?set FLOWOPS_JWT_SECRET in deploy/.env}
   FLOWOPS_MFA_KEY: ${FLOWOPS_MFA_KEY:?run deploy/install.sh again (it adds FLOWOPS_MFA_KEY to deploy/.env)}
+  FLOWOPS_OFFSITE_REMOTE: ${FLOWOPS_OFFSITE_REMOTE:-}    # set: the worker watches the off-site copies
   FLOWOPS_JWT_ISSUER: ${FLOWOPS_DOMAIN:?set FLOWOPS_DOMAIN in deploy/.env}
   FLOWOPS_JWT_TTL_MINUTES: ${FLOWOPS_JWT_TTL_MINUTES:-480}
   FLOWOPS_LOGIN_MAX_FAILURES: ${FLOWOPS_LOGIN_MAX_FAILURES:-5}
@@ -190,6 +191,37 @@ services:
       db: { condition: service_healthy }
     restart: unless-stopped
     logging: *logging
+
+  offsite:          # encrypted copy of each backup to S3-compatible storage (idle until configured)
+    build: { context: ., dockerfile: offsite.Dockerfile }
+    image: flowops-offsite:prod
+    entrypoint: ["/bin/sh", "/opt/flowops/offsite.sh"]
+    command: ["loop"]
+    environment:
+      PGHOST: db
+      PGUSER: flowops
+      PGPASSWORD: ${FLOWOPS_DB_OWNER_PASSWORD:?set FLOWOPS_DB_OWNER_PASSWORD in deploy/.env}
+      PGDATABASE: flowops
+      HOME: /tmp
+      FLOWOPS_OFFSITE_REMOTE: ${FLOWOPS_OFFSITE_REMOTE:-}
+      FLOWOPS_OFFSITE_S3_PROVIDER: ${FLOWOPS_OFFSITE_S3_PROVIDER:-Other}
+      FLOWOPS_OFFSITE_S3_ENDPOINT: ${FLOWOPS_OFFSITE_S3_ENDPOINT:-}
+      FLOWOPS_OFFSITE_S3_REGION: ${FLOWOPS_OFFSITE_S3_REGION:-}
+      FLOWOPS_OFFSITE_S3_ACCESS_KEY_ID: ${FLOWOPS_OFFSITE_S3_ACCESS_KEY_ID:-}
+      FLOWOPS_OFFSITE_S3_SECRET_ACCESS_KEY: ${FLOWOPS_OFFSITE_S3_SECRET_ACCESS_KEY:-}
+      FLOWOPS_OFFSITE_PASSPHRASE: ${FLOWOPS_OFFSITE_PASSPHRASE:-}
+      FLOWOPS_OFFSITE_KEEP_DAYS: ${FLOWOPS_OFFSITE_KEEP_DAYS:-30}
+    volumes:
+      - ./offsite.sh:/opt/flowops/offsite.sh:ro
+      - ./backups:/backups:ro       # reads the dumps; never changes them
+    networks: [internal, edge]      # the database (to record results) and the storage provider
+    depends_on:
+      db: { condition: service_healthy }
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    logging: *logging
+    <<: *hardening
 
 networks:
   internal:

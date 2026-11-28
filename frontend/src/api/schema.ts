@@ -2663,6 +2663,10 @@ export interface components {
             last_backup_at: string | null;
             /** Last Backup File */
             last_backup_file: string | null;
+            /** Last Offsite At */
+            last_offsite_at?: string | null;
+            /** Offsite Remote */
+            offsite_remote?: string | null;
             /** Payout Mode */
             payout_mode: string;
             /** Smtp Host */

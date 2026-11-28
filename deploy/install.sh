@@ -36,13 +36,14 @@ if [ ! -f "$ENV_FILE" ]; then
       -e "s|^FLOWOPS_DB_APP_PASSWORD=.*|FLOWOPS_DB_APP_PASSWORD=$(secret)|" \
       -e "s|^FLOWOPS_JWT_SECRET=.*|FLOWOPS_JWT_SECRET=$(secret)|" \
       -e "s|^FLOWOPS_MFA_KEY=.*|FLOWOPS_MFA_KEY=$(secret)|" \
+      -e "s|^FLOWOPS_OFFSITE_PASSPHRASE=.*|FLOWOPS_OFFSITE_PASSPHRASE=$(secret)|" \
       deploy/env.example > "$ENV_FILE"
   echo "wrote $ENV_FILE (mode 600). Back it up somewhere safe: without it the backups are hard to use."
 fi
 
 # Secrets added by later releases: an existing deploy/.env gets each missing one once; values
 # already set are never changed (re-running the installer is otherwise a no-op).
-for name in FLOWOPS_MFA_KEY; do
+for name in FLOWOPS_MFA_KEY FLOWOPS_OFFSITE_PASSPHRASE; do
   if ! grep -q "^$name=." "$ENV_FILE"; then
     value=$(secret)
     if grep -q "^$name=" "$ENV_FILE"; then
@@ -77,4 +78,5 @@ fi
 domain=$(grep '^FLOWOPS_DOMAIN=' "$ENV_FILE" | cut -d= -f2)
 echo
 echo "FlowOps is running: https://$domain"
-echo "Next: read deploy/RUNBOOK.md (backups off the server, upgrades, adding users)."
+echo "Next: read deploy/RUNBOOK.md: off-site backup copies (store FLOWOPS_OFFSITE_PASSPHRASE from"
+echo "deploy/.env somewhere other than this server), upgrades, adding users."

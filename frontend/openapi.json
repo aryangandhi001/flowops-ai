@@ -4295,6 +4295,29 @@
       ],
       "title": "Last Backup File"
      },
+     "last_offsite_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Offsite At"
+     },
+     "offsite_remote": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Offsite Remote"
+     },
      "payout_mode": {
       "title": "Payout Mode",
       "type": "string"

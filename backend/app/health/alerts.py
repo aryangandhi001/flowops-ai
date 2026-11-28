@@ -8,7 +8,8 @@ goes out. State lives in ``system_alerts``, so a restart does not resend anythin
 Outside monitors cover what an alert from inside cannot: the worker pings
 ``FLOWOPS_HEALTHCHECK_PING_URL`` every minute while it can reach the database (healthchecks.io
 alerts the owner when the pings stop: server down, worker dead, database dead), and
-``FLOWOPS_BACKUP_PING_URL`` once per new good backup. A failed ping or webhook is logged and never
+``FLOWOPS_BACKUP_PING_URL`` once per new good backup (once it is off-site, when off-site copies
+are configured). A failed ping or webhook is logged and never
 stops the worker. Standard library only (urllib), 5 s timeouts.
 """
 
@@ -119,6 +120,12 @@ def ping_monitors(session: Session, *, settings: Settings, post: Poster = http_p
     backup = session.get(SystemHeartbeat, "backup")
     if backup is None or backup.last_ok_at is None:
         return
+    if settings.offsite_remote:
+        # With off-site copies configured, a backup counts once it is safely off the server.
+        offsite = session.get(SystemHeartbeat, "offsite")
+        if offsite is None or offsite.last_ok_at is None \
+                or offsite.detail.get("file") != backup.detail.get("file"):
+            return
     pinged = session.get(SystemHeartbeat, "backup_ping", with_for_update=True)
     if pinged is not None and pinged.last_ok_at is not None \
             and pinged.last_ok_at >= backup.last_ok_at:
