@@ -3,11 +3,13 @@
 // role-limited navigation, sign-out. Screenshots of each screen go to E2E_SCREENSHOTS.
 // Fails on any browser console error, including Content-Security-Policy violations.
 import { expect, test, type Page } from "@playwright/test";
+import { finishSignIn } from "./mfa";
 // Node provides process at run time; @types/node is not a dependency of the dashboard.
 declare const process: { env: Record<string, string | undefined> };
 
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "";
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "";
+const ADMIN_TOTP = process.env.E2E_ADMIN_TOTP_SECRET;   // production: admins use two-step sign-in
 const SHOTS = process.env.E2E_SCREENSHOTS ?? "e2e-screenshots";
 const suffix = Date.now().toString(36);
 const AGENT = { email: `agent.${suffix}@example.com`, name: "Asha Agent", temp: "temporary passphrase 1", own: "asha's own long passphrase" };
@@ -59,6 +61,7 @@ test("sign-in page: password only, wrong password refused", async () => {
 
 test("admin signs in and sees the overview and admin navigation", async () => {
   await signIn(ADMIN_EMAIL, ADMIN_PASSWORD);
+  await finishSignIn(page, ADMIN_TOTP);
   await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)/ })).toBeVisible();
   await expect(nav().getByRole("link", { name: "Users" })).toBeVisible();
   await expect(nav().getByRole("link", { name: "Audit log" })).toBeVisible();

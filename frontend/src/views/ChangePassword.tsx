@@ -5,6 +5,7 @@ import { ErrorAlert } from "../components/errors";
 import { Field } from "../components/forms";
 import { Button, Card, PageHeader } from "../components/ui";
 import { AuthFrame } from "./Login";
+import { MfaCard } from "./Mfa";
 
 /** Own password change. ``forced``: shown instead of the app until a temporary password is replaced. */
 export function ChangePassword({ forced = false }: { forced?: boolean }) {
@@ -70,8 +71,11 @@ export function ChangePassword({ forced = false }: { forced?: boolean }) {
   }
   return (
     <>
-      <PageHeader title="Change password" description="Changing your password signs out your other sessions." />
-      <div style={{ maxWidth: 520 }}><Card>{form}</Card></div>
+      <PageHeader title="Your account" description="Your password and two-step sign-in. Changing either signs out your other sessions." />
+      <div className="stack" style={{ maxWidth: 560 }}>
+        <Card title="Password">{form}</Card>
+        <MfaCard />
+      </div>
     </>
   );
 }

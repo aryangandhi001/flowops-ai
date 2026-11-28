@@ -13,6 +13,7 @@ import { CompanyPage, Customers } from "./views/Customers";
 import { Finance } from "./views/Finance";
 import { Escalations } from "./views/Escalations";
 import { Login } from "./views/Login";
+import { MfaSetupRequired } from "./views/Mfa";
 import { Overview } from "./views/Overview";
 import { ForgotPassword, ResetPassword } from "./views/PasswordReset";
 import { RunTimeline } from "./views/RunTimeline";
@@ -32,6 +33,7 @@ export function App() {
   if (!user && unavailable) return <UnavailablePage error={unavailable} />;
   if (!user) return pathname === "/forgot-password" ? <ForgotPassword /> : <Login />;
   if (user.must_change_password) return <ChangePassword forced />;
+  if (user.mfa_required && !user.mfa_enabled) return <MfaSetupRequired />;
   const can = (p: string) => user.permissions.includes(p);
   const guard = (permission: string, element: ReactElement) => (can(permission) ? element : <ForbiddenPage />);
   return (

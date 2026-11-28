@@ -208,6 +208,7 @@ jobs:
           FLOWOPS_BASE: https://localhost
           FLOWOPS_CA_FILE: caddy-root.crt
           FLOWOPS_SMOKE_OUT: smoke-ticket.txt
+          FLOWOPS_SMOKE_MFA_OUT: admin-mfa-secret.txt
         run: python3 scripts/prod_smoke.py
       - name: Backup, verify, change data, restore, and check the restore point
         run: |
@@ -231,9 +232,10 @@ jobs:
         run: |
           sleep 61   # the smoke used up this IP's login budget for the current minute
           curl --fail --silent --show-error --cacert caddy-root.crt https://localhost/healthz
+          # The admin enrolled in MFA before the backup, so the restored server asks for a code.
           curl --fail --silent --show-error --cacert caddy-root.crt -H 'Content-Type: application/json' \
             -d "{\"email\": \"$FLOWOPS_ADMIN_EMAIL\", \"password\": \"$FLOWOPS_ADMIN_PASSWORD\"}" \
-            https://localhost/api/v1/auth/login > /dev/null
+            https://localhost/api/v1/auth/login | grep -q '"mfa_required":true'
       - name: Real-browser tests (Playwright, Chromium) against the HTTPS stack
         run: |
           set -euo pipefail
@@ -247,7 +249,8 @@ jobs:
           # (P1 acceptance: imports, then lead -> quote -> order -> invoice -> payment, settled by
           # the worker) on this policies-only install
           E2E_BASE_URL=https://localhost E2E_ADMIN_EMAIL="$FLOWOPS_ADMIN_EMAIL" \
-            E2E_ADMIN_PASSWORD="$FLOWOPS_ADMIN_PASSWORD" E2E_SCREENSHOTS=e2e-screenshots \
+            E2E_ADMIN_PASSWORD="$FLOWOPS_ADMIN_PASSWORD" E2E_ADMIN_TOTP_SECRET="$(cat ../admin-mfa-secret.txt)" \
+            E2E_SCREENSHOTS=e2e-screenshots \
             E2E_EXPECT_WORKER=1 E2E_MAILPIT_URL=http://127.0.0.1:8025 npx playwright test
       - name: Upload screenshots and the browser-test report
         if: always()

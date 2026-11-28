@@ -328,3 +328,18 @@ kbd.hint-key { font-size: 11px; color: var(--subtle); border: 1px solid var(--bo
   .stat-value { font-size: 22px; }
   .stat-label { font-size: var(--fs-xs); }
 }
+
+/* Two-step sign-in (Phase 13): code fields, QR code, recovery codes */
+.link-button { background: none; border: 0; padding: 0; color: var(--brand-600); cursor: pointer; font: inherit; text-align: left; }
+.link-button:hover { text-decoration: underline; }
+.link-button:focus-visible { outline: 2px solid var(--brand-600); outline-offset: 2px; border-radius: 2px; }
+.code-input { font-variant-numeric: tabular-nums; letter-spacing: 0.3em; font-size: 20px; text-align: center; }
+.mfa-scan { display: flex; gap: var(--s4); align-items: center; flex-wrap: wrap; }
+.qr { border: 1px solid var(--border); border-radius: 8px; padding: 6px; background: #fff; flex-shrink: 0; }
+.secret-key { display: inline-block; font-family: var(--mono); font-size: 14px; letter-spacing: 0.06em; word-break: break-all; padding: 6px 10px; background: var(--surface-sunken); border-radius: 6px; }
+.recovery-codes { list-style: none; margin: 0; padding: var(--s3); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; background: var(--surface-sunken); border-radius: 8px; }
+.recovery-codes code { font-family: var(--mono); font-size: 14px; letter-spacing: 0.04em; }
+.steps-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s3); }
+.steps-list li { display: flex; gap: var(--s3); align-items: flex-start; font-size: var(--fs-sm); color: var(--text-2); }
+.steps-list svg { width: 20px; height: 20px; flex-shrink: 0; color: var(--brand-600); }
+@media (max-width: 480px) { .recovery-codes { grid-template-columns: 1fr; } }

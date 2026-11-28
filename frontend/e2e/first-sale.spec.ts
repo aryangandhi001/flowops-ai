@@ -18,11 +18,13 @@
 // With the worker running (as in production), the payment is matched to the invoice
 // automatically; E2E_EXPECT_WORKER=1 also checks that the invoice ends up paid.
 import { expect, test, type Page } from "@playwright/test";
+import { enterCode, finishSignIn, noteUsed, readSetupSecret, totp } from "./mfa";
 
 declare const process: { env: Record<string, string | undefined> };
 
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "";
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "";
+const ADMIN_TOTP = process.env.E2E_ADMIN_TOTP_SECRET;   // production: admins use two-step sign-in
 const SHOTS = process.env.E2E_SCREENSHOTS ?? "e2e-screenshots";
 const WORKER = Boolean(process.env.E2E_EXPECT_WORKER);
 const MAILPIT = process.env.E2E_MAILPIT_URL ?? "";        // CI: a mail catcher receives FlowOps' email
@@ -32,6 +34,7 @@ const COMPANY = `Godavari Prints ${id}`;
 const DOMAIN = `godavari-${id.toLowerCase()}.example`;
 const REP = { email: `rep.${id.toLowerCase()}@example.com`, name: "Ravi Rep", temp: "temporary passphrase 2", own: "ravi's own long passphrase" };
 const FIN = { email: `fin.${id.toLowerCase()}@example.com`, name: "Farah Finance", temp: "temporary passphrase 3", own: "farah's own long passphrase" };
+const MGR = { email: `mgr.${id.toLowerCase()}@example.com`, name: "Meera Manager", temp: "temporary passphrase 5", own: "meera's own long passphrase" };
 const AGENT = { email: `agent.${id.toLowerCase()}@example.com`, name: "Sunil Support", temp: "temporary passphrase 4", own: "sunil's own long passphrase" };
 const UTR = `HDFCN5${id}0001`.slice(0, 22);
 
@@ -148,6 +151,7 @@ async function addUser(user: { email: string; name: string; temp: string }, role
 
 test("the admin imports the price list and the customer list", async () => {
   await signIn(ADMIN_EMAIL, ADMIN_PASSWORD);
+  await finishSignIn(page, ADMIN_TOTP);
   await nav().getByRole("link", { name: "Catalog" }).click();
   await page.getByRole("button", { name: /^Import/ }).first().click();
   await importCsv("price-list.csv", PRICE_LIST, 2);
@@ -166,6 +170,43 @@ test("the admin adds a sales rep, a finance analyst and a support agent", async 
   await addUser(REP, "sales_rep");
   await addUser(FIN, "finance_analyst");
   await addUser(AGENT, "support_agent");
+  await addUser(MGR, "finance_manager");
+  await signOut();
+});
+
+test("the finance manager must set up two-step sign-in, then signs in with a code", async () => {
+  // A finance manager approves money, so the dashboard asks for MFA after the password change
+  // (production: Settings.mfa_roles). Skipped on stacks that do not require it.
+  await signIn(MGR.email, MGR.temp);
+  const change = page.getByRole("form", { name: "Change password" });
+  await change.getByLabel("Current password").fill(MGR.temp);
+  await change.getByLabel("New password", { exact: true }).fill(MGR.own);
+  await change.getByLabel("Repeat new password").fill(MGR.own);
+  await change.getByRole("button", { name: "Save new password" }).click();
+  const setUp = page.getByRole("heading", { name: "Set up two-step sign-in" });
+  const overview = page.getByRole("heading", { name: /^Good (morning|afternoon|evening), Meera/ });
+  await expect(setUp.or(overview)).toBeVisible();
+  test.skip(!(await setUp.isVisible()), "this stack does not require MFA for finance managers");
+  await shot("sale-02a-mfa-required", false);
+  await page.getByRole("button", { name: "Start set-up" }).click();
+  await expect(page.getByRole("img", { name: "QR code for your authenticator app" })).toBeVisible();
+  await shot("sale-02b-mfa-scan", false);
+  const secret = await readSetupSecret(page);
+  const step = Math.floor(Date.now() / 30_000);
+  noteUsed(secret, step);
+  await page.getByLabel("6-digit code from the app").fill(totp(secret, step));
+  await page.getByRole("button", { name: "Turn on two-step sign-in" }).click();
+  await expect(page.getByRole("list", { name: "Recovery codes" })).toBeVisible();
+  await shot("sale-02c-mfa-recovery-codes", false);
+  await page.getByLabel(/I have saved these codes/).check();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(overview).toBeVisible();
+  await signOut();
+  await signIn(MGR.email, MGR.own);
+  await expect(page.getByRole("heading", { name: "Two-step sign-in" })).toBeVisible();
+  await shot("sale-02d-mfa-code-step", false);
+  await enterCode(page, secret);
+  await expect(overview).toBeVisible();
   await signOut();
 });
 
@@ -353,6 +394,7 @@ test("the rep forgot the password and resets it from the emailed link", async ()
 test("the admin opens System health on the live stack", async () => {
   await signOut();
   await signIn(ADMIN_EMAIL, ADMIN_PASSWORD);
+  await finishSignIn(page, ADMIN_TOTP);
   await nav().getByRole("link", { name: "System health" }).click();
   await expect(page.getByRole("heading", { name: "System health" })).toBeVisible();
   await expect(page.getByText("Background worker", { exact: true })).toBeVisible();

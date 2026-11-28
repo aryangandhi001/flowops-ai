@@ -108,7 +108,7 @@ export function AppShell() {
         <div className="sidebar-footer">
           {menuOpen && (
             <div className="user-menu" role="menu">
-              <NavLink to="/account" role="menuitem"><KeyRound aria-hidden="true" />Change password</NavLink>
+              <NavLink to="/account" role="menuitem"><KeyRound aria-hidden="true" />Password and sign-in</NavLink>
               <button role="menuitem" onClick={() => void logout()}><LogOut aria-hidden="true" />Sign out</button>
               {config.data?.version && <div className="version">FlowOps {config.data.version}</div>}
             </div>

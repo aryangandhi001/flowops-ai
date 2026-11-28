@@ -6,16 +6,23 @@ reach it. Run by CI (job "production") against a stack started with FLOWOPS_DOMA
     FLOWOPS_ADMIN_EMAIL=... FLOWOPS_ADMIN_PASSWORD=... python3 scripts/prod_smoke.py
 
 Checks: HTTPS + redirect + security headers; development endpoints absent; password sign-in;
-admin creates a user who must change a temporary password; role-limited reads and a direct
-action; deactivation revokes tokens at once; login rate limit; the audit chain verifies.
+the admin must set up two-step sign-in (MFA) before anything else, does so, and then signs in
+with a code; admin creates a user who must change a temporary password; role-limited reads and
+a direct action; deactivation revokes tokens at once; login rate limit; the audit chain verifies.
 Prints a table and exits non-zero on any failure. Writes the created ticket number to
-FLOWOPS_SMOKE_OUT (used by the backup/restore check that follows in CI).
+FLOWOPS_SMOKE_OUT (used by the backup/restore check that follows in CI) and the admin's MFA
+secret to FLOWOPS_SMOKE_MFA_OUT (the browser tests compute codes from it).
 """
+import base64
+import hashlib
+import hmac
 import json
 import os
 import socket
 import ssl
+import struct
 import sys
+import time
 import urllib.error
 import urllib.request
 import uuid
@@ -69,6 +76,14 @@ def login(email: str, password: str) -> tuple[int, object]:
     return s, body
 
 
+def totp(secret_b32: str, step: int) -> str:
+    """RFC 6238, as an authenticator app computes it (SHA-1, 6 digits, 30 s)."""
+    key = base64.b32decode(secret_b32 + "=" * (-len(secret_b32) % 8))
+    digest = hmac.new(key, struct.pack(">Q", step), hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    return str((struct.unpack(">I", digest[offset:offset + 4])[0] & 0x7FFFFFFF) % 10**6).zfill(6)
+
+
 def closed(port: int) -> bool:
     with socket.socket() as sock:
         sock.settimeout(2)
@@ -109,6 +124,38 @@ check("admin signs in with a password", s == 200, s)
 admin = body["access_token"] if isinstance(body, dict) and "access_token" in body else ""
 s, _, me = call("GET", "/api/v1/me", admin)
 check("admin identity", s == 200 and isinstance(me, dict) and me.get("role") == "admin", me)
+
+# 3b. two-step sign-in (Phase 13): required for admins in production
+s, _, err = call("GET", "/api/v1/admin/users", admin)
+check("admin must set up MFA before anything else", s == 403 and isinstance(err, dict)
+      and err.get("code") == "MFA_SETUP_REQUIRED", err)
+s, _, setup = call("POST", "/api/v1/auth/mfa/setup", admin)
+secret = setup.get("secret", "") if isinstance(setup, dict) else ""
+check("MFA set-up gives a secret and an otpauth URI", s == 200 and bool(secret)
+      and str(setup.get("otpauth_uri", "")).startswith("otpauth://totp/"), s)
+step = int(time.time()) // 30
+s, _, enabled = call("POST", "/api/v1/auth/mfa/confirm", admin, {"code": totp(secret, step)})
+check("MFA confirmed with a code; 10 recovery codes", s == 200 and isinstance(enabled, dict)
+      and len(enabled.get("recovery_codes", [])) == 10, s)
+old_admin, admin = admin, enabled.get("access_token", "") if isinstance(enabled, dict) else ""
+check("enabling MFA signs out the older session", call("GET", "/api/v1/me", old_admin)[0] == 401)
+s, body = login(ADMIN_EMAIL, ADMIN_PASSWORD)
+ticket_ = body.get("ticket", "") if isinstance(body, dict) else ""
+check("password alone now gives a ticket, not a session",
+      s == 200 and isinstance(body, dict) and body.get("mfa_required") is True
+      and "access_token" not in body, s)
+check("the ticket is not a session", call("GET", "/api/v1/me", ticket_)[0] == 401)
+s, _, body = call("POST", "/api/v1/auth/mfa/verify", body={"ticket": ticket_, "code": "000000"})
+check("a wrong code is refused (401)", s == 401, s)
+s, _, body = call("POST", "/api/v1/auth/mfa/verify",
+                  body={"ticket": ticket_, "code": totp(secret, step + 1)})
+check("the next code completes sign-in", s == 200 and isinstance(body, dict)
+      and bool(body.get("access_token")), s)
+admin = body.get("access_token", "") if isinstance(body, dict) else ""
+mfa_out = os.environ.get("FLOWOPS_SMOKE_MFA_OUT")
+if mfa_out and secret:
+    with open(mfa_out, "w", encoding="utf-8") as f:
+        f.write(secret)
 
 # 4. a new user with a temporary password
 agent_email, temp, own = f"agent.{uuid.uuid4().hex[:6]}@example.com", "temporary passphrase 1", \

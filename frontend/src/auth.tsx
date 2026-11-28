@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { api, ApiError, getToken, retryDelay, setToken } from "./api/client";
-import type { TokenResponse, UserRead } from "./api/types";
+import type { MfaChallenge, TokenResponse, UserRead } from "./api/types";
 
 type Auth = {
   user: UserRead | null;
@@ -8,8 +8,15 @@ type Auth = {
   /** The session could not be checked because the server is busy or restarting (not signed out);
    *  it is retried automatically until it answers. */
   unavailable: ApiError | null;
-  /** Production sign-in: email + password (POST /auth/login). */
+  /** Production sign-in: email + password (POST /auth/login). With two-step sign-in on, this
+   *  leaves ``mfa`` set and ``verifyMfa`` finishes the sign-in. */
   login: (email: string, password: string) => Promise<void>;
+  /** The password was right and the account uses two-step sign-in: a code is needed. */
+  mfa: { ticket: string; expiresAt: number } | null;
+  verifyMfa: (proof: { code?: string; recovery_code?: string }) => Promise<void>;
+  cancelMfa: () => void;
+  /** Use a token the server issued (e.g. after turning two-step sign-in on). */
+  acceptSession: (issued: TokenResponse) => void;
   /** Development only: seeded user without a password (404 in production). */
   devLogin: (email: string) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
@@ -22,6 +29,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserRead | null>(null);
   const [unavailable, setUnavailable] = useState<ApiError | null>(null);
   const [loading, setLoading] = useState(Boolean(getToken()));
+  const [mfa, setMfa] = useState<{ ticket: string; expiresAt: number } | null>(null);
 
   useEffect(() => {
     const signedOut = (e: Event) => {
@@ -61,10 +69,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(issued.user);
   }, []);
 
-  const login = useCallback(
-    async (email: string, password: string) => accept(await api.post<TokenResponse>("/auth/login", { email, password })),
-    [accept],
-  );
+  const login = useCallback(async (email: string, password: string) => {
+    const answer = await api.post<TokenResponse | MfaChallenge>("/auth/login", { email, password });
+    if ("mfa_required" in answer) setMfa({ ticket: answer.ticket, expiresAt: Date.now() + answer.expires_in * 1000 });
+    else accept(answer);
+  }, [accept]);
+
+  const verifyMfa = useCallback(async (proof: { code?: string; recovery_code?: string }) => {
+    if (!mfa) throw new Error("Sign in again.");
+    accept(await api.post<TokenResponse>("/auth/mfa/verify", { ticket: mfa.ticket, ...proof }));
+    setMfa(null);
+  }, [accept, mfa]);
+
+  const cancelMfa = useCallback(() => setMfa(null), []);
 
   const devLogin = useCallback(
     async (email: string) => accept(await api.post<TokenResponse>("/auth/dev-token", { email })),
@@ -94,7 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, unavailable, login, devLogin, changePassword, logout }}>
+    <AuthContext.Provider value={{ user, loading, unavailable, login, mfa, verifyMfa, cancelMfa, acceptSession: accept, devLogin, changePassword, logout }}>
       {children}
     </AuthContext.Provider>
   );

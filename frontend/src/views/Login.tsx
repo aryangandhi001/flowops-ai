@@ -8,6 +8,7 @@ import { useAuth } from "../auth";
 import { ErrorAlert } from "../components/errors";
 import { Field } from "../components/forms";
 import { Button } from "../components/ui";
+import { MfaCodeStep } from "./Mfa";
 
 // Seeded demo accounts for development sign-in only; the API refuses it in production.
 const SEED_ACCOUNTS = [
@@ -43,7 +44,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
 }
 
 export function Login() {
-  const { login, devLogin } = useAuth();
+  const { login, devLogin, mfa } = useAuth();
   const config = useQuery({ queryKey: ["auth-config"], queryFn: () => api.get<AuthConfig>("/auth/config") });
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -71,6 +72,7 @@ export function Login() {
     }
   }
 
+  if (mfa) return <AuthFrame><MfaCodeStep /></AuthFrame>;
   return (
     <AuthFrame>
       <h1>Sign in</h1>

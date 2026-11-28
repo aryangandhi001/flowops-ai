@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Lock, Plus, UserCheck, UserX } from "lucide-react";
+import { KeyRound, Lock, Plus, ShieldOff, UserCheck, UserX } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { api } from "../api/client";
 import type { AdminUserRow } from "../api/types";
@@ -54,7 +54,12 @@ function UserActions({ row, self }: { row: AdminUserRow; self: boolean }) {
     onSuccess: () => { refresh(); setResetting(false); setPassword(""); toast.push({ kind: "success", title: `Password reset for ${row.email}`, body: "They are signed out everywhere and must choose a new password." }); },
   });
   const unlock = useMutation({ mutationFn: () => api.post<AdminUserRow>(`/admin/users/${row.id}/unlock`), onSuccess: refresh });
-  const error = update.error ?? unlock.error;
+  const [resettingMfa, setResettingMfa] = useState(false);
+  const resetMfa = useMutation({
+    mutationFn: () => api.post<AdminUserRow>(`/admin/users/${row.id}/reset-mfa`),
+    onSuccess: () => { refresh(); setResettingMfa(false); toast.push({ kind: "success", title: `Two-step sign-in reset for ${row.email}`, body: "They are signed out everywhere and set it up again at next sign-in." }); },
+  });
+  const error = update.error ?? unlock.error ?? resetMfa.error;
   return (
     <div className="stack-sm">
       <div className="row">
@@ -64,6 +69,7 @@ function UserActions({ row, self }: { row: AdminUserRow; self: boolean }) {
         </select>
         <Button size="sm" variant="secondary" icon={KeyRound} onClick={() => setResetting(true)}>Reset password</Button>
         {row.locked_until && <Button size="sm" variant="secondary" icon={Lock} onClick={() => unlock.mutate()}>Unlock</Button>}
+        {row.mfa_enabled && !self && <Button size="sm" variant="secondary" icon={ShieldOff} onClick={() => setResettingMfa(true)}>Reset two-step</Button>}
         {!self && <Button size="sm" variant={row.is_active ? "ghost" : "secondary"} icon={row.is_active ? UserX : UserCheck} onClick={() => (row.is_active ? setConfirm(true) : update.mutate({ is_active: true }))}>
           {row.is_active ? "Deactivate" : "Reactivate"}
         </Button>}
@@ -72,6 +78,10 @@ function UserActions({ row, self }: { row: AdminUserRow; self: boolean }) {
       <ConfirmDialog open={confirm} onClose={() => setConfirm(false)} onConfirm={() => update.mutate({ is_active: false })} danger loading={update.isPending}
         title={`Deactivate ${row.display_name}?`} confirmLabel="Deactivate">
         They are signed out at once and can't sign in again until reactivated. Their history stays.
+      </ConfirmDialog>
+      <ConfirmDialog open={resettingMfa} onClose={() => setResettingMfa(false)} onConfirm={() => resetMfa.mutate()} danger loading={resetMfa.isPending}
+        title={`Reset two-step sign-in for ${row.display_name}?`} confirmLabel="Reset two-step sign-in">
+        Use this when they lost their phone and their recovery codes. They are signed out everywhere{row.mfa_required ? " and must set it up again at their next sign-in" : ""}. Check it is really them before you do this.
       </ConfirmDialog>
       <Dialog open={resetting} onClose={() => setResetting(false)} title={`Reset password for ${row.display_name}`}>
         <form className="stack" style={{ marginTop: 16 }} onSubmit={(e) => { e.preventDefault(); reset.mutate(password); }}>
@@ -112,6 +122,8 @@ export function Users() {
                           {!u.has_password && <StatusPill tone="warning">No password</StatusPill>}
                           {u.must_change_password && <StatusPill tone="info">Must change password</StatusPill>}
                           {u.locked_until && <StatusPill value="locked" />}
+                          {u.mfa_enabled ? <StatusPill tone="success">Two-step on</StatusPill>
+                            : u.mfa_required ? <StatusPill tone="warning">Two-step not set up</StatusPill> : null}
                         </div>
                       </td>
                       <td data-label="Last sign-in"><When at={u.last_login_at} /></td>
