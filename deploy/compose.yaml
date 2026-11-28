@@ -222,6 +222,9 @@ services:
     tmpfs: [/tmp]
     logging: *logging
     <<: *hardening
+    # Root without capabilities cannot list deploy/backups when it is owned by another user with
+    # mode 0700 (install.sh's umask); reading, only reading, needs this one (the mount is :ro).
+    cap_add: [DAC_READ_SEARCH]
 
 networks:
   internal:

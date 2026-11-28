@@ -16,7 +16,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 DC=(docker compose -f deploy/compose.yaml --env-file deploy/.env)
 if [ "${1:-}" = "--from-offsite" ]; then
-  fetched=$("${DC[@]}" run --rm --no-deps -v "$PWD/deploy/backups:/restore" offsite \
+  # DAC_OVERRIDE: write the downloaded copy into deploy/backups whoever owns it (mode 0700).
+  fetched=$("${DC[@]}" run --rm --no-deps --cap-add DAC_OVERRIDE -v "$PWD/deploy/backups:/restore" offsite \
     fetch "${2:-latest}" /restore | tail -n 1)
   file="deploy/backups/$(basename "$fetched")"
   echo "downloaded from off-site storage: $file"
