@@ -8,7 +8,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-declare const process: { env: Record<string, string | undefined> };
 const OUT = process.env.E2E_SCREENSHOTS ?? "e2e-screenshots";
 test.skip(!process.env.E2E_SCREENS, "set E2E_SCREENS=1 against a development stack with demo data");
 

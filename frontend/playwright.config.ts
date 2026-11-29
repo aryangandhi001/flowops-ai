@@ -1,8 +1,6 @@
 // Real-browser tests of the deployed dashboard (Chromium). CI runs them against the production
 // stack (deploy/compose.yaml, HTTPS via Caddy) after scripts/prod_smoke.py; see e2e/README.md.
 import { defineConfig, devices } from "@playwright/test";
-// Node provides process at run time; @types/node is not a dependency of the dashboard.
-declare const process: { env: Record<string, string | undefined> };
 
 export default defineConfig({
   testDir: "e2e",

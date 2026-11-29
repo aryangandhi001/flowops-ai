@@ -4,8 +4,6 @@
 // Fails on any browser console error, including Content-Security-Policy violations.
 import { expect, test, type Page } from "@playwright/test";
 import { finishSignIn } from "./mfa";
-// Node provides process at run time; @types/node is not a dependency of the dashboard.
-declare const process: { env: Record<string, string | undefined> };
 
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "";
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "";
