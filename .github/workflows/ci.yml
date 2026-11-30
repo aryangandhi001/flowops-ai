@@ -45,8 +45,8 @@ jobs:
           --health-cmd "pg_isready -U flowops -d flowops"
           --health-interval 2s --health-timeout 3s --health-retries 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
         with:
           version: "0.13.7"
           python-version: "3.12"
@@ -78,8 +78,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -96,8 +96,8 @@ jobs:
     env:
       TRIVY_IMAGE: aquasec/trivy:0.76.2
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
         with:
           version: "0.13.7"
           python-version: "3.12"
@@ -107,7 +107,7 @@ jobs:
           uv export --frozen --no-dev --all-extras --no-hashes --no-emit-project \
             --format requirements.txt -o "$RUNNER_TEMP/requirements-prod.txt"
           uvx pip-audit==2.10.1 -r "$RUNNER_TEMP/requirements-prod.txt" --disable-pip --no-deps
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: npm dependencies in the dashboard bundle
@@ -136,7 +136,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Write .env for compose (CI-only values)
         run: |
           cat > .env <<'ENV'
@@ -169,7 +169,7 @@ jobs:
       FLOWOPS_ADMIN_EMAIL: owner@example.com
       FLOWOPS_ADMIN_NAME: CI Owner
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install exactly as an operator would (deploy/install.sh, non-interactive)
         run: |
           export FLOWOPS_ADMIN_PASSWORD="ci $(openssl rand -hex 12) passphrase"
@@ -276,7 +276,7 @@ jobs:
             E2E_EXPECT_WORKER=1 E2E_MAILPIT_URL=http://127.0.0.1:8025 npx playwright test
       - name: Upload screenshots and the browser-test report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-screenshots-and-report
           path: |
@@ -352,8 +352,8 @@ jobs:
           --health-cmd "pg_isready -U flowops -d flowops"
           --health-interval 2s --health-timeout 3s --health-retries 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
         with:
           version: "0.13.7"
           python-version: "3.12"
@@ -389,7 +389,7 @@ jobs:
           for n in $(seq 1 22); do grep -qP "^\f?$n\. " docx-check/text.txt || { echo "chapter $n heading missing"; exit 1; }; done
           for f in docs/handbook/FlowOps_AI_*.pdf; do echo "$f: $(pdfinfo "$f" | awk '/^Pages:/ {print $2}') pages"; done
       - name: Upload the built handbook
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: handbook
           path: |
