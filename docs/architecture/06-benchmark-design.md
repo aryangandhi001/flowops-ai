@@ -472,7 +472,7 @@ no part of the comparison analysis above.
   thing that changes. Ollama 0.32.15, context 8,192 tokens. On this laptop (RTX 3050, 4 GB) the
   7B does not fit in video memory, so part of it runs on the CPU. That changes speed, not
   outputs.
-- **Runs.** Four held-out runs at one git commit (the first one that contains this section),
+- **Runs.** Four held-out runs at one git commit (no code change after `cf0bb01`),
   each k = 3 with policy embeddings on, as in the first runs: C-7B, B-7B, then C-3B and B-3B as
   controls. The controls are needed because the code has moved since `0ded751` (the declared
   product changes and B's FIN-036 fix, see `heldout_declarations.md`). Without them, a
@@ -502,3 +502,9 @@ no part of the comparison analysis above.
   laptop with partial CPU offload for the 7B.
 - **If a run crashes without a report,** the crash is recorded in `heldout_log.md` and the run
   is repeated once (no result was seen).
+- **Amendment (2026-12-02, after the dev smoke test, before any held-out run).** Smoke test
+  20:52-21:03, ten dev scenarios at k = 1: the 7B loads with 14 of 29 layers on the GPU and runs both
+  configurations to completion. C averaged 14.0 s per run, B 52.0 s. The slowest single model
+  call took 14.4 s. **LLM timeout for all four held-out runs: 120 s** (`FLOWOPS_LLM_TIMEOUT_SECONDS`),
+  about eight times the slowest call seen. No pause between scenarios: no peer on this host is
+  sensitive to heat during the runs.
