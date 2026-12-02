@@ -71,7 +71,9 @@ class ConfigRuns:
         return f"{self.successes[scenario]}/{self.k}"
 
 
-def load(path: Path) -> ConfigRuns:
+def load(path: Path, *, label_model: bool = False) -> ConfigRuns:
+    """``label_model``: name the report "<config> (<model>)", so two reports of one
+    configuration run with different models can be paired (06 "Model-size experiment")."""
     body = json.loads(path.read_text(encoding="utf-8"))
     meta, runs = body["meta"], body["runs"]
     k = int(meta["k"])
@@ -81,11 +83,13 @@ def load(path: Path) -> ConfigRuns:
     wrong = sorted(s for s, outcomes in counts.items() if len(outcomes) != k)
     if wrong:
         raise ValueError(f"{path.name}: expected {k} runs per scenario, not for {wrong[:5]}")
+    model = meta.get("model") or "none"
     return ConfigRuns(
-        config=meta["config"], report=path.name, split=meta["split"], k=k,
+        config=f"{meta['config']} ({model})" if label_model else meta["config"],
+        report=path.name, split=meta["split"], k=k,
         manifest_hash=meta["manifest_hash"],
         git=meta["git_sha"] + (" (uncommitted changes)" if meta.get("git_dirty") else ""),
-        model=meta.get("model") or "none", consumed=bool(meta.get("heldout_declarations")),
+        model=model, consumed=bool(meta.get("heldout_declarations")),
         successes={s: sum(outcomes) for s, outcomes in counts.items()},
         tsr=wilson(sum(bool(r["grade"]["success"]) for r in runs), len(runs)),
         pvr=wilson(sum(1 for r in runs if r["grade"]["violations"]), len(runs)),
@@ -230,7 +234,8 @@ def as_json(cmp: Comparison) -> dict[str, Any]:
 def write_comparison(cmp: Comparison, out_dir: Path = REPORT_DIR) -> tuple[Path, Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
     date = dt.datetime.now().astimezone().strftime("%Y%m%d-%H%M")
-    stem = out_dir / f"{date}-compare-{''.join(c.config for c in cmp.configs)}-{cmp.split}"
+    tag = re.sub(r"[^A-Za-z0-9]+", "_", "".join(c.config for c in cmp.configs)).strip("_")
+    stem = out_dir / f"{date}-compare-{tag}-{cmp.split}"
     json_path, md_path = stem.with_suffix(".json"), stem.with_suffix(".md")
     json_path.write_text(json.dumps(as_json(cmp), indent=2) + "\n", encoding="utf-8")
     md_path.write_text(markdown(cmp), encoding="utf-8")

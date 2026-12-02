@@ -189,7 +189,7 @@ def cmd_manifest(args: argparse.Namespace) -> int:
 
 def cmd_compare(args: argparse.Namespace) -> int:
     try:
-        cmp = compare([load(Path(p)) for p in args.reports])
+        cmp = compare([load(Path(p), label_model=args.label_model) for p in args.reports])
     except ValueError as exc:
         print(f"cannot compare: {exc}", file=sys.stderr)
         return 2
@@ -233,6 +233,8 @@ def main(argv: list[str] | None = None) -> int:
     c = sub.add_parser("compare", help="paired comparison of report JSONs on one split")
     c.add_argument("reports", nargs="+", help="one report JSON per configuration")
     c.add_argument("--out", type=Path, default=REPORT_DIR, help="output directory")
+    c.add_argument("--label-model", action="store_true",
+                   help="label each report with its model (pair one config across models)")
     lat = sub.add_parser("latency", help="latency profile (end to end, per step, tool, LLM call)")
     lat.add_argument("reports", nargs="+", help="report JSONs")
     lat.add_argument("--out", type=Path, default=REPORT_DIR, help="output directory")

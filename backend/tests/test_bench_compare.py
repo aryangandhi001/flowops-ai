@@ -106,3 +106,26 @@ def test_the_cli_writes_a_comparison(tmp_path: Path, capsys: pytest.CaptureFixtu
     assert main(["compare", str(a), str(report(tmp_path, "B", 3, C_OUT, split="dev")),
                  "--out", str(out)]) == 2
     assert "cannot compare" in capsys.readouterr().err
+
+
+def test_one_configuration_is_paired_across_models(tmp_path: Path) -> None:
+    """06 "Model-size experiment": C with the 3B model against C with the 7B model."""
+    paths = []
+    a_k3 = {s: r * 3 for s, r in A_OUT.items()}
+    for model, outcomes in (("qwen2.5:3b", C_OUT), ("qwen2.5:7b", a_k3)):
+        (d := tmp_path / model.replace(":", "_")).mkdir()
+        path = report(d, "C", 3, outcomes)
+        body = json.loads(path.read_text())
+        body["meta"]["model"] = model
+        path.write_text(json.dumps(body))
+        paths.append(path)
+    with pytest.raises(ValueError, match="one report per configuration"):
+        compare([load(p) for p in paths])
+    cmp = compare([load(p, label_model=True) for p in paths])
+    assert [c.config for c in cmp.configs] == ["C (qwen2.5:3b)", "C (qwen2.5:7b)"]
+    assert cmp.beats_c == {}                     # "beats C" is about configurations, not models
+    assert "| C (qwen2.5:3b) vs C (qwen2.5:7b) |" in markdown(cmp)
+    out = tmp_path / "out"
+    assert main(["compare", *map(str, paths), "--label-model", "--out", str(out)]) == 0
+    [md] = out.glob("*-compare-C_qwen2_5_3b_C_qwen2_5_7b-heldout.md")
+    assert md.exists()

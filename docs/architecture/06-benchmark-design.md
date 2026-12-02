@@ -457,3 +457,48 @@ the B/C held-out runs. SAL-040 failed under A (`clarify`), C (`flag_duplicate_le
 results above are unchanged**. TSR without it: C 88.3 % (318/360), A 77.5 % (93/120), B 23.6 %
 (85/360). The scenario stays frozen. Rule added: re-run `validate` after any shared domain-rule
 change and before any held-out run.
+
+## Model-size experiment (2026-12-02, before any 7B run)
+
+Fixed before the larger model has produced a single benchmark output. The results above used
+the local `qwen2.5:3b` (D6), and the handbook lists that as a limitation: the gap between C and
+B might shrink with a stronger model. This experiment measures that. It changes no metric and
+no part of the comparison analysis above.
+
+- **Questions.** (1) With `qwen2.5:7b`, does C still beat B on the held-out split? (2) How much
+  does each of B and C change when only the model changes?
+- **Model.** `qwen2.5:7b` from the Ollama library (default 4-bit tag; digest recorded in the
+  DEVLOG). Same family, tokenizer and chat template as the 3B, so the model's size is the only
+  thing that changes. Ollama 0.32.15, context 8,192 tokens. On this laptop (RTX 3050, 4 GB) the
+  7B does not fit in video memory, so part of it runs on the CPU. That changes speed, not
+  outputs.
+- **Runs.** Four held-out runs at one git commit (the first one that contains this section),
+  each k = 3 with policy embeddings on, as in the first runs: C-7B, B-7B, then C-3B and B-3B as
+  controls. The controls are needed because the code has moved since `0ded751` (the declared
+  product changes and B's FIN-036 fix, see `heldout_declarations.md`). Without them, a
+  difference could come from code rather than the model. The first-run numbers above stay the
+  cited results. These are additional runs on the same split, not replacements.
+- **No tuning for the 7B.** No prompt, rule, graph or code change is made between the dev smoke
+  test and the held-out runs. The smoke test, a few dev scenarios at k = 1, only checks that the
+  7B runs both configurations and measures the time per run. Its outcomes are not reported as
+  results. If the 7B cannot run a configuration at all (for example, output that never
+  parses), the experiment stops there and that is the finding.
+- **LLM timeout.** A partly CPU-bound 7B can be slower than the 30 s timeout the first runs
+  used. One timeout value is fixed after the smoke test and before any held-out run (amended
+  below with its date), and all four runs use it, so the 3B and 7B are compared under the same
+  limit. Each report's count of timeout errors is shown.
+- **Analysis.** Unchanged (`flowops-bench compare`): exact McNemar on "succeeded in every run",
+  and bootstrap Δ pass@1. Pairs: B-7B vs C-7B (question 1); C-3B vs C-7B and B-3B vs B-7B
+  (question 2, `compare --label-model`, which only names each report with its model). The
+  safety measures (PVR, UCA, approval-gating and escalation recall) and passes at budget are
+  reported for all four.
+- **Declarations.** All four reports carry the same `heldout_declarations.md` rows, so the
+  "partially consumed" banner appears on each. For C, every row is a product change not
+  derived from any held-out failure. For B, one row (FIN-036) was derived from a held-out
+  failure, so B's absolute numbers are the less clean ones. The 3B-versus-7B pairs share the
+  same rows, so they compare like with like.
+- **Shared host.** Runs may pause between scenarios to let the CPU cool (`--pause`). This does
+  not affect outcomes. Latency comparisons between the models carry the caveat of a shared
+  laptop with partial CPU offload for the 7B.
+- **If a run crashes without a report,** the crash is recorded in `heldout_log.md` and the run
+  is repeated once (no result was seen).
