@@ -1,7 +1,7 @@
 # Dashboard + edge image: build the React bundle with Node, serve it with Caddy.
 # Built by deploy/compose.yaml with the frontend/ directory as context; the Caddyfile is mounted
 # at run time (deploy/Caddyfile), so edge settings change without a rebuild.
-FROM node:22-alpine AS build
+FROM node:25-alpine AS build
 WORKDIR /web
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
