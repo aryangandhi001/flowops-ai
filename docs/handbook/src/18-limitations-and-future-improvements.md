@@ -13,8 +13,9 @@ scored 87.6 %, A 76.9 % and B 23.4 %. B and C ran on the same local `qwen2.5:3b`
 
 - the scenarios are synthetic and were written by the team that built the system (author bias,
   no real traffic);
-- only one model was measured, a 3B model chosen because it runs on the laptop. A stronger model
-  would probably lift B more than C, so the 64-point gap is not a constant;
+- the headline numbers come from a 3B model chosen because it runs on the laptop. A later
+  pre-registered run with `qwen2.5:7b` (§12.17) changed neither configuration's success rate,
+  and the gap stayed 65 points, but that covers only two small models of one family;
 - A's citable result is from an older commit than B's and C's (§12.16).
 
 Phase 7 (hardening) is done (Chapter 13 §13.11). The dashboard is tested in a real browser (Playwright, since 2026-11-22). Docker images and CI exist since Phase 9, and a production stack with HTTPS, password sign-in, rate limits and tested backups since 2026-11-22 (Chapter 17 §17.7; verified in CI, not yet installed on a real server). One more caveat on the numbers: held-out SAL-040 became unpassable after the D7 lead rule; it failed under all three configurations, so the paired comparison is unchanged (Chapter 12 §12.16).
@@ -53,7 +54,7 @@ the table). SAL-040 and retrieval-not-in-prompts remain, on purpose.
 | Grounding checks are string checks | Cheap and deterministic | A sentence can be wrong without a wrong id or amount | Yes, combined with closed schemas | LLM-judge or entailment check (measured) | Cost, a second model |
 | Prompt caching not enabled | Not needed for a local model | Repeated 619-token system prompts are re-processed | Yes locally | Cache breakpoints on paid providers | Small |
 | Retrieved policy text is not used in prompts | Phase 5 kept explanations template- and fact-based; the benchmark comparison relies on retrieval being unused | Explanations cannot cite policy wording | Yes | Put top-k reviewed chunks with citations into `explain` (Ch. 7 §7.9), then re-measure | Moderate; needs a new benchmark run |
-| Benchmark run with one local 3B model; A's citable run from an older commit | 4 GB GPU; each held-out split can be used clean only once (D6) | The C vs B gap may shrink with a stronger model; A vs C (10.7 points) carries a commit caveat | Yes, stated beside every result | A fresh held-out set, then B and C on a stronger model and A re-run on the same commit | Writing ~120 new scenarios; GPU time |
+| Benchmark run with small local models (3B; a 7B check in §12.17); A's citable run from an older commit | 4 GB GPU; each held-out split can be used clean only once (D6) | Much larger models are unmeasured (the 7B left the C vs B gap unchanged); A vs C (10.7 points) carries a commit caveat | Yes, stated beside every result | A fresh held-out set, then B and C on a stronger model and A re-run on the same commit | Writing ~120 new scenarios; GPU time |
 
 **Resolved on 2026-11-22 (Phase 11, production gaps).** A fresh install can now create products
 and customers (CSV imports) and sell from lead to paid invoice with guided forms, checked in CI in

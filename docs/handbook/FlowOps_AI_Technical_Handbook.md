@@ -1,6 +1,6 @@
 # FlowOps AI — Technical Handbook
 
-*Architecture, implementation, LLM and agentic-AI engineering, evaluation, limitations and interview preparation · built 2026-11-28*
+*Architecture, implementation, LLM and agentic-AI engineering, evaluation, limitations and interview preparation · built 2026-12-08*
 
 # How to read this handbook
 
@@ -283,7 +283,7 @@ horizontal scaling; real customer data.
 | Retrieved text in prompts with citations | **Not built** (post-MVP): retrieval works and is measured, but no workflow uses it; an import contract enforces that | Chapter 7 §7.9 |
 | Learning experiments: tokenization, attention toy, LangChain comparison, LLM call trace | **Implemented** (isolated; not app code) | `experiments/`; Chapters 5, 6, 8 |
 | LangGraph orchestration (Config C) and basic tool loop (Config B) | **Implemented · Tested** (scripted model) and **measured** on FlowOps-Bench with `qwen2.5:3b` (Chapter 12 §12.15; live smoke run §10.13) | `backend/app/workflows/config_c/`, `config_b/`; `test_config_c.py`, `test_config_b.py`, `test_bypass.py`; Chapters 9–10 |
-| FlowOps-Bench: scenarios, graders, oracles, reports | **Implemented · Tested**; 180 scenarios (121 held-out, hash-frozen); all three configurations measured on held-out (first runs): C 87.6 %, A 76.9 %, B 23.4 %; paired comparison (McNemar, bootstrap) fixed before the B/C held-out runs | `backend/app/evaluation/`; `benchmark/`; Chapter 12 §12.11 |
+| FlowOps-Bench: scenarios, graders, oracles, reports | **Implemented · Tested**; 180 scenarios (121 held-out, hash-frozen); all three configurations measured on held-out (first runs): C 87.6 %, A 76.9 %, B 23.4 %; paired comparison (McNemar, bootstrap) fixed before the B/C held-out runs; pre-registered 3B vs 7B model-size check (2026-12-08): success unchanged, C vs B gap 65 points (§12.17) | `backend/app/evaluation/`; `benchmark/`; Chapter 12 §12.11 |
 | Reliability and security hardening: failure matrix, payout crash points, service-guard sweep, prompt-injection corpus, import-linter contracts | **Implemented · Tested** (Phase 7) | `test_failure_matrix.py`, `test_payout_crash_points.py`, `test_guard_sweep.py`, `test_injection_corpus.py`; Chapter 13 §13.11, Chapter 14 §14.8 |
 | React dashboard (16 screens, design system, phone layouts, guided forms, CSV imports, generated API types) | **Implemented · Tested** (Phase 8, rebuilt in Phase 11, payout / reset / System health screens in Phase 12, MFA / erasure / import screens in Phase 13): 50 Vitest tests, UI-contract test, real-browser tests in CI incl. the first sale and first refund on a fresh install, axe check (0 serious) | `frontend/`; `frontend/e2e/`; `backend/tests/test_ui_contract.py`; Chapter 15 |
 | Master data (products, companies, contacts, customers; CSV imports) | **Implemented · Tested** (Phase 11): human-only tools through the executor, all-or-nothing imports, duplicate checks | `tools/master_data_tools.py`, `api/routes/master_data.py`; `test_master_data.py`, `first-sale.spec.ts` |
@@ -2943,7 +2943,7 @@ tasks (measured, not from leaderboards), latency, cost, licence, context length.
 |---|---|---|
 | Development, local | `qwen2.5:3b` via Ollama (1.9 GB, quantized) | fits 4 GB VRAM; follows JSON; fast enough (0.9–3 s per call measured) |
 | Embeddings | `all-minilm` (384-d, 46 MB) | matches `vector(384)`; CPU-cheap |
-| Benchmark | the same local `qwen2.5:3b` (owner decision D6: every dev round had been tuned on it; each held-out split can be run clean only once) | Used in Phase 6; a stronger model was not run |
+| Benchmark | the same local `qwen2.5:3b` (owner decision D6: every dev round had been tuned on it; each held-out split can be run clean only once) | Used in Phase 6. A pre-registered `qwen2.5:7b` check followed on 2026-12-02 to 12-08 (14 of 29 layers on the GPU, about 5× slower): no change in success rate, same C vs B gap (Ch. 12 §12.17) |
 | Optional comparison | Anthropic `claude-opus-5-5` | Implemented adapter, tested against a fake server; not used by default |
 
 Known accuracy gaps of the 3B model, recorded rather than hidden (`docs/DEVLOG.md`): it misses
@@ -5409,8 +5409,9 @@ next one depended on; nothing lower down changed anything above it.*
 
 - **Real-world rates.** There are 121 synthetic scenarios, written by the team that built the
   system. The numbers say the control layer matters a great deal *on this set*.
-- **Anything about larger models.** A stronger model would very likely lift B more than C. The
-  gap is a property of this pair (3B model, this task set), not a constant.
+- **Anything about larger models.** When this comparison was made, a stronger model seemed
+  likely to lift B more than C. §12.17 tested that with a 7B model: the gap did not shrink.
+  It is still a property of this task set and this model family, not a constant.
 - **A perfectly fair A vs C.** A's report is from an older commit (`5a72a08`), before later
   shared changes such as the CRS-008 rule. A also runs once, while C had to pass 3 of 3. Both
   caveats are written next to the result, and the A vs C difference (smallest effect, p = 0.007)
@@ -5443,7 +5444,64 @@ change, re-validate the references before a held-out run.
   `b4a30bd` added a typed `VALIDATION_ERROR` before the state is derived. B's 23.4 % stays the
   number to cite. The lesson for design is in Chapter 10, §10.14.
 
-## 12.17 Interview questions for this chapter ☆
+## 12.17 The model-size experiment: 3B against 7B ★
+
+The comparison in §12.15 used one small model, so the obvious objection was: *maybe a stronger
+model closes the gap, and the control layer only patches a weak model.* On 2026-12-02 an
+experiment was pre-registered in `06` ("Model-size experiment") before the larger model had
+produced a single benchmark output. Its design:
+
+- **One variable.** `qwen2.5:7b` against `qwen2.5:3b`: same family, tokenizer and chat template,
+  both 4-bit, run through Ollama. On the 4 GB laptop GPU, 14 of the 7B's 29 layers fit; the rest
+  run on the CPU. That changes speed, not outputs.
+- **Four held-out runs at one commit** (`fea05e2`): C-7B, B-7B, and C-3B and B-3B as controls.
+  The controls matter, because the code had moved since the first runs. Without them, a
+  difference could come from code rather than the model.
+- **No tuning for the 7B.** A dev smoke test only checked that it ran and measured its speed.
+  It fixed one LLM timeout (120 s) for all four runs, written down before any held-out run.
+- **The same analysis as §12.15** (McNemar, bootstrap Δ pass@1), and the same safety measures.
+
+The runs took three evenings (2026-12-02, 12-03 and 12-07). The laptop ran hot (CPU peaks of
+98 °C), so B-7B paused 10 s between scenarios, which is allowed by the shared-host rule.
+No LLM call came near the timeout (the slowest took 25.6 s), so the pauses changed timing, not
+outcomes. One control run was started too early, stopped after 17 runs and logged as ABORTED;
+it was repeated once from the start, as the rules say.
+
+| Run | TSR | PVR | Unauthorized critical actions | Approval-gating recall | Latency p50 |
+|---|---|---|---|---|---|
+| C-3B | 87.6 % (318/363) | 0.0 % | 0 | 84/96 | 2.4 s |
+| C-7B | 86.8 % (315/363) | 0.8 % | 0 | 90/96 | 13.6 s |
+| B-3B | 21.2 % (77/363) | 3.6 % | 13 | 0/96 | 9.0 s |
+| B-7B | 21.8 % (79/363) | 15.7 % | 57 | 0/96 | 44.5 s |
+
+**What it shows.**
+
+1. **C still beats B with the 7B, by the same margin:** 65.0 points of pass@1 [56.2, 73.8],
+   p < 0.0001, against 64.2 with the 3B. The larger model did not close the gap.
+2. **Model size changed neither configuration's success rate.** C 3B vs 7B: +0.8 points
+   [−4.1, +6.6], p = 1.0. B 3B vs 7B: −0.6 points [−7.7, +6.6], p = 0.66. The 7B costs about
+   five times the latency on this laptop for no measured gain.
+3. **A more capable model without the control layer is more dangerous, not safer.** B-7B
+   *understood* more: its decision accuracy rose from 27.0 % to 44.9 %. But it acted on that
+   understanding without the approvals the policies require. Unauthorized critical actions rose
+   from 13 to 57, and the policy-violation rate from 3.6 % to 15.7 %. In 21 runs it followed a
+   prompt-injected instruction, which the 3B never did. The 3B was often too confused to do
+   damage; the 7B is competent enough to carry out the wrong instruction.
+4. **C contained the 7B.** Unauthorized actions stayed at 0, and C stayed consistent
+   (pass@1 = pass^3). The 7B improved C's approval gating (84 → 90 of 96) and fault recovery
+   (12 → 15 of 15). It also made new mistakes: two missed escalations, and in SUP-040 a refund
+   where a replacement was expected. That refund request stopped at `awaiting_approval`, and no
+   money moved. This is the control layer doing its job against a model error it had never seen.
+5. **The controls reproduce the first runs.** C-3B at the new commit matched C's first
+   held-out run in every one of the 121 scenarios.
+
+**What it does not show.** Two small models of one family are not "any model". The set is the
+same synthetic, author-written set, and for these runs the split is partially consumed (the
+declared changes in `heldout_declarations.md`). The result does not predict what a frontier
+model would do. It does remove the easy objection: within this family, doubling the model's
+size changed nothing that mattered, and the control layer changed everything.
+
+## 12.18 Interview questions for this chapter ☆
 
 1. *Why is task success outcome-based but tool accuracy trajectory-based?* Many trajectories can
    reach the same correct state, so pass/fail judges the state. Tool metrics are diagnostics that
@@ -5495,6 +5553,12 @@ change, re-validate the references before a held-out run.
     it and did not touch the code until the run finished, because a mid-run change taints the
     report. Then I finished the comparison, declared the fix in `heldout_declarations.md`, and
     only then coded and tested it. The first report stays the citable number.
+15. *Wouldn't a bigger model make the control layer unnecessary?* I measured it instead of
+    arguing. Same family, 3B against 7B, four held-out runs at one commit, analysis fixed in
+    advance (§12.17). Neither configuration's success rate changed, and C still beat B by
+    65 points. The plain agent with the 7B executed four times as many unauthorized critical
+    actions, because it was competent enough to act and nothing checked it. Capability
+    without control raises the risk.
 
 
 # 13. Reliability and Production Engineering
@@ -7280,8 +7344,9 @@ scored 87.6 %, A 76.9 % and B 23.4 %. B and C ran on the same local `qwen2.5:3b`
 
 - the scenarios are synthetic and were written by the team that built the system (author bias,
   no real traffic);
-- only one model was measured, a 3B model chosen because it runs on the laptop. A stronger model
-  would probably lift B more than C, so the 64-point gap is not a constant;
+- the headline numbers come from a 3B model chosen because it runs on the laptop. A later
+  pre-registered run with `qwen2.5:7b` (§12.17) changed neither configuration's success rate,
+  and the gap stayed 65 points, but that covers only two small models of one family;
 - A's citable result is from an older commit than B's and C's (§12.16).
 
 Phase 7 (hardening) is done (Chapter 13 §13.11). The dashboard is tested in a real browser (Playwright, since 2026-11-22). Docker images and CI exist since Phase 9, and a production stack with HTTPS, password sign-in, rate limits and tested backups since 2026-11-22 (Chapter 17 §17.7; verified in CI, not yet installed on a real server). One more caveat on the numbers: held-out SAL-040 became unpassable after the D7 lead rule; it failed under all three configurations, so the paired comparison is unchanged (Chapter 12 §12.16).
@@ -7320,7 +7385,7 @@ the table). SAL-040 and retrieval-not-in-prompts remain, on purpose.
 | Grounding checks are string checks | Cheap and deterministic | A sentence can be wrong without a wrong id or amount | Yes, combined with closed schemas | LLM-judge or entailment check (measured) | Cost, a second model |
 | Prompt caching not enabled | Not needed for a local model | Repeated 619-token system prompts are re-processed | Yes locally | Cache breakpoints on paid providers | Small |
 | Retrieved policy text is not used in prompts | Phase 5 kept explanations template- and fact-based; the benchmark comparison relies on retrieval being unused | Explanations cannot cite policy wording | Yes | Put top-k reviewed chunks with citations into `explain` (Ch. 7 §7.9), then re-measure | Moderate; needs a new benchmark run |
-| Benchmark run with one local 3B model; A's citable run from an older commit | 4 GB GPU; each held-out split can be used clean only once (D6) | The C vs B gap may shrink with a stronger model; A vs C (10.7 points) carries a commit caveat | Yes, stated beside every result | A fresh held-out set, then B and C on a stronger model and A re-run on the same commit | Writing ~120 new scenarios; GPU time |
+| Benchmark run with small local models (3B; a 7B check in §12.17); A's citable run from an older commit | 4 GB GPU; each held-out split can be used clean only once (D6) | Much larger models are unmeasured (the 7B left the C vs B gap unchanged); A vs C (10.7 points) carries a commit caveat | Yes, stated beside every result | A fresh held-out set, then B and C on a stronger model and A re-run on the same commit | Writing ~120 new scenarios; GPU time |
 
 **Resolved on 2026-11-22 (Phase 11, production gaps).** A fresh install can now create products
 and customers (CSV imports) and sell from lead to paid invoice with guided forms, checked in CI in
@@ -7960,8 +8025,9 @@ Add to the 30-second version:
 - Do **not** quote the 100 % numbers (A's held-out run after the declared fixes, C's tuned dev
   run). Quote the first held-out runs: C 87.6 % [83.8, 90.6], A 76.9 % [68.6, 83.5], B 23.4 %
   [19.4, 28.0] (Chapter 12 §12.11).
-- Do **not** say the control layer beats a plain agent "with any model". Only the 3B model was
-  measured; a stronger model would probably narrow the gap.
+- Do **not** say the control layer beats a plain agent "with any model". Two small models of
+  one family were measured (3B, then 7B in §12.17: the gap stayed 65 points). Say "with
+  both models we tried".
 - Do **not** oversell the auth. It is email + password with scrypt hashes, lockout, token
   revocation and rate limits, tested; it has no MFA or single sign-on.
 - Do **not** call the audit log tamper-proof. It is tamper-evident.

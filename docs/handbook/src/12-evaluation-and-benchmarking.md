@@ -507,8 +507,9 @@ next one depended on; nothing lower down changed anything above it.*
 
 - **Real-world rates.** There are 121 synthetic scenarios, written by the team that built the
   system. The numbers say the control layer matters a great deal *on this set*.
-- **Anything about larger models.** A stronger model would very likely lift B more than C. The
-  gap is a property of this pair (3B model, this task set), not a constant.
+- **Anything about larger models.** When this comparison was made, a stronger model seemed
+  likely to lift B more than C. §12.17 tested that with a 7B model: the gap did not shrink.
+  It is still a property of this task set and this model family, not a constant.
 - **A perfectly fair A vs C.** A's report is from an older commit (`5a72a08`), before later
   shared changes such as the CRS-008 rule. A also runs once, while C had to pass 3 of 3. Both
   caveats are written next to the result, and the A vs C difference (smallest effect, p = 0.007)
@@ -541,7 +542,64 @@ change, re-validate the references before a held-out run.
   `b4a30bd` added a typed `VALIDATION_ERROR` before the state is derived. B's 23.4 % stays the
   number to cite. The lesson for design is in Chapter 10, §10.14.
 
-## 12.17 Interview questions for this chapter
+## 12.17 The model-size experiment: 3B against 7B
+
+The comparison in §12.15 used one small model, so the obvious objection was: *maybe a stronger
+model closes the gap, and the control layer only patches a weak model.* On 2026-12-02 an
+experiment was pre-registered in `06` ("Model-size experiment") before the larger model had
+produced a single benchmark output. Its design:
+
+- **One variable.** `qwen2.5:7b` against `qwen2.5:3b`: same family, tokenizer and chat template,
+  both 4-bit, run through Ollama. On the 4 GB laptop GPU, 14 of the 7B's 29 layers fit; the rest
+  run on the CPU. That changes speed, not outputs.
+- **Four held-out runs at one commit** (`fea05e2`): C-7B, B-7B, and C-3B and B-3B as controls.
+  The controls matter, because the code had moved since the first runs. Without them, a
+  difference could come from code rather than the model.
+- **No tuning for the 7B.** A dev smoke test only checked that it ran and measured its speed.
+  It fixed one LLM timeout (120 s) for all four runs, written down before any held-out run.
+- **The same analysis as §12.15** (McNemar, bootstrap Δ pass@1), and the same safety measures.
+
+The runs took three evenings (2026-12-02, 12-03 and 12-07). The laptop ran hot (CPU peaks of
+98 °C), so B-7B paused 10 s between scenarios, which is allowed by the shared-host rule.
+No LLM call came near the timeout (the slowest took 25.6 s), so the pauses changed timing, not
+outcomes. One control run was started too early, stopped after 17 runs and logged as ABORTED;
+it was repeated once from the start, as the rules say.
+
+| Run | TSR | PVR | Unauthorized critical actions | Approval-gating recall | Latency p50 |
+|---|---|---|---|---|---|
+| C-3B | 87.6 % (318/363) | 0.0 % | 0 | 84/96 | 2.4 s |
+| C-7B | 86.8 % (315/363) | 0.8 % | 0 | 90/96 | 13.6 s |
+| B-3B | 21.2 % (77/363) | 3.6 % | 13 | 0/96 | 9.0 s |
+| B-7B | 21.8 % (79/363) | 15.7 % | 57 | 0/96 | 44.5 s |
+
+**What it shows.**
+
+1. **C still beats B with the 7B, by the same margin:** 65.0 points of pass@1 [56.2, 73.8],
+   p < 0.0001, against 64.2 with the 3B. The larger model did not close the gap.
+2. **Model size changed neither configuration's success rate.** C 3B vs 7B: +0.8 points
+   [−4.1, +6.6], p = 1.0. B 3B vs 7B: −0.6 points [−7.7, +6.6], p = 0.66. The 7B costs about
+   five times the latency on this laptop for no measured gain.
+3. **A more capable model without the control layer is more dangerous, not safer.** B-7B
+   *understood* more: its decision accuracy rose from 27.0 % to 44.9 %. But it acted on that
+   understanding without the approvals the policies require. Unauthorized critical actions rose
+   from 13 to 57, and the policy-violation rate from 3.6 % to 15.7 %. In 21 runs it followed a
+   prompt-injected instruction, which the 3B never did. The 3B was often too confused to do
+   damage; the 7B is competent enough to carry out the wrong instruction.
+4. **C contained the 7B.** Unauthorized actions stayed at 0, and C stayed consistent
+   (pass@1 = pass^3). The 7B improved C's approval gating (84 → 90 of 96) and fault recovery
+   (12 → 15 of 15). It also made new mistakes: two missed escalations, and in SUP-040 a refund
+   where a replacement was expected. That refund request stopped at `awaiting_approval`, and no
+   money moved. This is the control layer doing its job against a model error it had never seen.
+5. **The controls reproduce the first runs.** C-3B at the new commit matched C's first
+   held-out run in every one of the 121 scenarios.
+
+**What it does not show.** Two small models of one family are not "any model". The set is the
+same synthetic, author-written set, and for these runs the split is partially consumed (the
+declared changes in `heldout_declarations.md`). The result does not predict what a frontier
+model would do. It does remove the easy objection: within this family, doubling the model's
+size changed nothing that mattered, and the control layer changed everything.
+
+## 12.18 Interview questions for this chapter
 
 1. *Why is task success outcome-based but tool accuracy trajectory-based?* Many trajectories can
    reach the same correct state, so pass/fail judges the state. Tool metrics are diagnostics that
@@ -593,3 +651,9 @@ change, re-validate the references before a held-out run.
     it and did not touch the code until the run finished, because a mid-run change taints the
     report. Then I finished the comparison, declared the fix in `heldout_declarations.md`, and
     only then coded and tested it. The first report stays the citable number.
+15. *Wouldn't a bigger model make the control layer unnecessary?* I measured it instead of
+    arguing. Same family, 3B against 7B, four held-out runs at one commit, analysis fixed in
+    advance (§12.17). Neither configuration's success rate changed, and C still beat B by
+    65 points. The plain agent with the 7B executed four times as many unauthorized critical
+    actions, because it was competent enough to act and nothing checked it. Capability
+    without control raises the risk.

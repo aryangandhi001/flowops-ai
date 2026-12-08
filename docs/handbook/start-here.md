@@ -271,6 +271,7 @@ All measured on this project; dates and sources in the cited sections.
 | Unauthorized critical actions executed (held-out) | C 0, A 1, B 7 | §12.11, §10.14 |
 | Approval-gating recall (held-out) | C 84/96, B 0/96 | §12.11 |
 | Tuned dev vs held-out (the overfitting gap) | A 98.3 % → 76.9 %; C 100 % → 87.6 % | §12.13, §12.16 |
+| Model size, 3B → 7B (same family, one commit, pre-registered) | success C 87.6 → 86.8 %, B 21.2 → 21.8 % (no change); C vs B gap 65 points; B's unauthorized critical actions 13 → 57, C's 0 → 0 | §12.17 |
 | Latency p50 per task, held-out | A 0.15 s, C 3.2 s, B 13.5 s (local GPU, cost 0) | §12.11 |
 
 # Top interview questions
@@ -374,8 +375,8 @@ cited. A bug found during a held-out run was declared before it was fixed. (§12
   held-out set, C scored 87.6 %", not "FlowOps automates 88 % of operations".
 - Do not quote A's later 100 % held-out run, or C's 100 % on dev. The citable numbers are the first
   held-out runs: C 87.6 %, A 76.9 %, B 23.4 %.
-- Do not say C beats B "with any model". A stronger model would probably narrow the gap; only the
-  3B model was measured.
+- Do not say C beats B "with any model". Two small models of one family were measured: the 3B,
+  and a 7B in a later pre-registered check where the gap stayed 65 points (§12.17).
 - Do not oversell the authentication: email + password (scrypt, lockout, revocation, rate limits),
   tested, but no MFA or single sign-on.
 - Do not call the audit log tamper-proof. It is tamper-evident.

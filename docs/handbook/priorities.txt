@@ -188,7 +188,8 @@
 12.14 G  tuning B and C on dev
 12.15 M  the A/B/C comparison
 12.16 M  what the comparison shows and does not
-12.17 G
+12.17 M  model-size experiment (3B vs 7B)
+12.18 G
 
 13.1 M  reliability model
 13.2 M  idempotency

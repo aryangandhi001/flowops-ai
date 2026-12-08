@@ -108,8 +108,9 @@ Add to the 30-second version:
 - Do **not** quote the 100 % numbers (A's held-out run after the declared fixes, C's tuned dev
   run). Quote the first held-out runs: C 87.6 % [83.8, 90.6], A 76.9 % [68.6, 83.5], B 23.4 %
   [19.4, 28.0] (Chapter 12 §12.11).
-- Do **not** say the control layer beats a plain agent "with any model". Only the 3B model was
-  measured; a stronger model would probably narrow the gap.
+- Do **not** say the control layer beats a plain agent "with any model". Two small models of
+  one family were measured (3B, then 7B in §12.17: the gap stayed 65 points). Say "with
+  both models we tried".
 - Do **not** oversell the auth. It is email + password with scrypt hashes, lockout, token
   revocation and rate limits, tested; it has no MFA or single sign-on.
 - Do **not** call the audit log tamper-proof. It is tamper-evident.
