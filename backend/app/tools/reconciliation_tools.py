@@ -30,8 +30,8 @@ class InvoiceRef(BaseModel):
 def _reconcile(ctx: ToolContext, a: InvoiceRef) -> HandlerResult:
     s = ctx.session
     invoice = refunds.invoice_by_number(s, a.invoice_number, lock=True)
-    allocated = Decimal(s.scalar(select(func.coalesce(func.sum(PaymentAllocation.amount), 0))
-                                 .where(PaymentAllocation.invoice_id == invoice.id)))
+    allocated = Decimal(s.scalars(select(func.coalesce(func.sum(PaymentAllocation.amount), 0))
+                                  .where(PaymentAllocation.invoice_id == invoice.id)).one())
     troubled = s.scalars(select(Payment.payment_reference).join(PaymentAllocation).where(
         PaymentAllocation.invoice_id == invoice.id,
         Payment.status.not_in(GOOD_STANDING))).all()

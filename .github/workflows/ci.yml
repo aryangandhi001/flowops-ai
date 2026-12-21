@@ -64,7 +64,7 @@ jobs:
         run: uv run ruff check backend
       - name: Module boundaries (import-linter)
         working-directory: backend
-        run: uv run lint-imports --config ../pyproject.toml
+        run: uv run lint-imports ../pyproject.toml
       - name: mypy --strict
         run: uv run mypy backend/app
       - name: pytest (real PostgreSQL; live-LLM tests skipped)
