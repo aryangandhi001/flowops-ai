@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FlowOps AI</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="description" content="FlowOps handles sales, support and finance requests. AI reads the request; your rules, limits and approvals decide what happens next.">
+<meta name="theme-color" content="#0b1324">
+<meta property="og:title" content="FlowOps AI">
+<meta property="og:description" content="AI reads the request. Your rules control the money.">
+<meta property="og:type" content="website">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="band top">
+  <a class="logo" href="#main"><img src="favicon.svg" alt="" width="32" height="32">FlowOps</a>
+  <nav aria-label="Sections">
+    <a href="#product">Product</a><a href="#controls">Controls</a><a href="#results">Results</a><a href="#engineering">Engineering</a>
+  </nav>
+  <a class="btn ghost" href="https://github.com/aryangandhi001/flowops-ai">View on GitHub</a>
+  <a class="btn demo" hidden>Open the live demo</a>
+</header>
+
+<main id="main">
+<section class="band hero">
+  <div class="pitch">
+    <h1>AI reads the request. Your rules control the money.</h1>
+    <p>FlowOps runs sales, support and finance requests from the first message to the finished record. It works out what the customer needs, checks your policies, and stops for a person when an amount is over the limit.</p>
+    <p class="cta"><a class="btn demo" hidden>Open the live demo</a><a class="btn" href="#product">See the product</a></p>
+  </div>
+  <div class="player">
+    <div class="tabs" role="tablist" aria-label="Recorded requests"></div>
+    <div class="run" id="run" role="tabpanel" tabindex="0">
+      <noscript>This panel replays recorded requests and needs JavaScript. The rest of the page works without it.</noscript>
+    </div>
+    <p class="note">Real runs, recorded from FlowOps with fictional companies. These six used the rule-based reader, with no AI model; the AI workflow goes through the same checks.</p>
+  </div>
+</section>
+
+<section class="band product" id="product">
+  <h2>One workspace for the three teams a request passes through</h2>
+  <div class="shots">
+    <img class="wide" src="img/overview.webp" width="1360" height="1334" alt="FlowOps overview: approvals waiting, open escalations, a 14-day activity chart and recent requests">
+    <img class="phone" src="img/phone.webp" width="520" height="933" alt="Approving an ₹8,000 credit note on a phone">
+  </div>
+  <div class="teams">
+    <article><img src="img/quote.webp" width="760" height="570" loading="lazy" alt="An accepted quote with line items, discount, GST and total">
+      <h3>Sales</h3><p>An enquiry becomes a scored lead, then a priced quote, then an order. A discount over the limit waits for the sales manager.</p></article>
+    <article><img src="img/tickets.webp" width="711" height="533" loading="lazy" alt="Support tickets with customer, order, category and status">
+      <h3>Support</h3><p>Each complaint is matched to its order and checked against the return window, then refunded, replaced or passed to the right person.</p></article>
+    <article><img src="img/invoice.webp" width="1120" height="840" loading="lazy" alt="An invoice with amount paid, outstanding, refunded and credited">
+      <h3>Finance</h3><p>Payments are matched to invoices. Refunds and credit notes stay inside their limits, and finance records the bank reference.</p></article>
+  </div>
+</section>
+
+<section class="band controls" id="controls">
+  <div>
+    <h2>Every action passes the same five checks</h2>
+    <p>The model can suggest an action. It has no way to skip these, because they run in code and in the database.</p>
+    <img src="img/audit.webp" width="790" height="520" loading="lazy" alt="The audit log: who did what, when, and to which record">
+  </div>
+  <ol>
+    <li><b>Role</b>Is this person allowed to do this at all?</li>
+    <li><b>Policy</b>Is it inside the return window, the discount cap and the refund limit?</li>
+    <li><b>Approval</b>Over the limit, a manager decides. Nobody can approve their own request.</li>
+    <li><b>Once only</b>A repeated click or a retried message cannot pay twice.</li>
+    <li><b>Record</b>Each change goes into an audit log. Entries are chained together, so a later edit shows.</li>
+  </ol>
+</section>
+
+<section class="band results" id="results">
+  <h2>Tested against a plain AI agent, on the same model and tools</h2>
+  <p class="lead">121 business scenarios, kept aside while the system was being tuned. The bars show the share of runs completed correctly; beside them, the critical actions taken without authority.</p>
+  <div class="bars">
+    <div class="us"><span>FlowOps</span><i><b></b></i><strong>87.6%</strong><em>0 unauthorised</em></div>
+    <div class="rules"><span>Rules only, no AI</span><i><b></b></i><strong>76.9%</strong><em>1 unauthorised</em></div>
+    <div class="agent"><span>Plain AI agent</span><i><b></b></i><strong>23.4%</strong><em>7 unauthorised</em></div>
+  </div>
+  <div class="cols">
+    <p>A larger model did not fix the plain agent. With a 7B model in place of the 3B one, it finished no more tasks and took 57 unauthorised critical actions. FlowOps still took none.</p>
+    <p>These are synthetic scenarios written by the person who built FlowOps, so they compare designs and do not predict real-world rates. FlowOps and the agent ran each scenario three times; the rules ran once. <a href="https://github.com/aryangandhi001/flowops-ai/blob/main/docs/architecture/06-benchmark-design.md">Read the method and every result</a></p>
+  </div>
+</section>
+
+<section class="band eng" id="engineering">
+  <h2>Built to be run, not only shown</h2>
+  <dl>
+    <div><dt>Backend</dt><dd>Python, FastAPI, PostgreSQL with pgvector, LangGraph</dd></div>
+    <div><dt>Dashboard</dt><dd>React and TypeScript, on desktop and phone, with its own design system</dd></div>
+    <div><dt>AI model</dt><dd>Runs on an open model on a laptop (Qwen2.5, 3B), or with no model at all</dd></div>
+    <div><dt>Deployment</dt><dd>One command on a Linux server: HTTPS, two-step sign-in, encrypted backups with a tested restore</dd></div>
+    <div><dt>Testing</dt><dd>Every change installs the whole system from scratch, then makes a sale and a refund in a real browser</dd></div>
+  </dl>
+  <p class="cta"><a class="btn demo" hidden>Open the live demo</a><a class="btn" href="https://github.com/aryangandhi001/flowops-ai">Read the code</a><a class="btn line" href="https://github.com/aryangandhi001/flowops-ai/tree/main/docs/architecture">Read the design documents</a></p>
+</section>
+</main>
+
+<footer class="band"><p>FlowOps AI, built by Aryan Gandhi. All companies and people on this page are fictional.</p><p><a href="https://github.com/aryangandhi001">GitHub profile</a></p></footer>
+<script src="config.js"></script><script src="runs.js"></script><script src="app.js"></script>
+</body>
+</html>
