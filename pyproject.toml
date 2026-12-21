@@ -19,7 +19,7 @@ dependencies = [
     "structlog>=24.4",           # structured JSON logging
     "pyyaml>=6.0",               # policy config and fixtures
     "langgraph>=1,<2",
-    "langgraph-checkpoint-postgres>=3,<4",
+    "langgraph-checkpoint-postgres>=3.3,<4",  # 3.3 dropped orjson (4 open advisories, no fix)
 ]
 
 [project.optional-dependencies]
