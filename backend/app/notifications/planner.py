@@ -12,7 +12,9 @@ long outage never sends a flood of stale mail):
 * approval decided: the requester, with the decider's note;
 * new escalation: active people in the assigned role (``payout_overdue`` escalations go to finance
   managers this way);
-* payout due (manual payout mode): finance analysts and managers.
+* payout due (manual payout mode): finance analysts and managers;
+* website enquiry: the people who may read enquiries, at most one email each per hour, so a burst
+  of form submissions cannot flood them. It names the reference and the product, never the visitor.
 
 Password-reset links (``services/identity/password_reset.py``) and alerts (``health``) insert
 their own rows with ``app.notifications.outbox.enqueue``.
@@ -30,19 +32,23 @@ from app.approvals.labels import approval_subject
 from app.approvals.service import APPROVER_PERMISSION
 from app.core.clock import BUSINESS_TIMEZONE
 from app.core.config import Settings
-from app.core.security import Role, has_permission
+from app.core.security import Permission, Role, has_permission
 from app.models import (
     ApprovalRequest,
     Company,
     Customer,
+    Enquiry,
     Escalation,
     Invoice,
+    Product,
+    Quote,
     RefundPayout,
     RefundRequest,
     User,
 )
 from app.models.enums import (
     ApprovalStatus,
+    EnquiryStatus,
     EscalationStatus,
     RefundStatus,
 )
@@ -124,7 +130,8 @@ def _approvals_decided(session: Session, people: list[User], since: dt.datetime,
 def _escalations(session: Session, people: list[User], since: dt.datetime,
                  url: str) -> Iterable[tuple[str, str, User, Email]]:
     rows = session.scalars(select(Escalation).where(
-        Escalation.status == EscalationStatus.OPEN, Escalation.created_at >= since))
+        Escalation.status == EscalationStatus.OPEN, Escalation.created_at >= since,
+        Escalation.entity_type != "enquiry"))        # _enquiries tells people about those
     for e in rows:
         about = f"{(e.entity_type or 'case').replace('_', ' ')} {e.entity_id or ''}".strip()
         summary = CONTACT.sub("[contact removed]", str(e.details.get("summary") or ""))[:400]
@@ -138,6 +145,29 @@ def _escalations(session: Session, people: list[User], since: dt.datetime,
                  *([f"Details: {summary}"] if summary else []),
                  "Acknowledge it when you start, and resolve it with a note."],
                 ("Open the escalation queue", link(url, "/escalations")))
+
+
+def _enquiries(session: Session, people: list[User], since: dt.datetime,
+               url: str) -> Iterable[tuple[str, str, User, Email]]:
+    rows = session.execute(
+        select(Enquiry, Product.name, Quote.quote_number)
+        .join(Product, Enquiry.product_id == Product.id)
+        .outerjoin(Quote, Enquiry.quote_id == Quote.id)
+        .where(Enquiry.status.in_([EnquiryStatus.QUOTE_DRAFTED, EnquiryStatus.NEEDS_REVIEW]),
+               Enquiry.received_at >= since).order_by(Enquiry.id)).all()
+    readers = [p for p in people if has_permission(p.role, Permission.ENQUIRY_READ)]
+    for enquiry, product, quote_number in rows:
+        state = (f"Draft quote {quote_number} is ready for your review. Nothing was sent to the "
+                 "visitor." if quote_number else
+                 "It was not turned into a quote: it needs your decision first.")
+        for person in readers:
+            key = f"enquiry:{enquiry.received_at.astimezone(dt.UTC):%Y%m%d%H}:{person.id}"
+            yield "enquiry", key, person, build(
+                f"Website enquiry {enquiry.reference}: {enquiry.quantity} x {product}",
+                [f"A visitor asked about {enquiry.quantity} x {product} on the website form.",
+                 state, "You get at most one of these emails per hour; the list shows every "
+                 "enquiry."],
+                ("Open the enquiry", link(url, f"/sales?tab=enquiries&open={enquiry.reference}")))
 
 
 def _payouts_due(session: Session, people: list[User], since: dt.datetime,
@@ -167,7 +197,7 @@ def plan_notifications(session: Session, *, now: dt.datetime, settings: Settings
     """Insert the emails that are due. The caller commits. Returns how many were new."""
     since = now - LOOKBACK
     people = _people(session)
-    sources = [_approvals_requested, _approvals_decided, _escalations]
+    sources = [_approvals_requested, _approvals_decided, _escalations, _enquiries]
     if settings.payout_mode == "manual":
         sources.append(_payouts_due)
     new = 0

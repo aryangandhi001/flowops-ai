@@ -18,6 +18,7 @@ from app.models import (
     Contact,
     CreditNote,
     Customer,
+    Enquiry,
     Invoice,
     Lead,
     Opportunity,
@@ -33,6 +34,7 @@ from app.models import (
 # record type -> (model, the column people know it by)
 _NUMBERED: dict[str, tuple[Any, Any]] = {
     "support_ticket": (SupportTicket, SupportTicket.ticket_number),
+    "enquiry": (Enquiry, Enquiry.reference),
     "quote": (Quote, Quote.quote_number),
     "order": (Order, Order.order_number),
     "invoice": (Invoice, Invoice.invoice_number),

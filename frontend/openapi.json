@@ -1413,6 +1413,304 @@
     "title": "DirectActionResult",
     "type": "object"
    },
+   "EnquiryCandidate": {
+    "properties": {
+     "company_id": {
+      "title": "Company Id",
+      "type": "integer"
+     },
+     "customer_number": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Customer Number"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "company_id",
+     "name",
+     "customer_number"
+    ],
+    "title": "EnquiryCandidate",
+    "type": "object"
+   },
+   "EnquiryDetail": {
+    "properties": {
+     "candidates": {
+      "items": {
+       "$ref": "#/components/schemas/EnquiryCandidate"
+      },
+      "title": "Candidates",
+      "type": "array"
+     },
+     "cleared_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cleared At"
+     },
+     "company_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Company Id"
+     },
+     "company_name": {
+      "title": "Company Name",
+      "type": "string"
+     },
+     "contact_name": {
+      "title": "Contact Name",
+      "type": "string"
+     },
+     "email": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Email"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "lead_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lead Id"
+     },
+     "message": {
+      "title": "Message",
+      "type": "string"
+     },
+     "phone": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Phone"
+     },
+     "product_name": {
+      "title": "Product Name",
+      "type": "string"
+     },
+     "product_sku": {
+      "title": "Product Sku",
+      "type": "string"
+     },
+     "quantity": {
+      "title": "Quantity",
+      "type": "integer"
+     },
+     "quote_number": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Quote Number"
+     },
+     "received_at": {
+      "format": "date-time",
+      "title": "Received At",
+      "type": "string"
+     },
+     "reference": {
+      "title": "Reference",
+      "type": "string"
+     },
+     "review_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Review Reason"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "reference",
+     "contact_name",
+     "company_name",
+     "product_sku",
+     "product_name",
+     "quantity",
+     "status",
+     "review_reason",
+     "company_id",
+     "lead_id",
+     "quote_number",
+     "received_at",
+     "cleared_at",
+     "email",
+     "phone",
+     "message",
+     "candidates"
+    ],
+    "title": "EnquiryDetail",
+    "type": "object"
+   },
+   "EnquiryRow": {
+    "description": "A website enquiry as the sales team sees it (``enquiry.read``).",
+    "properties": {
+     "cleared_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cleared At"
+     },
+     "company_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Company Id"
+     },
+     "company_name": {
+      "title": "Company Name",
+      "type": "string"
+     },
+     "contact_name": {
+      "title": "Contact Name",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "lead_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lead Id"
+     },
+     "product_name": {
+      "title": "Product Name",
+      "type": "string"
+     },
+     "product_sku": {
+      "title": "Product Sku",
+      "type": "string"
+     },
+     "quantity": {
+      "title": "Quantity",
+      "type": "integer"
+     },
+     "quote_number": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Quote Number"
+     },
+     "received_at": {
+      "format": "date-time",
+      "title": "Received At",
+      "type": "string"
+     },
+     "reference": {
+      "title": "Reference",
+      "type": "string"
+     },
+     "review_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Review Reason"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "reference",
+     "contact_name",
+     "company_name",
+     "product_sku",
+     "product_name",
+     "quantity",
+     "status",
+     "review_reason",
+     "company_id",
+     "lead_id",
+     "quote_number",
+     "received_at",
+     "cleared_at"
+    ],
+    "title": "EnquiryRow",
+    "type": "object"
+   },
    "EraseContactRequest": {
     "additionalProperties": false,
     "properties": {
@@ -2562,6 +2860,34 @@
     "title": "Page[CreditNoteRow]",
     "type": "object"
    },
+   "Page_EnquiryRow_": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/EnquiryRow"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "next_cursor": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next Cursor"
+     }
+    },
+    "required": [
+     "items",
+     "next_cursor"
+    ],
+    "title": "Page[EnquiryRow]",
+    "type": "object"
+   },
    "Page_EscalationRow_": {
     "properties": {
      "items": {
@@ -2964,6 +3290,142 @@
      "updated_at"
     ],
     "title": "ProductRow",
+    "type": "object"
+   },
+   "PublicCatalog": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/PublicProduct"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "max_quantity": {
+      "default": 10000,
+      "title": "Max Quantity",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "title": "PublicCatalog",
+    "type": "object"
+   },
+   "PublicEnquiry": {
+    "additionalProperties": false,
+    "description": "What the form sends. Lengths and characters are checked after cleaning, and an unknown\nfield is refused, so a caller cannot reach a server-side option.",
+    "properties": {
+     "company": {
+      "maxLength": 160,
+      "minLength": 2,
+      "title": "Company",
+      "type": "string"
+     },
+     "email": {
+      "maxLength": 254,
+      "title": "Email",
+      "type": "string"
+     },
+     "homepage": {
+      "default": "",
+      "maxLength": 500,
+      "title": "Homepage",
+      "type": "string"
+     },
+     "message": {
+      "default": "",
+      "maxLength": 2000,
+      "title": "Message",
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 120,
+      "minLength": 2,
+      "title": "Name",
+      "type": "string"
+     },
+     "phone": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maxLength": 25,
+      "title": "Phone"
+     },
+     "product_sku": {
+      "pattern": "^[A-Z0-9][A-Z0-9._-]{1,39}$",
+      "title": "Product Sku",
+      "type": "string"
+     },
+     "quantity": {
+      "maximum": 10000.0,
+      "minimum": 1.0,
+      "title": "Quantity",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name",
+     "company",
+     "email",
+     "product_sku",
+     "quantity"
+    ],
+    "title": "PublicEnquiry",
+    "type": "object"
+   },
+   "PublicEnquiryReceipt": {
+    "properties": {
+     "message": {
+      "title": "Message",
+      "type": "string"
+     },
+     "received_at": {
+      "format": "date-time",
+      "title": "Received At",
+      "type": "string"
+     },
+     "reference": {
+      "title": "Reference",
+      "type": "string"
+     },
+     "status": {
+      "const": "received",
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "reference",
+     "status",
+     "message",
+     "received_at"
+    ],
+    "title": "PublicEnquiryReceipt",
+    "type": "object"
+   },
+   "PublicProduct": {
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "sku": {
+      "title": "Sku",
+      "type": "string"
+     }
+    },
+    "required": [
+     "sku",
+     "name"
+    ],
+    "title": "PublicProduct",
     "type": "object"
    },
    "QuoteDetail": {
@@ -8222,6 +8684,366 @@
      }
     ],
     "summary": "Ship Order",
+    "tags": [
+     "direct actions"
+    ]
+   }
+  },
+  "/api/v1/public/catalog": {
+   "get": {
+    "description": "The products the form offers: active ones, by code and name. No prices or stock.",
+    "operationId": "public_catalog_api_v1_public_catalog_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PublicCatalog"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Public Catalog",
+    "tags": [
+     "public"
+    ]
+   }
+  },
+  "/api/v1/public/enquiries": {
+   "post": {
+    "operationId": "create_enquiry_api_v1_public_enquiries_post",
+    "parameters": [
+     {
+      "description": "A fresh UUID per submission: a retry with the same key and body returns the first answer instead of a second enquiry.",
+      "in": "header",
+      "name": "idempotency-key",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 100,
+         "minLength": 8,
+         "pattern": "^[A-Za-z0-9._:-]+$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "A fresh UUID per submission: a retry with the same key and body returns the first answer instead of a second enquiry.",
+       "title": "Idempotency-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PublicEnquiry"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PublicEnquiryReceipt"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "429": {
+      "description": "Too many enquiries; see Retry-After"
+     }
+    },
+    "summary": "Create Enquiry",
+    "tags": [
+     "public"
+    ]
+   }
+  },
+  "/api/v1/sales/enquiries": {
+   "get": {
+    "description": "Website enquiries, with what the visitor typed: the sales team and admins only.",
+    "operationId": "list_enquiries_api_v1_sales_enquiries_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 80,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cursor"
+      }
+     },
+     {
+      "description": "text search",
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 100,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "text search",
+       "title": "Q"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 40,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page_EnquiryRow_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Enquiries",
+    "tags": [
+     "reads"
+    ]
+   }
+  },
+  "/api/v1/sales/enquiries/{reference}": {
+   "get": {
+    "operationId": "get_enquiry_api_v1_sales_enquiries__reference__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "reference",
+      "required": true,
+      "schema": {
+       "title": "Reference",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EnquiryDetail"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Enquiry",
+    "tags": [
+     "reads"
+    ]
+   }
+  },
+  "/api/v1/sales/enquiries/{reference}/decision": {
+   "post": {
+    "description": "Settle an enquiry the system held: ``new_company``, ``existing_company`` or ``close``.",
+    "operationId": "decide_enquiry_api_v1_sales_enquiries__reference__decision_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "reference",
+      "required": true,
+      "schema": {
+       "title": "Reference",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DirectActionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Decide Enquiry",
+    "tags": [
+     "direct actions"
+    ]
+   }
+  },
+  "/api/v1/sales/enquiries/{reference}/erase": {
+   "post": {
+    "description": "Remove the visitor's details from an enquiry (admins; a DPDP request).",
+    "operationId": "erase_enquiry_api_v1_sales_enquiries__reference__erase_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "reference",
+      "required": true,
+      "schema": {
+       "title": "Reference",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DirectActionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Erase Enquiry",
     "tags": [
      "direct actions"
     ]

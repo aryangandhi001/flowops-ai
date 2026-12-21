@@ -55,6 +55,24 @@ def create_lead(request: Request, body: JsonBody, session: UnitSessionDep, user:
                 f"create lead · {company}" if company else "create lead")
 
 
+@router.post("/sales/enquiries/{reference}/decision", **TYPED)
+def decide_enquiry(reference: str, request: Request, body: JsonBody, session: UnitSessionDep,
+                   user: CurrentUser, clock: ClockDep,
+                   executor: DirectExecutorDep) -> JSONResponse:
+    """Settle an enquiry the system held: ``new_company``, ``existing_company`` or ``close``."""
+    return _act(request, session, user, clock, executor, "decide_enquiry",
+                {**body, "reference": reference}, f"decide enquiry {reference}"[:200])
+
+
+@router.post("/sales/enquiries/{reference}/erase", **TYPED)
+def erase_enquiry(reference: str, request: Request, body: JsonBody, session: UnitSessionDep,
+                  user: CurrentUser, clock: ClockDep,
+                  executor: DirectExecutorDep) -> JSONResponse:
+    """Remove the visitor's details from an enquiry (admins; a DPDP request)."""
+    return _act(request, session, user, clock, executor, "erase_enquiry",
+                {**body, "reference": reference}, f"erase enquiry {reference}"[:200])
+
+
 @router.post("/sales/quotes/{quote_number}/accept", **TYPED)
 def accept_quote(quote_number: str, request: Request, session: UnitSessionDep,
                  user: CurrentUser, clock: ClockDep, executor: DirectExecutorDep) -> JSONResponse:

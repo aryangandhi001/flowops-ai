@@ -11,6 +11,7 @@ import hashlib
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -58,6 +59,15 @@ class Settings(BaseSettings):
     rate_limit_runs_per_minute: int = Field(default=20, ge=1)     # per user: workflow runs
     rate_limit_writes_per_minute: int = Field(default=60, ge=1)   # per user: other writes
     rate_limit_reads_per_minute: int = Field(default=600, ge=1)   # per user: reads
+
+    # Public website enquiries (Phase 14, app/api/routes/public.py): the only write anyone on the
+    # internet can make without signing in, so it is off until someone turns it on.
+    public_enquiries_enabled: bool = False
+    # Other sites whose pages may call /api/v1/public/* from a browser (the landing page), comma-
+    # separated origins such as https://example.github.io. Empty: this site only. Never "*".
+    public_cors_origins: str = ""
+    public_enquiries_per_hour: int = Field(default=5, ge=1, le=1000)      # per client IP
+    public_enquiries_per_day: int = Field(default=100, ge=1, le=100_000)  # everyone together
 
     # Overload behaviour (Phase 11, P14): answer "busy, retry in N s" fast instead of hanging.
     # Per API worker process. 0 disables the concurrency guard.
@@ -152,6 +162,27 @@ class Settings(BaseSettings):
                 raise ValueError("FLOWOPS_PAYOUT_MODE=simulated is not for prod: refunds would be "
                                  "marked paid while no money moved; set it to manual")
         return self
+
+    @model_validator(mode="after")
+    def _public_form_is_guarded(self) -> "Settings":
+        for origin in self.cors_origins:
+            parts = urlsplit(origin)
+            local = parts.hostname in ("localhost", "127.0.0.1")
+            if (parts.scheme not in ("https", "http") or not parts.hostname or "*" in origin
+                    or f"{parts.scheme}://{parts.netloc}" != origin or parts.username):
+                raise ValueError("FLOWOPS_PUBLIC_CORS_ORIGINS takes exact origins like "
+                                 f"https://example.github.io, without a path or *: {origin!r}")
+            if parts.scheme == "http" and self.env == "prod" and not local:
+                raise ValueError(f"FLOWOPS_PUBLIC_CORS_ORIGINS needs https in production: {origin}")
+        if self.public_enquiries_enabled and self.env == "prod" and not self.rate_limit_enabled:
+            raise ValueError("FLOWOPS_PUBLIC_ENQUIRIES_ENABLED needs FLOWOPS_RATE_LIMIT_ENABLED")
+        return self
+
+    @property
+    def cors_origins(self) -> tuple[str, ...]:
+        """Origins allowed to call the public endpoints (see ``public_cors_origins``)."""
+        return tuple(dict.fromkeys(o.strip() for o in self.public_cors_origins.split(",")
+                                   if o.strip()))
 
     @property
     def email_enabled(self) -> bool:

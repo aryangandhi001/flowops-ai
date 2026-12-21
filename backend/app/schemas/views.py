@@ -200,6 +200,38 @@ class LeadRow(_Row):
     created_at: dt.datetime
 
 
+class EnquiryRow(BaseModel):
+    """A website enquiry as the sales team sees it (``enquiry.read``)."""
+
+    id: int
+    reference: str
+    contact_name: str
+    company_name: str
+    product_sku: str
+    product_name: str
+    quantity: int
+    status: str
+    review_reason: str | None
+    company_id: int | None
+    lead_id: int | None
+    quote_number: str | None
+    received_at: dt.datetime
+    cleared_at: dt.datetime | None
+
+
+class EnquiryCandidate(BaseModel):
+    company_id: int
+    name: str
+    customer_number: str | None
+
+
+class EnquiryDetail(EnquiryRow):
+    email: str | None
+    phone: str | None
+    message: str
+    candidates: list[EnquiryCandidate]      # companies it may belong to, while it waits
+
+
 class OpportunityRow(_Row):
     id: int
     lead_id: int | None

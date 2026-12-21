@@ -27,6 +27,7 @@ from app.models import (
     Company,
     CreditNote,
     Customer,
+    Enquiry,
     Escalation,
     Invoice,
     Lead,
@@ -44,10 +45,12 @@ from app.models import (
     User,
     WorkflowRun,
 )
-from app.models.enums import RefundStatus
+from app.models.enums import EnquiryStatus, RefundStatus
 from app.schemas.views import (
     AuditRow,
     CreditNoteRow,
+    EnquiryDetail,
+    EnquiryRow,
     EscalationRow,
     InvoiceRow,
     LeadRow,
@@ -68,6 +71,7 @@ from app.schemas.views import (
     TicketRow,
 )
 from app.services.finance.payments import invoice_outstanding
+from app.services.sales import enquiries
 
 router = APIRouter(tags=["reads"])
 REPORT_DIR = REPO_ROOT / "benchmark" / "reports"
@@ -153,6 +157,44 @@ def list_leads(session: SessionDep, limit: Limit = 50, cursor: Cursor = None,
     query = _filter(query, q, (Company.name, Product.sku), Lead.status, status)
     return _page(session, query, Lead.id, cursor, limit, lambda r: LeadRow.model_validate(
         {**_cols(r[0]), "company": r[1], "product_sku": r[2]}))
+
+
+def _enquiry(r: Any) -> dict[str, Any]:
+    return {**_cols(r[0]), "product_sku": r[1], "product_name": r[2], "quote_number": r[3]}
+
+
+_ENQUIRIES = select(Enquiry, Product.sku, Product.name, Quote.quote_number) \
+    .join(Product, Enquiry.product_id == Product.id) \
+    .outerjoin(Quote, Enquiry.quote_id == Quote.id)
+
+
+@router.get("/sales/enquiries", response_model=Page[EnquiryRow],
+            dependencies=[_reader(Permission.ENQUIRY_READ)])
+def list_enquiries(session: SessionDep, limit: Limit = 50, cursor: Cursor = None,
+                   q: Search = None, status: Status = None) -> Page[EnquiryRow]:
+    """Website enquiries, with what the visitor typed: the sales team and admins only."""
+    query = _filter(_ENQUIRIES, q, (Enquiry.reference, Enquiry.company_name, Enquiry.contact_name),
+                    Enquiry.status, status)
+    return _page(session, query, Enquiry.id, cursor, limit,
+                 lambda r: EnquiryRow.model_validate(_enquiry(r)))
+
+
+@router.get("/sales/enquiries/{reference}", response_model=EnquiryDetail,
+            dependencies=[_reader(Permission.ENQUIRY_READ)])
+def get_enquiry(reference: str, session: SessionDep) -> EnquiryDetail:
+    found = session.execute(_ENQUIRIES.where(Enquiry.reference == reference)).first()
+    if found is None:
+        raise NotFoundError(f"enquiry {reference} not found")
+    enquiry: Enquiry = found[0]
+    waiting = enquiry.status in (EnquiryStatus.NEEDS_REVIEW, EnquiryStatus.QUARANTINED) \
+        and enquiry.lead_id is None
+    companies = enquiries.candidates(session, enquiry) if waiting else []
+    numbers = dict(session.execute(
+        select(Customer.company_id, Customer.customer_number)
+        .where(Customer.company_id.in_([c.id for c in companies]))).tuples().all())
+    return EnquiryDetail.model_validate({**_enquiry(found), "candidates": [
+        {"company_id": c.id, "name": c.name, "customer_number": numbers.get(c.id)}
+        for c in companies]})
 
 
 @router.get("/sales/opportunities", response_model=Page[OpportunityRow],

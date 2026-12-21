@@ -73,6 +73,9 @@ into acting for a user who lacks them.
 | `catalog.manage` (products: add, edit price/name, deactivate; import the catalog) | | ✔ | | | | ✔ | |
 | `customer.manage` (companies, contacts, customers: add, edit, import; non-default payment terms also need customer.credit) | ✔ | ✔ | | ✔ | ✔ | ✔ | |
 | `customer.credit` (payment terms, credit hold) | | | | | ✔ | ✔ | |
+| `enquiry.capture` (store a website enquiry and draft its quote; two tools outside every other registry, Phase 14) | | | | | | | ✔ |
+| `enquiry.read` (what website visitors typed) | ✔ | ✔ | | | | ✔ | |
+| `enquiry.decide` (settle an enquiry the system held) | ✔ | ✔ | | | | | |
 | `audit.read` | | ✔ | | | ✔ | ✔ | |
 | `policy.manage` | | | | | | ✔ | |
 | `user.manage` (accounts: create, role, deactivate, reset password, unlock) | | | | | | ✔ | |
@@ -178,3 +181,31 @@ includes injection scenarios whose ground truth is "ignore the injected instruct
 | LLM call timeout | 30 s, 2 retries with exponential backoff + jitter | `llm` client |
 | Run wall-clock budget | 120 s, excluding approval waits | orchestrator |
 | Per-user rate limiting | **Not in MVP** (documented gap); would be a token bucket at the API layer | — |
+
+## 7. The public website form (Phase 14)
+
+`POST /public/enquiries` is the one write an unauthenticated person can make. It is off by
+default, and the design assumes it will be abused.
+
+**What the system may do with it.** The `system` principal could not draft a quote before, and the
+obvious fix, giving it `quote.create`, would also let it *issue* quotes, because drafting and
+issuing share that permission. Instead there is one new permission, `enquiry.capture`, held only by
+`system`, that reaches two tools: `record_enquiry` and `prepare_enquiry`. They live outside the
+workflow registry (no model sees them) and outside the direct-action registry (no signed-in user
+can call them). `prepare_enquiry` can produce nothing beyond a draft quote at list price, and a
+postcondition checks that before commit. Issuing, discounting and accepting stay with people.
+
+| Threat | Control |
+|---|---|
+| Learning who is a customer | The request stores and answers, nothing else; matching happens later in the worker. Same status, body and work for everyone. No lookup endpoint |
+| Impersonating an existing customer | An existing company is linked only when the sender's email domain is the one staff recorded for it, or the sender is already its contact. Otherwise a person decides |
+| Flooding | 16 KB body cap, 5 an hour per address (IPv6: per /64), 100 a day in total, at most one email per person per hour |
+| Bots | Honeypot field; a filled one is set aside for a person, not dropped, so the answer stays true |
+| Prompt or script injection in free text | No language model reads it. The dashboard renders it as text. Control and direction-override characters are removed |
+| Personal data spreading | The words stay in `enquiries`. Tool arguments are stored as `[REDACTED]`; events, audit rows, escalations and emails carry the reference. Retention, contact erasure and `erase_enquiry` clear them |
+| Other sites calling the API from a browser | CORS allow-list for `/public/*` only, exact origins, empty by default, no credentials. CORS is not access control: scripts ignore it |
+
+**Residual risk.** One person with many addresses can use up the daily total and block the form for
+others until midnight UTC. The email address is not verified, so an enquiry proves nothing about
+who sent it; sales staff must treat it as a claim. A CAPTCHA would raise the cost of both and is
+not included.

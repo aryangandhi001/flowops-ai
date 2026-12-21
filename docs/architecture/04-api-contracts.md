@@ -151,6 +151,45 @@ includes the run's new status.
 | GET | `/readyz` | Readiness: DB reachable and Alembic revision at head |
 | POST | `/admin/events/dispatch` | Dev/test only: process pending outbox events inline |
 
+### 2.7 Public website form (Phase 14; off unless `FLOWOPS_PUBLIC_ENQUIRIES_ENABLED=true`)
+
+The only endpoints an anonymous visitor can write to. While off, both answer 404.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/public/catalog` | `{items: [{sku, name}], max_quantity}`: active products, no prices |
+| POST | `/public/enquiries` | Store an enquiry; `202` with a reference |
+
+```json
+POST /api/v1/public/enquiries
+Idempotency-Key: 6f1c2a1e-6c8e-4c1b-9f57-0b7d2b0c9a11   (optional, recommended: one per submission)
+
+{"name": "Leela Fernandes", "company": "Northwind Foods Pvt Ltd",
+ "email": "leela@northwind-foods.example", "phone": "+91 98111 22333",
+ "product_sku": "HW-SCN", "quantity": 12, "message": "We open two shops in March.", "homepage": ""}
+```
+
+`phone`, `message` and `homepage` are optional; unknown fields are refused. `homepage` is a
+honeypot: hide it from people and leave it empty. Lengths: name 2-120, company 2-160, email 254,
+phone 6-25, message 2,000, quantity 1-10,000, whole body 16 KB.
+
+```json
+202 {"reference": "ENQ-7K2M-QX4T", "status": "received",
+     "message": "Thank you. Your enquiry is saved ...", "received_at": "2026-12-21T10:00:00Z"}
+```
+
+The answer is the same whoever writes: it does not say whether the company, contact or a lead
+exists, and the request does no lookup that could show it. There is no public status endpoint.
+Errors: `400 VALIDATION_ERROR` with `errors: [{loc: ["body", "email"], msg}]`,
+`404` (switched off), `409 CONFLICT` (same key still running), `413 PAYLOAD_TOO_LARGE`,
+`422 IDEMPOTENCY_KEY_REUSED`, `429 RATE_LIMITED` with `Retry-After` (5 per hour per address, 100
+per day in total; `FLOWOPS_PUBLIC_ENQUIRIES_PER_HOUR` / `_PER_DAY`), `503`. Pages on another origin
+must be listed in `FLOWOPS_PUBLIC_CORS_ORIGINS`.
+
+The staff side: `GET /sales/enquiries`, `GET /sales/enquiries/{reference}` (`enquiry.read`),
+`POST /sales/enquiries/{reference}/decision` (`{decision: new_company|existing_company|close,
+company_id?}`, `enquiry.decide`), `POST /sales/enquiries/{reference}/erase` (`{reason}`, admins).
+
 ## 3. Idempotency semantics (request level)
 
 ```text
