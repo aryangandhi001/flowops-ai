@@ -85,20 +85,19 @@
     }, 260);
   };
 
-  const select = (i, focus) => {
+  const select = (i, focus, animate = true) => {
     [...tabs.children].forEach((b, j) => {
       b.setAttribute("aria-selected", i === j);
       b.tabIndex = i === j ? 0 : -1;
     });
     panel.setAttribute("aria-labelledby", "tab" + i);
     if (focus) tabs.children[i].focus();
-    show(window.RUNS[i], true);
+    show(window.RUNS[i], animate);
   };
   window.RUNS.forEach((r, i) => {
     const b = el("button", "", r.label, el("small", "", END[r.status]));
     b.type = "button"; b.id = "tab" + i;
     b.setAttribute("role", "tab"); b.setAttribute("aria-controls", "run");
-    b.setAttribute("aria-selected", i === 0); b.tabIndex = i ? -1 : 0;
     b.onclick = () => select(i);
     tabs.append(b);
   });
@@ -109,8 +108,7 @@
     const now = [...tabs.children].indexOf(document.activeElement), n = window.RUNS.length;
     select((now + step + n) % n, true);
   };
-  panel.setAttribute("aria-labelledby", "tab0");
-  show(window.RUNS[0], false);
+  select(Math.max(0, window.RUNS.findIndex(r => r.label === "Dead on arrival")), false, false);
 
   // Videos: play when visible, never against "reduce motion"; each has its own pause button.
   const label = v => { document.querySelector(`[data-for=${v.id}]`).textContent = v.paused ? "Play video" : "Pause video"; };
