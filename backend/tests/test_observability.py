@@ -124,6 +124,15 @@ def test_structlog_lines_are_redacted_under_any_key(logs: Lines) -> None:
     assert "priya.sharma" not in json.dumps(line) and line["authorization"] == "[REDACTED]"
 
 
+def test_phone_numbers_in_log_text_are_masked_and_record_numbers_are_not(logs: Lines) -> None:
+    get_logger("t").info("lookup", note="caller +91 98765 43210 about ORD-1005",
+                         run_id="3f2b8c1a-1234-4abc-9def-987654321012")
+    [line] = logs.events("lookup")
+    assert line["note"] == "caller [REDACTED] about ORD-1005"
+    assert line["run_id"] == "3f2b8c1a-1234-4abc-9def-987654321012"
+    assert line["timestamp"].startswith("20")
+
+
 # --- /metrics/summary ---------------------------------------------------------------------------
 
 def test_metrics_summary_counts_what_happened(client: TestClient, db: Session) -> None:
