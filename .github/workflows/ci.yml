@@ -202,8 +202,9 @@ jobs:
           DC="docker compose -f deploy/compose.yaml --env-file deploy/.env"
           # The same pinned rclone image the offsite service is built from, serving S3 on the
           # stack's outbound network, as a storage provider would.
+          rclone_image=$(awk '$1 == "FROM" {print $2}' deploy/offsite.Dockerfile)
           docker run -d --name s3stand --network flowops-prod_edge --network-alias s3stand \
-            --entrypoint sh rclone/rclone:1.68.2 -c \
+            --entrypoint sh "$rclone_image" -c \
             'mkdir -p /data/flowops-backups && exec rclone serve s3 --addr :9000 --auth-key ci-access,ci-secret-key-1234567890 /data'
           printf '%s\n' FLOWOPS_OFFSITE_REMOTE=flowops-backups/server1 FLOWOPS_OFFSITE_S3_PROVIDER=Other \
             FLOWOPS_OFFSITE_S3_ENDPOINT=http://s3stand:9000 FLOWOPS_OFFSITE_S3_ACCESS_KEY_ID=ci-access \
