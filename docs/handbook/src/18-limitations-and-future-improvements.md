@@ -119,9 +119,11 @@ new refund).
 ## 18.5 Security gaps
 
 No single sign-on (MFA covers approvers and admins since Phase 13); owner credentials are powerful and live in `deploy/.env` on the server
-(mode 600, root-only) and in the development `.env`; ticket text typed by customers may contain PII
-that will reach an LLM once one is enabled (redaction can only mask known patterns); image digests
-are not pinned (images are scanned by Trivy in CI since Phase 11). See the residual-risk column of
+(mode 600, root-only) and in the development `.env`; names and postal addresses typed by customers
+reach a hosted LLM once one is enabled (contact details are masked first, but only by pattern,
+§14.7); the running site has no automatic attack scan and has not been tested by an outsider; image
+digests are not pinned (images are scanned by Trivy in CI since Phase 11, the Python code by bandit
+since 2026-12-21). See the residual-risk column of
 Chapter 14 §14.5.
 
 ## 18.6 Scalability concerns
@@ -137,7 +139,7 @@ outbox polling frequency. Each has a stated trigger for change (Chapter 2 §2.13
 
 In rough order of value for a real deployment: password sign-in, rate limiting, a production
 stack with HTTPS and backups (done 2026-11-22) → Docker and CI (done in Phase 9) → JSON access logs
-and metrics (done in Phase 7) → single sign-on (OIDC) with MFA → point-in-time recovery and
+and metrics (done in Phase 7) → two-step sign-in (done in Phase 13) → single sign-on (OIDC) → point-in-time recovery and
 off-site backups → external audit anchoring → async run execution or a job queue → email
 notifications, alerting and manual payouts (done in Phase 12) → a bank or payout-provider API and
 a CRM integration → multi-currency and real tax → MCP server exposing the tools (`STRETCH`) → LoRA/QLoRA
@@ -145,10 +147,13 @@ fine-tuning of the `understand` step on dev-family scenarios only (`STRETCH`, le
 
 ## 18.8 Interview questions for this chapter
 
-1. *What is the weakest part of the project?* Today: nothing behaviour-level exists yet, so every
-   AI claim is design. Structurally: a self-authored benchmark and development-only authentication.
+1. *What is the weakest part of the project?* The benchmark's scenarios were written by the same
+   people who built the system, so its numbers may not carry over to real customers' wording. The
+   second: it has never served real traffic, so production behaviour is shown only by tests in CI.
 2. *Is the design over-engineered?* For a toy, yes. For what the project sets out to show (that
    LLM-driven writes can be made safe, idempotent and auditable), each mechanism has a test or a
    metric that justifies it. The hash chain is the most debatable one.
-3. *What would you change first before letting real users in?* Real authentication, rate limiting,
-   TLS, secrets in a manager, backups. All are documented gaps, not surprises.
+3. *What would you change first before letting real users in?* Password and two-step sign-in, rate
+   limits, HTTPS and tested backups are already there. Next: an outside security test of the running
+   system, single sign-on, secrets in a manager instead of a file on the server, and an agreement
+   with the LLM provider about personal data, because masking cannot catch names.

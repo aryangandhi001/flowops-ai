@@ -9,7 +9,7 @@ HANDBOOK_EXPORT_DIR ?= $(HOME)/Downloads/FlowOps-Handbook
 EXP := $(ENV) export UV_PROJECT_ENVIRONMENT="$$FLOWOPS_STORE/venv-experiments" &&
 EXP_PY = "$$FLOWOPS_STORE/venv-experiments/bin/python"
 
-.PHONY: help db-up db-down migrate migrate-test seed seed-test test lint typecheck check run-api run-worker llm-up llm-down ingest-policies eval-retrieval test-live exp-sync exp-tokens exp-langchain exp-transformer exp-trace handbook bench-validate bench-dev bench-manifest
+.PHONY: help db-up db-down migrate migrate-test seed seed-test test lint typecheck scan check run-api run-worker llm-up llm-down ingest-policies eval-retrieval test-live exp-sync exp-tokens exp-langchain exp-transformer exp-trace handbook bench-validate bench-dev bench-manifest
 
 help:  ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-13s %s\n", $$1, $$2}'
@@ -49,6 +49,9 @@ lint:  ## Ruff + module boundaries (import-linter contracts in pyproject.toml)
 
 typecheck:  ## mypy --strict on the application package
 	@$(ENV) mypy backend/app
+
+scan:  ## Static security scan of the Python code (bandit, as in CI's security job)
+	@$(ENV) uvx bandit==1.9.4 -q -c pyproject.toml -b .bandit-baseline.json -r backend/app backend/migrations scripts
 
 check: lint typecheck test frontend-check  ## Everything CI will run (backend + dashboard)
 

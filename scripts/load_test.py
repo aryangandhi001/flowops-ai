@@ -114,11 +114,11 @@ async def main() -> int:
                                  verify=not args.insecure) as client:
         tokens = [await sign_in(client, e.strip(), password) for e in args.emails.split(",")]
         stats = Stats()
-        rng = random.Random(7)
+        rng = random.Random(7)  # nosec B311 # a repeatable load pattern
         started = time.monotonic()
         deadline = started + args.duration
         await asyncio.gather(*(worker(client, tokens, deadline, stats, not args.no_backoff,
-                                      random.Random(rng.random()))
+                                      random.Random(rng.random()))  # nosec B311 # same
                                for _ in range(args.concurrency)))
         wall = time.monotonic() - started
 

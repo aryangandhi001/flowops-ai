@@ -180,7 +180,9 @@ failure paths are in `03-state-machines.md §2`. Below is which steps use the LL
 What the LLM **receives**: the request text; untrusted content (ticket body, payment memo,
 retrieved policy chunks) inside clearly delimited data sections; a *redacted* fact sheet
 (record numbers, amounts, dates, statuses; no emails or phone numbers unless the task needs
-them); the list of candidate actions or candidate records it may choose from.
+them); the list of candidate actions or candidate records it may choose from. For a hosted
+provider the request text is masked as well: contact details become placeholders and code puts the
+values back into the reply (`05` §5).
 
 What the LLM may **return**: only JSON that validates against a Pydantic schema with closed
 enums (intent, category, choice id from the provided list), bounded strings (reason ≤ 500

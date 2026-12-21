@@ -522,10 +522,11 @@ has no DDL rights, by design).
 
 ## 3.11 Authentication: development JWTs
 
-**Status: Implemented · Tested, and explicitly *development* authentication.** There are no
-passwords, no SSO and no MFA. `POST /api/v1/auth/dev-token` issues a token for any seeded,
+**Status: Implemented · Tested. This section covers the token and the *development* sign-in**;
+production signs people in with a password and two-step sign-in (Chapter 14 §14.9, §14.11), and has
+no single sign-on. `POST /api/v1/auth/dev-token` issues a token for any seeded,
 active user by email. It returns 404 in production mode, as if it did not exist. It exists so the
-dashboard, tests and benchmark can act as different roles. Chapter 14 lists it as a risk (`07`
+dashboard, tests and benchmark can act as different roles. Chapter 14 lists it as a risk (T14; `07`
 R14).
 
 **What a JWT is.** A JSON Web Token is three base64url parts, `header.payload.signature`. The
@@ -702,14 +703,15 @@ structlog.configure(
 
 **Redaction runs inside the pipeline**, not at call sites. Values under keys matching
 `password|passwd|secret|token|api_key|authorization|email|phone` are replaced with
-`[REDACTED]`. Email addresses and `Bearer …` tokens are masked wherever they appear, even inside
+`[REDACTED]`. Email addresses, phone numbers (since 2026-12-21, with UPI ids and similar
+identifiers) and `Bearer …` tokens are masked wherever they appear, even inside
 a message under an innocent key. The redactor recurses into dicts and lists. The reasoning,
 from the module docstring: *safety that depends on every caller remembering is not safety.*
 **Tested** by `test_redact_masks_sensitive_keys_and_values` and
 `test_logging_pipeline_redacts_and_emits_json`, which capture real output and parse it as JSON.
 
-**Partially implemented:** uvicorn's own access log is still plain text, and nothing binds
-`run_id`/`trace_id` yet (there are no runs). Both are Phase 7 work.
+Since Phase 7, uvicorn's own access log is replaced by one structured `http_request` line, and
+every line of a run carries its `run_id` (`test_observability.py`).
 
 ## 3.16 Core utilities: money, clock, text
 

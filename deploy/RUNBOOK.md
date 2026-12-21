@@ -190,6 +190,12 @@ FLOWOPS_LLM_API_KEY=<key>
 change still goes through the same tools, permission checks, policies and approvals. The benchmark
 figures in the README were measured with a local 3B model; a hosted model has not been benchmarked.
 
+What leaves the server: the typed request and the facts needed to answer it. Email addresses, phone
+numbers, UPI ids, Aadhaar, PAN, card and bank account numbers are replaced by placeholders first and
+put back in the model's reply on the server (no setting turns this off for a hosted model). **People's
+names, postal addresses and company names are still sent**, so check that your agreement with the
+provider covers them. Any server that is not on `localhost` counts as hosted.
+
 ## 10. Capacity and overload
 
 What people see when the server is busy, restarting or down, and the numbers measured on a test

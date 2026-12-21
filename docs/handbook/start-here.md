@@ -377,8 +377,8 @@ cited. A bug found during a held-out run was declared before it was fixed. (§12
   held-out runs: C 87.6 %, A 76.9 %, B 23.4 %.
 - Do not say C beats B "with any model". Two small models of one family were measured: the 3B,
   and a 7B in a later pre-registered check where the gap stayed 65 points (§12.17).
-- Do not oversell the authentication: email + password (scrypt, lockout, revocation, rate limits),
-  tested, but no MFA or single sign-on.
+- Do not oversell the authentication: email + password (scrypt, lockout, revocation, rate limits)
+  and two-step sign-in for admins and approvers, tested, but no single sign-on.
 - Do not call the audit log tamper-proof. It is tamper-evident.
 - Do not claim production operation or scaling experience: the production stack is verified in
   CI, not yet run with real traffic.

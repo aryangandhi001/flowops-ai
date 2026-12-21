@@ -70,7 +70,7 @@ mermaid.initialize({json.dumps(CONFIG)});
     with tempfile.TemporaryDirectory() as tmp:
         page_path = Path(tmp) / "render.html"
         page_path.write_text(page, encoding="utf-8")
-        dom = subprocess.run(
+        dom = subprocess.run(  # nosec B603 # the found browser on a page written above
             [browser(), "--headless", "--disable-gpu", "--allow-file-access-from-files",
              "--virtual-time-budget=60000", "--dump-dom", page_path.as_uri()],
             check=True, capture_output=True, text=True, timeout=300).stdout
@@ -109,7 +109,7 @@ def rasterize(svgs: list[Path]) -> None:
             page.write_text(f'<html><body style="margin:0;background:#fff">'
                             f'<img src="{svg.as_uri()}" width="{width}" height="{height}">'
                             f"</body></html>")
-            subprocess.run(
+            subprocess.run(  # nosec B603 # the found browser on a page written above
                 [exe, "--headless", "--disable-gpu", "--hide-scrollbars",
                  "--allow-file-access-from-files", "--force-device-scale-factor=2",
                  f"--window-size={width},{height}", f"--screenshot={png}", page.as_uri()],

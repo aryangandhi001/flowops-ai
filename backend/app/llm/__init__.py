@@ -2,12 +2,24 @@
 
 from app.core.config import Settings
 from app.llm.base import LlmClient
+from app.llm.masking import MaskingClient
 from app.llm.openai_compat import OpenAICompatibleClient
 from app.llm.scripted import ScriptedClient
 
 
 def client_from_settings(settings: Settings) -> LlmClient | None:
-    """``None`` means "no LLM": every agent task then takes its deterministic fallback."""
+    """``None`` means "no LLM": every agent task then takes its deterministic fallback.
+
+    A hosted model is always wrapped in :class:`~app.llm.masking.MaskingClient`: no setting sends
+    it unmasked text. A model on this machine gets the bare adapter unless
+    ``FLOWOPS_LLM_MASK_LOCAL`` asks for masking too."""
+    client = _adapter(settings)
+    if client is None or (settings.llm_is_local and not settings.llm_mask_local):
+        return client
+    return MaskingClient(client)
+
+
+def _adapter(settings: Settings) -> LlmClient | None:
     match settings.llm_provider:
         case "none":
             return None

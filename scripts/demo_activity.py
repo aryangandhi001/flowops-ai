@@ -39,7 +39,8 @@ def call(method: str, path: str, who: str, body: object = None) -> tuple[int, An
         headers["Idempotency-Key"] = str(uuid.uuid4())
     req = urllib.request.Request(f"{BASE}/api/v1{path}", data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=120) as r:
+        # B310: BASE is the developer's own setting, http://localhost by default
+        with urllib.request.urlopen(req, timeout=120) as r:  # nosec B310
             return r.status, json.loads(r.read() or b"null")
     except urllib.error.HTTPError as e:
         return e.code, json.loads(e.read() or b"null")
@@ -50,7 +51,8 @@ def token(who: str) -> str:
         req = urllib.request.Request(f"{BASE}/api/v1/auth/dev-token", method="POST",
                                      data=json.dumps({"email": f"{who}@flowops.local"}).encode(),
                                      headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=30) as r:
+        # B310: as in call()
+        with urllib.request.urlopen(req, timeout=30) as r:  # nosec B310
             TOKENS[who] = json.loads(r.read())["access_token"]
     return TOKENS[who]
 
