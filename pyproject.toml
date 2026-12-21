@@ -72,6 +72,16 @@ packages = ["app"]
 # Migration files contain constraint SQL copied verbatim from the models.
 "backend/migrations/versions/*.py" = ["E501"]
 
+# Static security scan (`make scan`, and the "security" job in CI). Every other finding must be
+# fixed or carry an inline "# nosec <test>" with its reason. .bandit-baseline.json holds the six
+# known findings in files whose bytes are part of the benchmark's template fingerprint (a comment
+# there would make published results look like they came from another database).
+[tool.bandit]
+skips = [
+    "B101",   # assert: app/__init__.py refuses to start under `python -O`, so they always run
+    "B404",   # `import subprocess`: the calls themselves are checked (B602-B607)
+]
+
 # Module boundaries (Phase 7), checked by `make lint` (lint-imports). Each contract guards a claim
 # the design or the benchmark relies on; see handbook Chapter 13.
 [tool.importlinter]

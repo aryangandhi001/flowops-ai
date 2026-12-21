@@ -38,7 +38,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from xml.etree import ElementTree
+from xml.etree import ElementTree  # nosec B405 # parses only our own SVGs, see qa()
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import render_mermaid  # noqa: E402
@@ -274,7 +274,8 @@ def browser() -> str:
 
 
 def pandoc(*args: str) -> None:
-    subprocess.run(["pandoc", *args], check=True, cwd=REPO)
+    # B603, B607: arguments built in this file, no shell; pandoc from the developer's PATH
+    subprocess.run(["pandoc", *args], check=True, cwd=REPO)  # nosec B603 B607
 
 
 PANDOC_INPUT = "gfm+tex_math_dollars+attributes"
@@ -302,7 +303,8 @@ def qa(markdown: str, *, core: bool = False) -> list[str]:
             problems.append(f"image not found: {image}")
         elif image.endswith(".svg"):
             try:                     # a browser shows a non-XML SVG image as a broken icon
-                ElementTree.parse(image)
+                # B314: an SVG this repository drew itself (render_mermaid.py)
+                ElementTree.parse(image)  # nosec B314
             except ElementTree.ParseError as exc:
                 problems.append(f"SVG is not valid XML: {Path(image).name}: {exc}")
     return problems
@@ -356,7 +358,7 @@ def publish(name: str, title: str, subtitle: str, md_svg: str, md_png: str | Non
            "--toc", "--toc-depth=2", "--mathml", "--syntax-highlighting=tango",
            "-c", str(HB / "style.css"), "-H", str(header), *meta, "-o", str(html))
     pdf = OUT / f"{name}.pdf"
-    subprocess.run(
+    subprocess.run(  # nosec B603 # the found browser, arguments built here, no shell
         [browser(), "--headless", "--disable-gpu", "--no-pdf-header-footer",
          "--virtual-time-budget=20000", f"--print-to-pdf={pdf}", html.as_uri()],
         check=True, capture_output=True, timeout=600)

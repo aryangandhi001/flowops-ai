@@ -72,7 +72,8 @@ class OpenAICompatibleClient:
             f"{self.base_url}/chat/completions", method="POST", headers=headers,
             data=json.dumps(self.build_body(request)).encode())
         try:
-            with urllib.request.urlopen(http_request, timeout=self.timeout) as response:
+            # B310 (file: and custom schemes): Settings accepts only http(s), _only_web_addresses
+            with urllib.request.urlopen(http_request, timeout=self.timeout) as response:  # nosec B310
                 payload = json.loads(response.read())
         except urllib.error.HTTPError as exc:
             if exc.code == 429:

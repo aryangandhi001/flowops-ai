@@ -289,7 +289,8 @@ class ToolExecutor:
                 savepoint.rollback()
                 sqlstate = getattr(exc.orig, "sqlstate", None)
                 if sqlstate in RETRYABLE_SQLSTATES and attempt <= MAX_TRANSIENT_RETRIES:
-                    time.sleep(random.uniform(0, 0.05 * 2 ** attempt))   # full jitter
+                    # full jitter; B311: nobody gains by predicting a retry delay
+                    time.sleep(random.uniform(0, 0.05 * 2 ** attempt))  # nosec B311
                     continue
                 return self._failed(base, exc, "DEPENDENCY_UNAVAILABLE", decision)
             except FlowOpsError as exc:

@@ -202,7 +202,8 @@ def call_structured[T: BaseModel](
                 result.detail = f"{type(exc).__name__} after {len(result.calls)} call(s)"
                 return result
             transient_failures += 1
-            sleep(random.uniform(0, BACKOFF_BASE_SECONDS * 2 ** transient_failures))
+            # B311: retry jitter spreads load; nobody gains by predicting it
+            sleep(random.uniform(0, BACKOFF_BASE_SECONDS * 2 ** transient_failures))  # nosec B311
             continue
 
         try:

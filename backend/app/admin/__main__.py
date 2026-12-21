@@ -32,7 +32,7 @@ from app.database.session import get_engine, session_scope
 from app.models import User
 from app.services.identity import accounts, mfa
 
-PASSWORD_ENV = "FLOWOPS_ADMIN_PASSWORD"
+PASSWORD_ENV = "FLOWOPS_ADMIN_PASSWORD"  # nosec B105 # the variable's name, not a password
 
 
 def _password(prompt: str) -> str:

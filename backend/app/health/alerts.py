@@ -46,7 +46,8 @@ def http_post(url: str, body: bytes | None) -> bool:
                                      headers={"Content-Type": "application/json",
                                               "User-Agent": "FlowOps-worker"})
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+        # B310 (file: and custom schemes): Settings accepts only http(s), _only_web_addresses
+        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # nosec B310
             status: int = response.status
             return 200 <= status < 300
     except (urllib.error.URLError, OSError, ValueError) as exc:

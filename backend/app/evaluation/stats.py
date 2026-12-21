@@ -80,7 +80,7 @@ def bootstrap_mean_diff(first: Sequence[float], second: Sequence[float], *,
     if len(first) != len(second) or not first:
         raise ValueError("need two non-empty paired samples of equal length")
     diffs = [a - b for a, b in zip(first, second, strict=True)]
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # nosec B311 # a seeded bootstrap must be repeatable
     n = len(diffs)
     means = sorted(sum(rng.choice(diffs) for _ in range(n)) / n for _ in range(resamples))
     lo_i = int(((1 - level) / 2) * resamples)

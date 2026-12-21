@@ -32,6 +32,7 @@ class Settings(BaseSettings):
         env_file=REPO_ROOT / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        hide_input_in_errors=True,     # a start-up error must not print the secret it refuses
     )
 
     env: Environment = "dev"
@@ -129,6 +130,17 @@ class Settings(BaseSettings):
         # HS256 keys shorter than 32 bytes are brute-forceable; refuse to start with one.
         if len(value.get_secret_value()) < 32:
             raise ValueError("FLOWOPS_JWT_SECRET must be at least 32 characters")
+        return value
+
+    @field_validator("llm_base_url", "embedding_base_url", "alert_webhook_url",
+                     "healthcheck_ping_url", "backup_ping_url")
+    @classmethod
+    def _only_web_addresses(cls, value: str | SecretStr) -> str | SecretStr:
+        """The server calls these addresses itself with urllib, which also opens ``file:`` and
+        ``ftp:``. Refused at start-up, without repeating the value (it can hold a secret)."""
+        url = value.get_secret_value() if isinstance(value, SecretStr) else value
+        if url and not url.lower().startswith(("http://", "https://")):
+            raise ValueError("must start with http:// or https://")
         return value
 
     @field_validator("frozen_now", mode="before")

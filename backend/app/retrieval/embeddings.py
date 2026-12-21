@@ -73,7 +73,8 @@ class OpenAICompatibleEmbedder:
             f"{self.base_url}/embeddings", method="POST", headers=headers,
             data=json.dumps({"model": self.model, "input": list(texts)}).encode())
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            # B310 (file: and custom schemes): Settings accepts only http(s), _only_web_addresses
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:  # nosec B310
                 payload = json.loads(response.read())
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
             raise EmbeddingError(f"embedding call failed: {exc}") from exc

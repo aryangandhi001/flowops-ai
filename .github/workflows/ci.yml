@@ -91,7 +91,7 @@ jobs:
       - run: npm run build
 
   security:
-    name: security (pip-audit, npm audit, Trivy image scan)
+    name: security (pip-audit, bandit, npm audit, Trivy image scan)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -108,6 +108,12 @@ jobs:
           uv export --frozen --no-dev --all-extras --no-hashes --no-emit-project \
             --format requirements.txt -o "$RUNNER_TEMP/requirements-prod.txt"
           uvx pip-audit==2.10.1 -r "$RUNNER_TEMP/requirements-prod.txt" --disable-pip --no-deps
+      # Any finding fails. Accepted ones carry an inline "# nosec <test>" and a reason; the rules
+      # switched off and the baseline are explained in pyproject.toml ([tool.bandit]).
+      - name: Static security scan of the Python code (bandit)
+        run: |
+          uvx bandit==1.9.4 -c pyproject.toml -b .bandit-baseline.json \
+            -r backend/app backend/migrations scripts
       - uses: actions/setup-node@v4
         with:
           node-version: "22"

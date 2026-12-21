@@ -207,8 +207,9 @@ check("audit chain verifies", s == 200 and isinstance(chain, dict) and chain.get
 codes: list[int] = []
 s, h = 0, {}
 for _ in range(21):
-    s, h, body = call("POST", "/api/v1/auth/login",
-                      body={"email": "nobody@example.com", "password": "wrong wrong wrong"})
+    wrong = {"email": "nobody@example.com",
+             "password": "wrong wrong wrong"}  # nosec B105 # wrong on purpose
+    s, h, body = call("POST", "/api/v1/auth/login", body=wrong)
     codes.append(s)
     if s == 429:
         break
