@@ -70,7 +70,7 @@
   const show = (r, animate) => {
     clearInterval(timer);
     const items = events(r).map(e => el("li", e.wait ? "wait" : "", el("b", "", e.t), e.d ? el("small", "", e.d) : null));
-    const end = el("div", "end " + r.status, el("b", "", END[r.status] || words(r.status)), money(r.summary));
+    const end = el("div", "end-note " + r.status, el("b", "", END[r.status] || words(r.status)), money(r.summary));
     const again = el("button", "", "Replay");
     again.type = "button";
     again.onclick = () => show(r, true);
@@ -95,7 +95,7 @@
     show(window.RUNS[i], true);
   };
   window.RUNS.forEach((r, i) => {
-    const b = el("button", "", r.label);
+    const b = el("button", "", r.label, el("small", "", END[r.status]));
     b.type = "button"; b.id = "tab" + i;
     b.setAttribute("role", "tab"); b.setAttribute("aria-controls", "run");
     b.setAttribute("aria-selected", i === 0); b.tabIndex = i ? -1 : 0;
@@ -111,6 +111,45 @@
   };
   panel.setAttribute("aria-labelledby", "tab0");
   show(window.RUNS[0], false);
+
+  // Videos: play when visible, never against "reduce motion"; each has its own pause button.
+  const label = v => { document.querySelector(`[data-for=${v.id}]`).textContent = v.paused ? "Play video" : "Pause video"; };
+  const held = new Set();
+  const seen = new IntersectionObserver(list => {
+    for (const { target: v, isIntersecting } of list) {
+      if (!isIntersecting) v.pause();
+      else if (!still.matches && !held.has(v)) v.play().catch(() => {});
+    }
+  }, { threshold: 0.25 });
+  for (const v of document.querySelectorAll("video")) {
+    v.onplay = v.onpause = () => label(v);
+    label(v);
+    seen.observe(v);
+    document.querySelector(`[data-for=${v.id}]`).onclick = () => {
+      if (v.paused) { held.delete(v); v.play(); } else { held.add(v); v.pause(); }
+    };
+  }
+  const film = document.getElementById("demo"), chapters = [...document.querySelectorAll(".chapters button")];
+  const starts = chapters.map(c => Number(c.dataset.t));
+  chapters.forEach((c, i) => c.onclick = () => { film.currentTime = starts[i]; held.delete(film); film.play().catch(() => {}); });
+  const progress = () => {
+    const t = film.currentTime, end = film.duration || 22.4;
+    chapters.forEach((c, i) => {
+      const a = starts[i], b = starts[i + 1] || end;
+      c.style.setProperty("--p", Math.max(0, Math.min(1, (t - a) / (b - a))));
+      if (t >= a && t < b) c.setAttribute("aria-current", "step"); else c.removeAttribute("aria-current");
+    });
+    if (!film.paused) requestAnimationFrame(progress);
+  };
+  film.addEventListener("play", progress); film.addEventListener("seeked", progress);
+
+  // The three cards on the opening video: one recorded refund, step by step.
+  const cards = [...document.querySelectorAll(".ticker li")];
+  if (!still.matches) {
+    let n = 1;
+    const step = () => { cards.forEach((c, i) => c.classList.toggle("off", i >= n)); n = n % (cards.length + 1) + 1; };
+    step(); setInterval(step, 2400);
+  }
 
   const url = (window.SITE || {}).demoUrl;
   if (url && /^https:\/\//.test(url))
