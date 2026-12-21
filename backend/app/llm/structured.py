@@ -18,7 +18,8 @@ Policy, identical for every provider (``03`` §2.2, ``01`` §5.1):
 
 Every provider call becomes one :class:`CallRecord` (an ``llm_calls`` row), including failed
 ones, so cost and reliability evidence is complete. Raw prompts and raw outputs are not
-recorded (they may contain personal data); validated output is stored redacted.
+recorded (they may contain personal data); validated output and errors are stored with personal
+identifiers removed (:func:`app.core.pii.scrub`).
 """
 
 import json
@@ -34,6 +35,7 @@ from typing import Any
 from pydantic import BaseModel, ValidationError
 
 from app.core.canonical import sha256_hex, to_jsonable
+from app.core.pii import scrub
 from app.llm.base import (
     LlmClient,
     LlmError,
@@ -182,7 +184,7 @@ def call_structured[T: BaseModel](
             prompt_version=request.prompt_version, attempt=len(result.calls) + 1, status=status,
             usage=usage, latency_ms=max(0, round((timer() - started) * 1000)), cost_usd=cost,
             request_hash=request_hash(client, current), output_json=output,
-            error_detail=None if error is None else error[:MAX_ERROR_CHARS]))
+            error_detail=None if error is None else scrub(error)[:MAX_ERROR_CHARS]))
 
     while True:
         started = timer()
@@ -222,6 +224,6 @@ def call_structured[T: BaseModel](
             continue
 
         record(LlmCallStatus.OK, response.usage, started,
-               output=to_jsonable(redact(value.model_dump(mode="json"))))
+               output=scrub(to_jsonable(redact(value.model_dump(mode="json")))))
         result.value = value
         return result

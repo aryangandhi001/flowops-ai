@@ -1,0 +1,38 @@
+{
+ "note": "SHA-256 of the exact HTTP bodies a local model received, recorded at commit 0b2a690 (no masking code existed). The benchmark numbers in benchmark/reports were measured on these prompts. If a prompt changes on purpose, bump its version, re-measure, then record new hashes.",
+ "text": "Hi, this is Priya Nair from CUST-1002 (priya.nair@abcfoods.example, +91 98765 43210, alt 098765-43211, UPI priya.nair@okhdfcbank, PAN ABCPN1234F). The barcode scanner from ORD-1005 arrived cracked on 2026-10-12. Invoice INV-1004, payment HDFC-NEFT-9876543210, ₹14,160.00. Please refund us; call 022-2345 6789.",
+ "personal": [
+  "priya.nair@abcfoods.example",
+  "98765 43210",
+  "098765-43211",
+  "priya.nair@okhdfcbank",
+  "ABCPN1234F",
+  "022-2345 6789"
+ ],
+ "business": [
+  "CUST-1002",
+  "ORD-1005",
+  "INV-1004",
+  "HDFC-NEFT-9876543210",
+  "₹14,160.00",
+  "2026-10-12"
+ ],
+ "bodies": {
+  "understand": {
+   "bytes": 6446,
+   "sha256": "38647ad4e1041911f69993dc3b809caacd8fd1a8827e2a4034f937352343933e"
+  },
+  "disambiguate": {
+   "bytes": 1765,
+   "sha256": "dc2c5e781c86e5d89076437b1b06985bdf1b46a8394c4bfe3af0460fd6854c1b"
+  },
+  "select_option": {
+   "bytes": 1734,
+   "sha256": "e66398b563969315227bd03693429e06f817cd210b9a1bf3ac1ed8e64a996643"
+  },
+  "explain": {
+   "bytes": 1098,
+   "sha256": "d1d088b70301ff4a8d4b8b00585e29412f52353bb9534c091d451dd0f7bb11ab"
+  }
+ }
+}

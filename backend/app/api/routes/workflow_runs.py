@@ -17,7 +17,6 @@ from sqlalchemy import select
 from app.api.deps import ClockDep, CurrentUser, UnitSessionDep
 from app.api.routes.actions import ExecutorDep
 from app.core.canonical import sha256_hex, to_jsonable
-from app.core.config import Settings
 from app.core.errors import (
     ConflictError,
     ForbiddenError,
@@ -50,12 +49,6 @@ def get_config_a(executor: ExecutorDep, clock: ClockDep) -> ConfigA:
 ConfigADep = Annotated[ConfigA, Depends(get_config_a)]
 
 _checkpointer_lock = threading.Lock()
-LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
-
-
-def _local_model(settings: Settings) -> bool:
-    return settings.llm_provider == "openai_compatible" and any(
-        host in settings.llm_base_url for host in LOCAL_HOSTS)
 
 
 def get_config_c(request: Request, executor: ExecutorDep, clock: ClockDep) -> ConfigC:
@@ -67,14 +60,14 @@ def get_config_c(request: Request, executor: ExecutorDep, clock: ClockDep) -> Co
                 state.settings, test=state.settings.env == "test")
     settings = state.settings
     return ConfigC(executor, clock=clock, llm=client_from_settings(settings),
-                   checkpointer=state.checkpointer, local_model=_local_model(settings))
+                   checkpointer=state.checkpointer, local_model=settings.llm_is_local)
 
 
 def get_config_b(request: Request, executor: ExecutorDep, clock: ClockDep) -> ConfigB:
     """Config B: same registry, gateway, clock and model as C, but the reduced executor."""
     settings = request.app.state.settings
     return ConfigB(executor.registry, clock=clock, llm=client_from_settings(settings),
-                   gateway=executor.gateway, local_model=_local_model(settings))
+                   gateway=executor.gateway, local_model=settings.llm_is_local)
 
 
 

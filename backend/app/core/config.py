@@ -11,6 +11,7 @@ import hashlib
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -22,6 +23,7 @@ Environment = Literal["dev", "test", "prod"]
 DbRole = Literal["app", "owner"]
 # Role values (core.security.Role) that must use MFA in production unless configured otherwise.
 MFA_DEFAULT_ROLES = frozenset({"admin", "finance_manager", "sales_manager"})
+LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
 class Settings(BaseSettings):
@@ -113,6 +115,10 @@ class Settings(BaseSettings):
     llm_api_key: SecretStr = SecretStr("")
     llm_timeout_seconds: float = Field(default=30.0, gt=0)
     llm_max_retries: int = Field(default=2, ge=0, le=5)
+    # A hosted model never sees emails, phone numbers and similar identifiers (app/llm/masking.py);
+    # that cannot be switched off. This switches it on for a model on this machine as well, e.g.
+    # when the local address is a proxy to a hosted model.
+    llm_mask_local: bool = False
     # Embeddings for policy retrieval: an OpenAI-compatible /embeddings endpoint, 384 dimensions
     embedding_base_url: str = "http://localhost:11434/v1"
     embedding_model: str = "all-minilm"
@@ -152,6 +158,23 @@ class Settings(BaseSettings):
                 raise ValueError("FLOWOPS_PAYOUT_MODE=simulated is not for prod: refunds would be "
                                  "marked paid while no money moved; set it to manual")
         return self
+
+    @property
+    def llm_is_local(self) -> bool:
+        """Whether prompts stay on this machine: no LLM, the scripted test double, or a model
+        server on a loopback address. Everything else counts as hosted, including a server
+        elsewhere on the company network. The host is parsed, not searched for in the URL, so
+        ``https://localhost.example.com`` is not local; neither is one of Ollama's cloud models
+        (``gpt-oss:120b-cloud``), which the local server only forwards to."""
+        if self.llm_provider in ("none", "scripted"):
+            return True
+        if (self.llm_provider != "openai_compatible"
+                or self.llm_model.rpartition(":")[2].lower().endswith("cloud")):
+            return False
+        try:
+            return (urlsplit(self.llm_base_url).hostname or "") in LOOPBACK_HOSTS
+        except ValueError:                                  # not a URL at all
+            return False
 
     @property
     def email_enabled(self) -> bool:

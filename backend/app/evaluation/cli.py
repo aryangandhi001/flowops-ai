@@ -67,9 +67,8 @@ def _llm_factory(config: str) -> tuple[Any, str, str, bool]:
 
     settings = get_settings()
     if settings.llm_provider in ("openai_compatible", "anthropic"):
-        local = any(h in settings.llm_base_url for h in ("localhost", "127.0.0.1"))
         return (lambda: client_from_settings(settings)), settings.llm_provider, \
-            settings.llm_model, local
+            settings.llm_model, settings.llm_is_local
     raise SystemExit(f"Config {config} needs FLOWOPS_LLM_PROVIDER (now "
                      f"{settings.llm_provider!r}); see docs/architecture/07 E3")
 
