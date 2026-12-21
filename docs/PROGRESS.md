@@ -8,7 +8,8 @@ _Last updated: 2026-12-08 11:22:58. **MODEL-SIZE EXPERIMENT DONE** (branch `mode
 ## Next up (noted 2026-12-11 14:46:59; STARTED 2026-12-21, owner's go; branch `product-launch`)
 
 State at 2026-12-21 19:33:33: item 3 (product page) built, not published. Items 1, 4 and 5 in progress on `fix-deps-ci`,
-`security-pii` and `public-demo`. The live demo's server still needs the owner's Azure for Students.
+`security-pii` and `public-demo`. Secret scan of the full history: clean
+(2026-12-21). The live demo's server still needs the owner's Azure for Students.
 
 Owner's direction (2026-12-11): present FlowOps as a product, with evals and security done first.
 The owner said go on 2026-12-21.
