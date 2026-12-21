@@ -112,7 +112,10 @@ Add to the 30-second version:
   one family were measured (3B, then 7B in §12.17: the gap stayed 65 points). Say "with
   both models we tried".
 - Do **not** oversell the auth. It is email + password with scrypt hashes, lockout, token
-  revocation and rate limits, tested; it has no MFA or single sign-on.
+  revocation, rate limits and two-step sign-in (required for admins and approvers), tested; it has
+  no single sign-on, and nobody outside the project has tested it.
+- Do **not** say personal data never reaches the LLM provider. Emails, phone numbers and similar
+  identifiers are masked; names and addresses are not (§14.7).
 - Do **not** call the audit log tamper-proof. It is tamper-evident.
 - Do **not** claim production operation or scaling experience from this project. It ships a
   production stack verified in CI (HTTPS, backups, restore drill), but it has not run real traffic.

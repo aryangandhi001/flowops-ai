@@ -163,15 +163,15 @@ a React dashboard; Docker Compose and CI (`08`, "MVP cut line").
 
 **Explicitly out of scope** (each is a limitation discussed in Chapter 18): real payment
 gateways and banks; email, CRM or ERP integrations; multi-currency; real tax computation
-(GST is a flat simulated 18 %); production authentication (passwords, SSO, MFA); multi-tenancy;
-horizontal scaling; real customer data.
+(GST is a flat simulated 18 %); production authentication (passwords were added on 2026-11-22
+and MFA in Phase 13; single sign-on was not); multi-tenancy; horizontal scaling; real customer data.
 
 **Known limitations already visible:**
 
 - The data is synthetic and the benchmark was designed by the same people who built the system.
   Both are structural biases (`06` §1).
-- Accounts are email + password managed by an admin (no single sign-on or MFA). The passwordless
-  development sign-in exists only outside production mode.
+- Accounts are email + password managed by an admin, with two-step sign-in for admins and approvers
+  (no single sign-on). The passwordless development sign-in exists only outside production mode.
 - One currency (INR), one tax rate, one company.
 - Built on one machine with a user-space PostgreSQL (no Docker there); the Docker path is verified in CI.
 

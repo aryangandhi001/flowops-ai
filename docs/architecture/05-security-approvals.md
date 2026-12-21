@@ -152,12 +152,20 @@ includes injection scenarios whose ground truth is "ignore the injected instruct
 
 ## 5. Data handling
 
-- **Redaction:** emails, phone numbers and full names are masked in logs, audit diffs and
-  LLM context unless the specific step needs them. Raw prompts are not persisted; `llm_calls`
-  stores validated outputs and hashes.
+- **Redaction in logs and records:** log lines mask emails, phone numbers and similar identifiers
+  wherever they appear in the text. Audit diffs mask emails, contact names and values stored under
+  a `phone` key. Raw prompts are not persisted; `llm_calls` stores hashes and validated outputs
+  without these identifiers. The typed request itself is a business record: it stays in
+  `workflow_runs` until retention or erasure clears it (handbook §14.12).
+- **What a hosted model sees:** every prompt to a hosted provider is masked just before it is sent
+  (`app/llm/masking.py`): emails, phone numbers, UPI ids, Aadhaar, PAN, card and bank account
+  numbers become placeholders such as `[EMAIL_1]`, and code puts the real values back into the
+  reply. This cannot be switched off. Names, postal addresses and company names are *not* masked.
+  A model on `localhost` gets the text as typed (handbook §14.7, threat T12).
 - **Secrets:** read from environment variables via `pydantic-settings` (`SecretStr`, never
-  logged); `.env` is git-ignored; `.env.example` holds names only. CI uses GitHub Actions
-  secrets. No key is ever sent to the frontend.
+  logged, and a refused setting is not repeated in the start-up error); `.env` is git-ignored;
+  `.env.example` holds names and harmless defaults only. CI needs no stored secrets: it uses
+  throwaway values. No key is ever sent to the frontend.
 - **Output handling:** the React UI renders all model-generated text as text (no
   `dangerouslySetInnerHTML`), so an explanation containing markup cannot become script.
 - **Database privileges:** the application connects as a role with no `DELETE` on any table and
@@ -171,10 +179,13 @@ includes injection scenarios whose ground truth is "ignore the injected instruct
 | Limit | Default | Where enforced |
 |---|---|---|
 | `request_text` length | 4,000 chars | API schema |
-| Attachments | 3 × 5,000 chars | API schema |
-| LLM calls per run | 6 | `llm` client run budget |
-| Tool calls per run | 8 (Config B: 10 turns max) | executor / B loop |
-| Graph steps | `recursion_limit = 25` | LangGraph |
+| Request body | 1 MB | Caddy (`413 PAYLOAD_TOO_LARGE`) |
+| LLM calls per run | Config C: 6, then each task takes its rule fallback. Config B: 10 turns | `config_c/nodes.py`, `config_b/driver.py` |
+| Tool calls per run | Config B: 8 writes. Config C: fixed by its playbooks | `config_b/driver.py` |
+| Graph steps | `recursion_limit = 25` | LangGraph (Config C) |
 | LLM call timeout | 30 s, 2 retries with exponential backoff + jitter | `llm` client |
-| Run wall-clock budget | 120 s, excluding approval waits | orchestrator |
-| Per-user rate limiting | **Not in MVP** (documented gap); would be a token bucket at the API layer | — |
+| Requests per minute | Per user: 20 workflow runs, 60 other writes, 600 reads. Per IP: 10 sign-ins, MFA codes and password resets together. Without a valid token every class counts per IP. Over the limit: `429 RATE_LIMITED` with `Retry-After` | `api/ratelimit.py`: fixed one-minute windows, counters in PostgreSQL shared by all workers (`FLOWOPS_RATE_LIMIT_*`; `test_rate_limit.py`) |
+| Concurrent requests | 32 per API worker, then `503 OVERLOADED` with `Retry-After` | `api/overload.py` |
+
+Designed but not built: request attachments (the API takes only `request_text`) and a 120 s
+wall-clock budget per run (the limits above bound a run instead).
