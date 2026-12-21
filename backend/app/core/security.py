@@ -64,6 +64,9 @@ class Permission(StrEnum):
     CATALOG_MANAGE = "catalog.manage"
     CUSTOMER_MANAGE = "customer.manage"
     CUSTOMER_CREDIT = "customer.credit"
+    ENQUIRY_CAPTURE = "enquiry.capture"      # store a website enquiry, draft its quote (system)
+    ENQUIRY_READ = "enquiry.read"
+    ENQUIRY_DECIDE = "enquiry.decide"        # settle an enquiry the system held for a person
     AUDIT_READ = "audit.read"
     POLICY_MANAGE = "policy.manage"
     USER_MANAGE = "user.manage"
@@ -74,7 +77,7 @@ P = Permission
 _SALES_REP = {
     P.SALES_READ, P.LEAD_CREATE, P.LEAD_QUALIFY, P.OPPORTUNITY_CREATE, P.QUOTE_CREATE,
     P.QUOTE_ACCEPT, P.ORDERS_READ, P.SUPPORT_READ, P.ESCALATION_CREATE, P.ESCALATION_ACKNOWLEDGE,
-    P.CUSTOMER_MANAGE,
+    P.CUSTOMER_MANAGE, P.ENQUIRY_READ, P.ENQUIRY_DECIDE,
 }
 _FINANCE_ANALYST = {
     P.SALES_READ, P.ORDERS_READ, P.SUPPORT_READ, P.REFUND_REQUEST, P.REFUND_PROCESS,
@@ -106,10 +109,14 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
         P.SALES_READ, P.ORDERS_READ, P.SUPPORT_READ, P.FINANCE_READ, P.LOGISTICS_SIMULATE,
         P.ESCALATION_ACKNOWLEDGE, P.ESCALATION_RESOLVE, P.AUDIT_READ, P.POLICY_MANAGE,
         P.USER_MANAGE, P.CATALOG_MANAGE, P.CUSTOMER_MANAGE, P.CUSTOMER_CREDIT, P.ORDER_FULFIL,
+        P.ENQUIRY_READ,
     }),
+    # Deliberately without lead.create or quote.create: quote.create also allows *issuing* a
+    # quote, which stays a human decision. enquiry.capture reaches only the two intake tools.
     Role.SYSTEM: frozenset({
         P.ORDERS_READ, P.ORDER_CANCEL, P.REFUND_PROCESS, P.FINANCE_READ, P.INVOICE_GENERATE,
         P.PAYMENT_ALLOCATE, P.PAYMENT_FLAG, P.LOGISTICS_SIMULATE, P.ESCALATION_CREATE,
+        P.ENQUIRY_CAPTURE,
     }),
 }
 

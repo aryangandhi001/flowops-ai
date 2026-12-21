@@ -29,7 +29,7 @@ from app.notifications.sender import send_due, transport_for
 from app.observability.logging import configure_logging, get_logger
 from app.outbox.dispatcher import OutboxDispatcher
 from app.outbox.reconciler import reconcile_stuck_payouts
-from app.tools.catalog import default_registry
+from app.tools.catalog import worker_registry
 from app.tools.executor import ToolExecutor
 
 log = get_logger("worker")
@@ -80,7 +80,7 @@ def tick(*, test: bool = False, reconcile: bool = True, emails: bool = False,
     engine = get_engine("app", test=test)
     clock = SystemClock()
     settings = get_settings()
-    executor = ToolExecutor(default_registry(), clock=clock,
+    executor = ToolExecutor(worker_registry(), clock=clock,
                             gateway=build_gateway(settings, engine))
     with make_session_factory(engine)() as session:
         events = OutboxDispatcher(executor, clock=clock).dispatch_once(session)

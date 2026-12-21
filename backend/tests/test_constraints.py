@@ -28,6 +28,7 @@ from app.database.base import Base
 from app.models import RateLimitBucket
 from app.models.enums import (
     ApprovalStatus,
+    EnquiryStatus,
     EscalationStatus,
     EventStatus,
     InvoiceStatus,
@@ -69,6 +70,10 @@ CHECK_CASES: list[Case] = [
     ("ck_companies_domain_lowercase", lambda s: f.make_company(s, domain="UPPER.example")),
     ("ck_contacts_email_lowercase", lambda s: f.make_contact(s, email="Mixed@company.example")),
     ("ck_products_unit_price_positive", lambda s: f.make_product(s, unit_price=D("0"))),
+    ("ck_enquiries_email_lowercase", lambda s: f.make_enquiry(s, email="Mixed@Test.example")),
+    ("ck_enquiries_quantity_positive", lambda s: f.make_enquiry(s, quantity=0)),
+    ("ck_enquiries_review_has_reason",
+     lambda s: f.make_enquiry(s, status=EnquiryStatus.NEEDS_REVIEW)),
     ("ck_leads_quantity_positive", lambda s: f.make_lead(s, quantity=0)),
     ("ck_leads_budget_nonnegative", lambda s: f.make_lead(s, budget_amount=D("-1"))),
     ("ck_leads_score_range", lambda s: f.make_lead(s, qualification_score=101)),

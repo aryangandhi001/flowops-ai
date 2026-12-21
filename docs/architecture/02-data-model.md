@@ -355,6 +355,21 @@ omitted from the lists.
 - **Lifecycle:** `new → qualified → converted` or `→ disqualified` (see state machines doc).
 - **Used by:** Sales.
 
+#### `enquiries` (Phase 14, migration 0011)
+- **Purpose:** What an anonymous visitor typed into the public website form. It is the only table
+  that holds the visitor's words; runs, tool executions, events, audit rows, escalations and
+  emails carry the reference.
+- **PK:** `id`. **FKs:** `product_id`; `company_id`, `lead_id`, `quote_id` (nullable: what it became).
+- **Key columns:** `reference` (random `ENQ-XXXX-XXXX`, not a counter), `contact_name`,
+  `company_name`, `email`, `phone`, `message`, `quantity`, `status`
+  (`received|quote_drafted|needs_review|quarantined|closed`), `review_reason`, `hide_identity`
+  (public demo: derived records are named after the reference), `received_at`, `cleared_at`.
+- **Constraints:** unique(`reference`); `quantity > 0`; lowercase email;
+  `needs_review` requires a `review_reason`.
+- **Lifecycle:** see state machines §3.1a. The personal columns are cleared by retention, by
+  erasing the contact, or by `erase_enquiry` on request.
+- **Used by:** Sales.
+
 #### `opportunities`
 - **Purpose:** A qualified lead being actively sold.
 - **PK:** `id`. **FKs:** `lead_id` (unique: one opportunity per lead), `company_id`, `owner_id → users`.

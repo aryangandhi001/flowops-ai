@@ -49,7 +49,7 @@ from app.models.enums import (
     AuditOutcome,
     ToolExecutionStatus,
 )
-from app.observability.logging import get_logger, redact
+from app.observability.logging import REDACTED, get_logger, redact
 from app.policies.engine import PolicyDecision, PolicySet
 from app.tools.context import ToolContext
 from app.tools.registry import ToolRegistry, ToolSpec
@@ -94,6 +94,13 @@ def _safe_json(value: Any) -> Any:
         return {"_unrepresentable": type(value).__name__}
 
 
+def _stored_args(value: Any, private: frozenset[str]) -> Any:
+    """What ``tool_executions`` keeps of the arguments (see ``ToolSpec.private_fields``)."""
+    if private and isinstance(value, dict):
+        value = {k: REDACTED if k in private and v is not None else v for k, v in value.items()}
+    return _safe_json(value)
+
+
 def _exact_json(value: Any) -> Any:
     try:
         return to_jsonable(value)
@@ -134,12 +141,13 @@ class ToolExecutor:
         # Hashes use the exact arguments; storage uses the redacted ones. Hashing redacted values
         # would make two requests differing only in an email address look identical.
         raw_exact = _exact_json(args)
+        spec = self.registry.get(tool)
+        private = spec.private_fields if spec is not None else frozenset()
         base = dict(session=session, tool=tool, actor=actor, run_id=run_id, step_id=step_id,
                     op_key=sha256_hex({"run": run_id, "step": plan_step, "tool": tool,
                                        "args": raw_exact}),
-                    args_json=_safe_json(args), args_exact=raw_exact)
+                    args_json=_stored_args(args, private), args_exact=raw_exact)
 
-        spec = self.registry.get(tool)
         if spec is None or (allowed_tools is not None and tool not in allowed_tools):
             return self._blocked(**base, status=S.REJECTED_UNKNOWN_TOOL,
                                  code="UNKNOWN_OR_DISALLOWED_TOOL",
@@ -155,8 +163,9 @@ class ToolExecutor:
 
         dumped = parsed.model_dump(mode="python")
         args_json = to_jsonable(dumped)          # exact; used for hashes and approval payloads
-        base.update(args_json=_safe_json(dumped), args_exact=args_json, op_key=sha256_hex(
-            {"run": run_id, "step": plan_step, "tool": tool, "args": args_json}))
+        base.update(args_json=_stored_args(dumped, private), args_exact=args_json,
+                    op_key=sha256_hex({"run": run_id, "step": plan_step, "tool": tool,
+                                       "args": args_json}))
 
         if not has_permission(actor.role, spec.permission):
             return self._blocked(**base, status=S.UNAUTHORIZED, code="FORBIDDEN",

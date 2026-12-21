@@ -27,7 +27,7 @@ from app.services.finance.states import (
     derive_invoice_status,
 )
 from app.services.governance.states import APPROVAL, ESCALATION
-from app.services.sales.states import LEAD, OPPORTUNITY, ORDER, QUOTE
+from app.services.sales.states import ENQUIRY, LEAD, OPPORTUNITY, ORDER, QUOTE
 from app.services.state_machine import StateMachine
 from app.services.support.states import TICKET
 
@@ -35,7 +35,7 @@ DOC = REPO_ROOT / "docs" / "architecture" / "03-state-machines.md"
 
 # The stateDiagram blocks of 03-state-machines.md, in order of appearance.
 DIAGRAM_ORDER: list[StateMachine[Any]] = [
-    RUN, LEAD, OPPORTUNITY, QUOTE, ORDER, TICKET, INVOICE_PAYMENT, INVOICE_RECONCILIATION,
+    RUN, LEAD, ENQUIRY, OPPORTUNITY, QUOTE, ORDER, TICKET, INVOICE_PAYMENT, INVOICE_RECONCILIATION,
     PAYMENT, REFUND, APPROVAL, DOMAIN_EVENT,
 ]
 ALL_MACHINES: list[StateMachine[Any]] = [*DIAGRAM_ORDER, CREDIT_NOTE, ESCALATION]

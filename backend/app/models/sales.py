@@ -33,7 +33,15 @@ from app.database.base import (
     business_number,
     enum_column,
 )
-from app.models.enums import LeadStatus, OpportunityStage, OrderStatus, OrderType, QuoteStatus
+from app.models.enums import (
+    EnquiryReview,
+    EnquiryStatus,
+    LeadStatus,
+    OpportunityStage,
+    OrderStatus,
+    OrderType,
+    QuoteStatus,
+)
 
 INR_ONLY = f"currency = '{CURRENCY}'"
 
@@ -252,4 +260,44 @@ class OrderLine(IdPk, Base):
         CheckConstraint("unit_price >= 0", name="unit_price_nonnegative"),
         CheckConstraint("line_total = quantity * unit_price", name="line_total_arithmetic"),
         UniqueConstraint("order_id", "product_id"),
+    )
+
+
+class Enquiry(IdPk, Timestamps, Versioned, Base):
+    """What a visitor typed into the public website form (migration 0011).
+
+    The only table that holds the visitor's details until a company and contact are created from
+    them: tool executions, events, the audit trail and emails carry the reference, never the text.
+    """
+
+    __tablename__ = "enquiries"
+
+    # Random (not a counter), so it reveals nothing about volume and cannot be guessed.
+    reference: Mapped[str] = mapped_column(String(13), unique=True)
+    contact_name: Mapped[str] = mapped_column(String(160))         # PII
+    company_name: Mapped[str] = mapped_column(String(200))
+    email: Mapped[str | None] = mapped_column(String(254))         # PII; NULL once cleared
+    phone: Mapped[str | None] = mapped_column(String(32))          # PII
+    message: Mapped[str] = mapped_column(String(2000))             # PII, untrusted free text
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
+    quantity: Mapped[int] = mapped_column(Integer)
+    status: Mapped[EnquiryStatus] = enum_column(EnquiryStatus, "status",
+                                                default=EnquiryStatus.RECEIVED)
+    review_reason: Mapped[EnquiryReview | None] = enum_column(EnquiryReview, "review_reason")
+    # Public demo: records made from this enquiry carry the reference instead of the typed names,
+    # because other visitors can read them (docs/architecture/05-security-approvals.md §8).
+    hide_identity: Mapped[bool] = mapped_column(server_default=false())
+    company_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id"), index=True)
+    lead_id: Mapped[int | None] = mapped_column(ForeignKey("leads.id"), index=True)
+    quote_id: Mapped[int | None] = mapped_column(ForeignKey("quotes.id"), index=True)
+    received_at: Mapped[dt.datetime]
+    cleared_at: Mapped[dt.datetime | None]     # personal details removed (retention or erasure)
+
+    __table_args__ = (
+        CheckConstraint("quantity > 0", name="quantity_positive"),
+        CheckConstraint("email = lower(email)", name="email_lowercase"),
+        CheckConstraint("status <> 'needs_review' OR review_reason IS NOT NULL",
+                        name="review_has_reason"),
+        Index("ix_enquiries_status", "status"),
+        Index("ix_enquiries_email", "email"),
     )

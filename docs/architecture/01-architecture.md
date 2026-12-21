@@ -431,6 +431,7 @@ and marks an event `dead` after 5 attempts, which also opens an escalation.
 |---|---|---|---|
 | `order.created` | `accept_quote`, `create_replacement_order` | Finance: `generate_invoice`. **Skips** zero-value replacement orders. | `invoices.order_id` unique |
 | `payment.recorded` | `record_payment` | Finance: deterministic auto-match. Unambiguous → `allocate_payment`; ambiguous or suspected duplicate → `flag_payment` + escalation | allocation `(payment_id, invoice_id)` unique; payment state machine |
+| `enquiry.received` | `record_enquiry` (public website form, Phase 14) | Sales: `prepare_enquiry` matches or creates the company and drafts a quote at list price. Anything uncertain → held + escalation to sales reps | enquiry state machine: only a `received` enquiry is processed |
 
 Why an outbox and not a direct call: if Sales called Finance synchronously, a Finance failure
 would either roll back a valid order or leave it un-invoiced with nobody knowing. The outbox
