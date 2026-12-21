@@ -52,14 +52,14 @@ class Hit:
         return f"{self.slug}#{self.section}"
 
 
-def _latest_docs() -> Select[tuple[int]]:
+def _latest_docs() -> Select[int]:
     latest = (select(PolicyDocument.slug, func.max(PolicyDocument.version).label("v"))
               .group_by(PolicyDocument.slug).subquery())
     return (select(PolicyDocument.id).join(latest, and_(PolicyDocument.slug == latest.c.slug,
                                                        PolicyDocument.version == latest.c.v)))
 
 
-def _base(include_unreviewed: bool) -> Select[tuple[PolicyChunk, PolicyDocument]]:
+def _base(include_unreviewed: bool) -> Select[PolicyChunk, PolicyDocument]:
     query = (select(PolicyChunk, PolicyDocument)
              .join(PolicyDocument, PolicyChunk.document_id == PolicyDocument.id)
              .where(PolicyDocument.id.in_(_latest_docs())))
@@ -88,7 +88,7 @@ def fts_search(session: Session, question: str, *, k: int = 10,
     rank = func.ts_rank_cd(PolicyChunk.tsv, query)
     rows = session.execute(
         _base(include_unreviewed).add_columns(rank).where(PolicyChunk.tsv.op("@@")(query))
-        .order_by(rank.desc(), PolicyChunk.id).limit(k)).tuples().all()
+        .order_by(rank.desc(), PolicyChunk.id).limit(k)).all()
     return _hits(rows)
 
 
@@ -99,7 +99,7 @@ def vector_search(session: Session, question: str, embedder: Embedder, *, k: int
     rows = session.execute(
         _base(include_unreviewed).add_columns(1 - distance)
         .where(PolicyChunk.embedding.is_not(None))
-        .order_by(distance, PolicyChunk.id).limit(k)).tuples().all()
+        .order_by(distance, PolicyChunk.id).limit(k)).all()
     return _hits(rows)
 
 

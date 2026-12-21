@@ -14,7 +14,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import Nullable, Select, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api import csv_import
@@ -111,10 +111,10 @@ def update_product(sku: str, request: Request, body: JsonBody, session: UnitSess
 
 # --- companies, contacts, customers -------------------------------------------------------------
 
-def _company_query() -> Select[Any]:
+def _company_query() -> Select[Company, Customer | None, int]:
     contacts = (select(func.count(Contact.id)).where(Contact.company_id == Company.id)
                 .correlate(Company).scalar_subquery())
-    return (select(Company, Customer, contacts)
+    return (select(Company, Nullable(Customer), contacts)
             .outerjoin(Customer, Customer.company_id == Company.id))
 
 
@@ -369,7 +369,7 @@ def import_opening_invoices(body: ImportRequest, request: Request, session: Unit
 
 # --- search -------------------------------------------------------------------------------------
 
-def _hits(session: Session, query: Select[Any], make: Any) -> list[SearchHit]:
+def _hits[*Ts](session: Session, query: Select[*Ts], make: Any) -> list[SearchHit]:
     return [make(r) for r in session.execute(query.limit(5)).all()]
 
 

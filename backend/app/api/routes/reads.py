@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import Select, and_, false, or_, select
+from sqlalchemy import Nullable, Select, and_, false, or_, select
 from sqlalchemy.orm import aliased
 
 from app.api.deps import CurrentUser, SessionDep, SettingsDep, require_permission
@@ -77,8 +77,8 @@ Search = Annotated[str | None, Query(max_length=100, description="text search")]
 Status = Annotated[str | None, Query(max_length=40)]
 
 
-def _filter(query: Select[Any], q: str | None, columns: tuple[Any, ...],
-            status_col: Any = None, status: str | None = None) -> Select[Any]:
+def _filter[*Ts](query: Select[*Ts], q: str | None, columns: tuple[Any, ...],
+                 status_col: Any = None, status: str | None = None) -> Select[*Ts]:
     """Case-insensitive substring search over ``columns``, and an exact status filter."""
     if q and q.strip():
         like = "%" + q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
@@ -100,8 +100,8 @@ def _int_cursor(cursor: str | None) -> int | None:
     return int(cursor)
 
 
-def _page[R](session: Any, query: Select[Any], key: Any, cursor: str | None, limit: int,
-             row: Any) -> Page[R]:
+def _page[R, *Ts](session: Any, query: Select[*Ts], key: Any, cursor: str | None, limit: int,
+                  row: Any) -> Page[R]:
     """Newest first by integer ``key``; ``row`` turns one result row into a read model."""
     before = _int_cursor(cursor)
     if before is not None:
@@ -271,9 +271,11 @@ def list_invoices(session: SessionDep, limit: Limit = 50, cursor: Cursor = None,
          "outstanding": invoice_outstanding(r[0])}))
 
 
-def _refunds_query() -> Select[Any]:
-    return select(RefundRequest, Invoice.invoice_number, SupportTicket.ticket_number,
-                  RefundPayout, User.display_name, Customer.customer_number, Company.name) \
+def _refunds_query() -> Select[RefundRequest, str, str | None, RefundPayout | None, str | None,
+                               str, str]:
+    return select(RefundRequest, Invoice.invoice_number, Nullable(SupportTicket.ticket_number),
+                  Nullable(RefundPayout), Nullable(User.display_name),
+                  Customer.customer_number, Company.name) \
         .join(Invoice, RefundRequest.invoice_id == Invoice.id) \
         .join(Customer, Invoice.customer_id == Customer.id) \
         .join(Company, Customer.company_id == Company.id) \

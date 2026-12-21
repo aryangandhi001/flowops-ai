@@ -110,7 +110,7 @@ def user_names(session: Session, user_ids: Iterable[int | None]) -> dict[int, st
     if not ids:
         return {}
     return dict(session.execute(select(User.id, User.display_name)
-                                .where(User.id.in_(ids))).tuples().all())
+                                .where(User.id.in_(ids))).all())
 
 
 def audit_rows(session: Session, rows: list[AuditLog]) -> list[dict[str, Any]]:
