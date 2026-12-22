@@ -33,6 +33,28 @@ class QuoteStatus(StrEnum):
     SUPERSEDED = "superseded"
 
 
+class EnquiryStatus(StrEnum):
+    """A message from the public website form (services/sales/enquiries.py)."""
+
+    RECEIVED = "received"              # stored; the worker has not looked at it yet
+    QUOTE_DRAFTED = "quote_drafted"    # lead + draft quote exist; a person reviews and issues it
+    NEEDS_REVIEW = "needs_review"      # held: a person decides (see EnquiryReview)
+    QUARANTINED = "quarantined"        # the hidden form field was filled in: probably a bot
+    CLOSED = "closed"                  # a person closed it without a (further) quote
+
+
+class EnquiryReview(StrEnum):
+    """Why an enquiry waits for a person instead of becoming a lead by itself."""
+
+    POSSIBLE_DUPLICATE = "possible_duplicate"        # the name resembles an existing company
+    EXISTING_COMPANY = "existing_company"            # same name, sender not proven to belong to it
+    KNOWN_CONTACT = "known_contact"                  # the email is another company's contact
+    COMPANY_UNCLEAR = "company_unclear"              # no usable company name
+    OPEN_LEAD = "open_lead"                          # already an open lead or deal for this product
+    PRODUCT_UNAVAILABLE = "product_unavailable"      # deactivated between sending and processing
+    BELOW_MINIMUM_SCORE = "below_minimum_score"      # policy sales.lead_min_qualification_score
+
+
 class OrderType(StrEnum):
     STANDARD = "standard"
     REPLACEMENT = "replacement"

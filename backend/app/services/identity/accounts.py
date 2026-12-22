@@ -40,7 +40,7 @@ from app.core.passwords import (
     needs_rehash,
     verify_password,
 )
-from app.core.security import Role
+from app.core.security import STAFF_ROLES, Role
 from app.models import User
 from app.models.enums import ActorType, AuditOutcome
 
@@ -82,7 +82,7 @@ def authenticate(session: Session, *, email: str, password: str, clock: Clock,
     """
     now = clock.now()
     user = find_user(session, email)
-    if user is None or user.password_hash is None or user.role == Role.SYSTEM:
+    if user is None or user.password_hash is None or user.role not in STAFF_ROLES:
         verify_password(password, None)            # same cost as a real check: no timing oracle
         _audit(session, clock, action="auth.login", outcome=AuditOutcome.FAILED, actor=None,
                subject=user, changes={"email": normalize_email(email)[:254],
@@ -156,12 +156,12 @@ def _set_password(user: User, password: str, *, clock: Clock, must_change: bool)
 
 # --- admin user management ---------------------------------------------------------------------
 
-ASSIGNABLE_ROLES = frozenset(Role) - {Role.SYSTEM}
+ASSIGNABLE_ROLES = STAFF_ROLES
 
 
 def _check_role(role: Role) -> None:
     if role not in ASSIGNABLE_ROLES:
-        raise ValidationFailedError("the system role cannot be assigned to an account")
+        raise ValidationFailedError("this role cannot be assigned to an account")
 
 
 def create_user(session: Session, *, actor: User | None, email: str, display_name: str,
@@ -216,8 +216,6 @@ def reset_password(session: Session, *, actor: User | None, user_id: int, new_pa
                    clock: Clock) -> User:
     """Admin sets a temporary password; the user must change it at next sign-in. Unlocks too."""
     user = get_user(session, user_id)
-    if user.role == Role.SYSTEM:
-        raise ValidationFailedError("the system principal cannot have a password")
     _set_password(user, new_password, clock=clock, must_change=actor is not None)
     _audit(session, clock, action="user.password_reset", outcome=AuditOutcome.SUCCEEDED,
            actor=actor, subject=user, changes={"must_change_password": actor is not None})
@@ -235,6 +233,6 @@ def unlock(session: Session, *, actor: User | None, user_id: int, clock: Clock) 
 
 def get_user(session: Session, user_id: int) -> User:
     user = session.get(User, user_id)
-    if user is None or user.role == Role.SYSTEM:
+    if user is None or user.role not in STAFF_ROLES:   # nor the system, nor a demo guest
         raise NotFoundError("no such user")
     return user

@@ -114,6 +114,44 @@
    "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html",
    "test_id": "B608",
    "test_name": "hardcoded_sql_expressions"
+  },
+  {
+   "why": "CREATE FUNCTION flowops_apply_retention: the only inserted value is the constant CLEARED (line 26); the periods are function arguments, used as plpgsql values. A migration has no input.",
+   "code": "",
+   "col_offset": 16,
+   "end_col_offset": 39,
+   "filename": "backend/migrations/versions/0011_enquiries.py",
+   "issue_confidence": "LOW",
+   "issue_cwe": {
+    "id": 89,
+    "link": "https://cwe.mitre.org/data/definitions/89.html"
+   },
+   "issue_severity": "MEDIUM",
+   "issue_text": "Possible SQL injection vector through string-based query construction.",
+   "line_number": 29,
+   "line_range": [29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html",
+   "test_id": "B608",
+   "test_name": "hardcoded_sql_expressions"
+  },
+  {
+   "why": "CREATE FUNCTION flowops_erase_contact: the only inserted value is the constant APP_ROLE (line 25), in the GRANT. A migration has no input.",
+   "code": "",
+   "col_offset": 12,
+   "end_col_offset": 59,
+   "filename": "backend/migrations/versions/0011_enquiries.py",
+   "issue_confidence": "LOW",
+   "issue_cwe": {
+    "id": 89,
+    "link": "https://cwe.mitre.org/data/definitions/89.html"
+   },
+   "issue_severity": "MEDIUM",
+   "issue_text": "Possible SQL injection vector through string-based query construction.",
+   "line_number": 47,
+   "line_range": [47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76],
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html",
+   "test_id": "B608",
+   "test_name": "hardcoded_sql_expressions"
   }
  ]
 }

@@ -26,6 +26,7 @@ from app.models.governance import (
 )
 from app.models.identity import MfaRecoveryCode, RateLimitBucket, User
 from app.models.messaging import (
+    DemoInstall,
     Notification,
     PasswordResetToken,
     SystemAlert,
@@ -35,6 +36,7 @@ from app.models.sales import (
     Company,
     Contact,
     Customer,
+    Enquiry,
     Lead,
     Opportunity,
     Order,
@@ -53,7 +55,9 @@ __all__ = [
     "Contact",
     "CreditNote",
     "Customer",
+    "DemoInstall",
     "DomainEvent",
+    "Enquiry",
     "Escalation",
     "Invoice",
     "Lead",

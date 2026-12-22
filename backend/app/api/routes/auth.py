@@ -10,6 +10,9 @@
   ``/auth/mfa/recovery-codes`` replaces the codes; ``/auth/mfa/disable`` turns it off where the
   role allows. See ``app/services/identity/mfa.py``.
 * ``GET /auth/config``: tells the sign-in page which methods exist.
+* ``POST /auth/guest``: public demo only (``FLOWOPS_DEMO_MODE``, ``app/demo``). A new throw-away
+  guest account and its token, valid until the next scheduled reset deletes the account. Returns
+  404 when demo mode is off, as if it did not exist.
 * ``POST /auth/dev-token``: development only. Issues a token for a seeded user **without a
   password**, so the dashboard and tests can act as different roles. Returns 404 when
   ``FLOWOPS_ENV=prod``, as if it did not exist.
@@ -20,13 +23,16 @@ real time. Lockout uses the real clock for the same reason.
 """
 
 import datetime as dt
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
 
 from app import __version__
 from app.api.deps import ClockDep, CurrentUser, SessionDep, SettingsDep, UnitSessionDep
+from app.api.ratelimit import RateLimiter, limit_reached
 from app.core.clock import BUSINESS_TIMEZONE, SystemClock
 from app.core.config import Settings
 from app.core.errors import NotFoundError, UnauthenticatedError, ValidationFailedError
@@ -37,10 +43,13 @@ from app.core.security import (
     create_mfa_ticket,
     decode_mfa_ticket,
 )
+from app.demo import guests
+from app.demo.schedule import next_boundary
 from app.models import User
 from app.schemas.auth import (
     AuthConfig,
     ChangePasswordRequest,
+    DemoInfo,
     DevTokenRequest,
     LoginRequest,
     MessageResponse,
@@ -83,10 +92,36 @@ def _policy(settings: Settings) -> accounts.LoginPolicy:
 
 @router.get("/auth/config", response_model=AuthConfig)
 def auth_config(settings: SettingsDep, clock: ClockDep) -> AuthConfig:
+    demo = (DemoInfo(resets_at=next_boundary(SystemClock().now(), settings.demo_reset_hours),
+                     reset_hours=settings.demo_reset_hours) if settings.demo_mode else None)
     return AuthConfig(password_login=True, dev_login=settings.env != "prod", version=__version__,
                       payout_mode=settings.payout_mode,
                       business_date=clock.now().astimezone(ZoneInfo(BUSINESS_TIMEZONE)).date(),
-                      password_reset=settings.email_enabled)
+                      password_reset=settings.email_enabled, demo=demo)
+
+
+@router.post("/auth/guest", response_model=TokenResponse, status_code=201,
+             responses={429: {"description": "The demo is full for this hour; see Retry-After"}})
+def enter_demo(request: Request, session: UnitSessionDep, settings: SettingsDep) -> Any:
+    """Public demo only: one throw-away guest account per visitor (``app/demo/guests.py``).
+    Limited per IP with sign-in's budget, and for everyone together per hour."""
+    if not settings.demo_mode:
+        raise NotFoundError("not found")
+    limiter: RateLimiter = request.app.state.rate_limiter      # always present in demo mode
+    everyone = limiter.check("guests_all", limiter.limits["guests_all"])
+    if not everyone.allowed:
+        return limit_reached(everyone, "the demo has had many visitors this hour; please try "
+                                       "again later")
+    clock = SystemClock()                    # security time, like every token (module docstring)
+    user = guests.enter(session, clock=clock)
+    ttl = guests.session_ttl(settings, clock.now())
+    token = create_access_token(user_id=user.id, email=user.email, role=user.role,
+                                settings=settings, clock=clock, token_version=user.token_version,
+                                ttl=ttl)
+    session.commit()
+    expires_in = int(min(ttl.total_seconds(), settings.jwt_ttl_minutes * 60))
+    body = TokenResponse(access_token=token, expires_in=expires_in, user=user_read(user, settings))
+    return JSONResponse(body.model_dump(mode="json"), status_code=201)
 
 
 @router.post("/auth/login", response_model=TokenResponse | MfaChallenge)

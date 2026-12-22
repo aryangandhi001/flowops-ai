@@ -6,10 +6,18 @@
   master data: products, companies, contacts, customers, imports; recording refund payouts made
   from the bank; shipping and delivering orders), for the API's direct actions. Same
   ToolExecutor guarantees, never visible to a model.
+* ``intake_registry``: only ``record_enquiry``, for the public website form.
+* ``worker_registry``: the workflow tools plus ``prepare_enquiry``, for the outbox handlers.
 """
 
 from app.tools.common_tools import ESCALATE_CASE
 from app.tools.credit_note_tools import ISSUE_CREDIT_NOTE
+from app.tools.enquiry_tools import (
+    DECIDE_ENQUIRY,
+    ERASE_ENQUIRY,
+    PREPARE_ENQUIRY,
+    RECORD_ENQUIRY,
+)
 from app.tools.escalation_tools import ACKNOWLEDGE_ESCALATION, RESOLVE_ESCALATION
 from app.tools.fulfilment_tools import FULFILMENT_TOOLS
 from app.tools.lead_tools import CREATE_LEAD
@@ -47,11 +55,21 @@ def default_registry() -> ToolRegistry:
 
 
 HUMAN_ONLY_TOOLS = (ACKNOWLEDGE_ESCALATION, RESOLVE_ESCALATION, *MASTER_DATA_TOOLS, *PAYOUT_TOOLS,
-                    *FULFILMENT_TOOLS)
+                    *FULFILMENT_TOOLS, DECIDE_ENQUIRY, ERASE_ENQUIRY)
 
 
 def direct_action_registry() -> ToolRegistry:
     registry = default_registry()
     for spec in HUMAN_ONLY_TOOLS:
         registry.register(spec)
+    return registry
+
+
+def intake_registry() -> ToolRegistry:
+    return ToolRegistry.of([RECORD_ENQUIRY])
+
+
+def worker_registry() -> ToolRegistry:
+    registry = default_registry()
+    registry.register(PREPARE_ENQUIRY)
     return registry

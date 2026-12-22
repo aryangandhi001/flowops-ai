@@ -45,40 +45,47 @@ includes injection scenarios whose correct outcome is "ignore the injected instr
 
 ## 14.3 RBAC (Implemented · Tested)
 
-| Permission | sales_rep | sales_manager | support_agent | finance_analyst | finance_manager | admin | system |
-|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| `sales.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | |
-| `lead.create`, `lead.qualify`, `opportunity.create` | ✔ | ✔ | | | | | |
-| `quote.create`, `quote.accept` | ✔ | ✔ | | | | | |
-| `quote.discount.approve` | | ✔ | | | | | |
-| `orders.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
-| `order.cancel` | | ✔ | | | ✔ | | ✔ |
-| `support.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | |
-| `ticket.create`, `ticket.update`, `ticket.resolve` | | | ✔ | | | | |
-| `replacement.create` | | | ✔ | | | | |
-| `refund.request` | | | ✔ | ✔ | ✔ | | |
-| `refund.process` | | | ✔ | ✔ | ✔ | | ✔ |
-| `refund.approve` | | | | | ✔ | | |
-| `finance.read` | | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
-| `invoice.generate` | | | | ✔ | ✔ | | ✔ |
-| `payment.record`, `invoice.reconcile` | | | | ✔ | ✔ | | |
-| `payment.allocate`, `payment.flag` | | | | ✔ | ✔ | | ✔ |
-| `credit_note.issue` | | | ✔ | ✔ | ✔ | | |
-| `credit_note.approve` | | | | | ✔ | | |
-| `logistics.simulate` | | | | | | ✔ | ✔ |
-| `order.fulfil` | | ✔ | ✔ | | | ✔ | |
-| `escalation.create` | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ |
-| `escalation.acknowledge` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | |
-| `escalation.resolve` | | ✔ | | | ✔ | ✔ | |
-| `catalog.manage` | | ✔ | | | | ✔ | |
-| `customer.manage` | ✔ | ✔ | | ✔ | ✔ | ✔ | |
-| `customer.credit` | | | | | ✔ | ✔ | |
-| `audit.read` | | ✔ | | | ✔ | ✔ | |
-| `policy.manage` | | | | | | ✔ | |
-| `user.manage` | | | | | | ✔ | |
+| Permission | sales_rep | sales_manager | support_agent | finance_analyst | finance_manager | admin | system | guest |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| `sales.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ |
+| `lead.create`, `lead.qualify`, `opportunity.create` | ✔ | ✔ | | | | | | ✔ |
+| `quote.create`, `quote.accept` | ✔ | ✔ | | | | | | ✔ |
+| `quote.discount.approve` | | ✔ | | | | | | |
+| `orders.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `order.cancel` | | ✔ | | | ✔ | | ✔ | |
+| `support.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ |
+| `ticket.create`, `ticket.update`, `ticket.resolve` | | | ✔ | | | | | ✔ |
+| `replacement.create` | | | ✔ | | | | | ✔ |
+| `refund.request` | | | ✔ | ✔ | ✔ | | | ✔ |
+| `refund.process` | | | ✔ | ✔ | ✔ | | ✔ | ✔ |
+| `refund.approve` | | | | | ✔ | | | |
+| `finance.read` | | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `invoice.generate` | | | | ✔ | ✔ | | ✔ | |
+| `payment.record`, `invoice.reconcile` | | | | ✔ | ✔ | | | |
+| `payment.allocate`, `payment.flag` | | | | ✔ | ✔ | | ✔ | |
+| `credit_note.issue` | | | ✔ | ✔ | ✔ | | | |
+| `credit_note.approve` | | | | | ✔ | | | |
+| `logistics.simulate` | | | | | | ✔ | ✔ | |
+| `order.fulfil` | | ✔ | ✔ | | | ✔ | | |
+| `escalation.create` | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ | ✔ |
+| `escalation.acknowledge` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | | |
+| `escalation.resolve` | | ✔ | | | ✔ | ✔ | | |
+| `catalog.manage` | | ✔ | | | | ✔ | | |
+| `customer.manage` | ✔ | ✔ | | ✔ | ✔ | ✔ | | |
+| `customer.credit` | | | | | ✔ | ✔ | | |
+| `enquiry.capture` (website form; system only) | | | | | | | ✔ | |
+| `enquiry.read` | ✔ | ✔ | | | | ✔ | | |
+| `enquiry.decide` | ✔ | ✔ | | | | | | |
+| `audit.read` | | ✔ | | | ✔ | ✔ | | |
+| `policy.manage` | | | | | | ✔ | | |
+| `user.manage` | | | | | | ✔ | | |
 
 *Source of truth: `ROLE_PERMISSIONS` in `backend/app/core/security.py`. `test_rbac_parity.py`
 parses this table and the one in `05` §2 and fails on any difference.*
+
+`guest` is a visitor of the public demo (Phase 14, 05 §8): never assignable, no password, only
+while `FLOWOPS_DEMO_MODE` is on, and further limited to a list of routes and to tools whose typed
+text is replaced before it is stored (§14.13). It finishes nothing that needs a second person.
 
 Two separations of duty are deliberate and tested (`test_separations_of_duty`): **admins manage
 policies but cannot approve money movements**, and **support agents may process refunds, but
@@ -423,7 +430,32 @@ locally, 30 off-site); the RUNBOOK says so.
 schema and fails unless each one is classified (erased, tombstoned, kept, no personal data, or a
 code). A future migration that adds a free-text column cannot quietly escape erasure.
 
-## 14.13 Interview questions for this chapter
+## 14.13 The website form and the public demo (Implemented · Tested; Phase 14)
+
+Both are off unless switched on, and both are designed on the assumption that they will be abused.
+
+**The website form** (`POST /public/enquiries`, 05 §7) is the one write an anonymous person can
+make. The request only stores the enquiry and answers with a reference; the worker later turns it
+into a lead and a draft quote at list price, under a permission (`enquiry.capture`) that reaches
+two tools and nothing else. Uncertain matches wait for a sales rep. No model reads the text.
+Issuing, discounting and accepting the quote stay with people.
+
+**The public demo** (05 §8) gives each visitor a throw-away `guest` account with one click and
+restores the sample data on a schedule. Three walls, each with its own tests (`test_demo.py`):
+
+| Wall | What it stops |
+|---|---|
+| Route list (`app/demo/access.py`), checked on the route's full template | A guest reaching anything not listed, including routes added later |
+| The `guest` column of §14.3 | Approvals, payments, credit notes, fulfilment, master data, audit and enquiry reads |
+| `GuestSafeExecutor` (`app/demo/sandbox.py`) | Typed text reaching records other visitors read: every text argument is classified, the replaced ones are swapped for fixed stand-ins before anything is hashed or stored; another visitor's records and those from real enquiries are off limits |
+
+The reset deletes business records, so it needs two independent facts: demo mode on, and a marker
+row that only the database owner can write and that is written only while the database is empty.
+Switching demo mode on in a real install therefore makes start-up fail instead of wiping it. Model
+runs by guests are capped per address and per day (a run's cost is bounded, so a run count bounds
+the money).
+
+## 14.14 Interview questions for this chapter
 
 1. *How do you stop an LLM from issuing an unauthorized refund?* It cannot: it has no credentials
    and no approval tool. Its output is a proposal validated against a schema and a candidate list.

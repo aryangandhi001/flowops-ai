@@ -73,7 +73,7 @@ packages = ["app"]
 "backend/migrations/versions/*.py" = ["E501"]
 
 # Static security scan (`make scan`, and the "security" job in CI). Every other finding must be
-# fixed or carry an inline "# nosec <test>" with its reason. .bandit-baseline.json holds the six
+# fixed or carry an inline "# nosec <test>" with its reason. .bandit-baseline.json holds the eight
 # known findings in files whose bytes are part of the benchmark's template fingerprint (a comment
 # there would make published results look like they came from another database).
 [tool.bandit]

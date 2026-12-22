@@ -46,6 +46,14 @@ class MessageResponse(BaseModel):
     detail: str
 
 
+class DemoInfo(BaseModel):
+    """The public demo's schedule: anyone may enter as a guest (``POST /auth/guest``), and
+    everything visitors did is deleted at ``resets_at``."""
+
+    resets_at: dt.datetime
+    reset_hours: int
+
+
 class AuthConfig(BaseModel):
     """What the sign-in page should offer. ``dev_login`` is false in production."""
 
@@ -55,6 +63,7 @@ class AuthConfig(BaseModel):
     payout_mode: str = "simulated"   # "manual" in production: finance records bank payouts
     business_date: dt.date | None = None   # today on the server's business clock (IST)
     password_reset: bool = False           # "Forgot your password?" by email (SMTP configured)
+    demo: DemoInfo | None = None           # set only on a public demo (FLOWOPS_DEMO_MODE)
 
 
 class UserRead(BaseModel):

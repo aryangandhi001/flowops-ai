@@ -27,6 +27,7 @@ from app.models import (
     CreditNote,
     Customer,
     DomainEvent,
+    Enquiry,
     Escalation,
     Invoice,
     Lead,
@@ -133,6 +134,15 @@ def make_lead(s: Session, **o: Any) -> Lead:
         o["company_id"] = make_company(s).id
     return _add(s, Lead(**{"product_id": product(s).id, "source": "test",  # type: ignore[no-any-return]
                            "created_by": user_id(s, "sales.rep1@flowops.local")} | o))
+
+
+def make_enquiry(s: Session, **o: Any) -> Enquiry:
+    n = unique()
+    return _add(s, Enquiry(**{
+        "reference": f"ENQ-TEST-{n:04d}"[:13], "contact_name": "Leela Fernandes",
+        "company_name": f"Enquiry Co {n}", "email": f"visitor{n}@enquiry.example",
+        "message": "", "product_id": product(s).id, "quantity": 1,
+        "received_at": dt.datetime.now(dt.UTC)} | o))
 
 
 def make_opportunity(s: Session, **o: Any) -> Opportunity:

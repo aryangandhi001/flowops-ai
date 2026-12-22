@@ -85,9 +85,41 @@ def handle_payment_recorded(d: "OutboxDispatcher", session: Session, event: Doma
     return HandlerOutcome(flagged.succeeded and escalated.succeeded, decision.reason)
 
 
+# What the queue entry says about a held enquiry. The visitor's words stay in the enquiry itself.
+HELD = {
+    "possible_duplicate": "its company resembles one you already have",
+    "existing_company": "it names an existing company, but the sender is not known there",
+    "known_contact": "its sender is already a contact of another company",
+    "company_unclear": "its company name could not be read",
+    "open_lead": "this company already has an open lead or deal for the product",
+    "product_unavailable": "the product is no longer active",
+    "below_minimum_score": "it scored below the minimum for a lead",
+}
+HELD_AS = {"company_unclear": "missing_information", "product_unavailable": "missing_information",
+           "below_minimum_score": "low_confidence"}
+
+
+def handle_enquiry_received(d: "OutboxDispatcher", session: Session, event: DomainEvent,
+                            run: WorkflowRun) -> HandlerOutcome:
+    """A website enquiry becomes a lead and a draft quote, or a case for the sales team."""
+    reference = event.payload["reference"]
+    out = d.call(session, run, "prepare_enquiry", {"reference": reference})
+    if not out.succeeded or out.result is None:
+        return HandlerOutcome(False, out.detail or "")
+    reason = out.result["review_reason"]
+    if out.result["status"] != "needs_review":
+        return HandlerOutcome(True, f"{reference}: {out.result['status']}")
+    held = d.call(session, run, "escalate_case", {
+        "entity_type": "enquiry", "entity_id": reference,
+        "reason_code": HELD_AS.get(reason, "possible_duplicate"), "assigned_role": "sales_rep",
+        "summary": f"Website enquiry {reference} waits for you: {HELD[reason]}."})
+    return HandlerOutcome(held.succeeded, held.detail or f"{reference}: held ({reason})")
+
+
 DEFAULT_HANDLERS: dict[str, EventHandler] = {
     "order.created": handle_order_created,
     "payment.recorded": handle_payment_recorded,
+    "enquiry.received": handle_enquiry_received,
 }
 
 

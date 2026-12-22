@@ -41,6 +41,8 @@ class User(IdPk, Timestamps, Base):
         CheckConstraint("token_version >= 0", name="token_version_nonnegative"),
         CheckConstraint("role <> 'system' OR password_hash IS NULL",
                         name="system_has_no_password"),
+        CheckConstraint("role <> 'guest' OR password_hash IS NULL",
+                        name="guest_has_no_password"),
         CheckConstraint("mfa_enabled_at IS NULL OR mfa_nonce IS NOT NULL",
                         name="mfa_enabled_has_nonce"),
     )

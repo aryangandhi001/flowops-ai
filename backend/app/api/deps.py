@@ -20,8 +20,9 @@ from app.core.errors import (
     PasswordChangeRequiredError,
     UnauthenticatedError,
 )
-from app.core.security import Permission, decode_access_token, has_permission
+from app.core.security import Permission, Role, decode_access_token, has_permission
 from app.database.session import get_engine, make_session_factory
+from app.demo.access import check_guest_route, route_template
 from app.models import User
 
 _bearer = HTTPBearer(auto_error=False)   # we raise our own 401 in problem+json form
@@ -86,6 +87,13 @@ def get_current_user(
     user = session.get(User, user_id)
     if user is None or not user.is_active or user.token_version != token_version:
         raise UnauthenticatedError("user is unknown or inactive, or the token was revoked")
+    if user.role == Role.GUEST:
+        # A visitor of the public demo: only while it runs, and only on the listed routes.
+        if not settings.demo_mode:
+            raise UnauthenticatedError("the public demo is closed")
+        local = str(getattr(request.scope.get("route"), "path_format", ""))
+        check_guest_route(request.method, route_template(request.scope["path"], local))
+        return user
     # One gate at a time: a temporary password is replaced first, then MFA is set up. (Applying
     # both at once deadlocked new approver accounts: each gate refused the other's route.)
     if user.must_change_password:

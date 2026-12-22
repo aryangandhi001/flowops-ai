@@ -55,6 +55,17 @@ export function relativeTime(iso: string | null | undefined, now: Date = new Dat
   return formatDate(iso);
 }
 
+/** "in 2 h 5 min", "in 40 min", "in under a minute": how long until a time (the demo's reset). */
+export function timeUntil(iso: string | null | undefined, now: Date = new Date()): string {
+  if (!iso) return "—";
+  const minutes = Math.floor((new Date(iso).getTime() - now.getTime()) / 60_000);
+  if (Number.isNaN(minutes)) return "—";
+  if (minutes < 1) return "in under a minute";
+  if (minutes < 60) return `in ${minutes} min`;
+  const rest = minutes % 60;
+  return `in ${Math.floor(minutes / 60)} h${rest ? ` ${rest} min` : ""}`;
+}
+
 export function initials(name: string | null | undefined): string {
   if (!name) return "?";
   const parts = name.trim().split(/\s+/);
@@ -70,6 +81,7 @@ const LABELS: Record<string, string> = {
   deterministic: "Rules (A)", flowops: "FlowOps (C)", basic_llm: "Basic LLM (B)", direct: "Form",
   sales_rep: "Sales rep", sales_manager: "Sales manager", support_agent: "Support agent",
   finance_analyst: "Finance analyst", finance_manager: "Finance manager", admin: "Admin", system: "System",
+  guest: "Demo guest",
   "refund.process": "Refund", "quote.discount": "Quote discount", "credit_note.issue": "Credit note",
   needs_clarification: "Needs clarification", awaiting_approval: "Awaiting approval",
   approval_required: "Approval required", policy_denied: "Policy denied", validation_failed: "Validation failed",

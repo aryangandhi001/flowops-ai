@@ -254,6 +254,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/guest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enter Demo
+         * @description Public demo only: one throw-away guest account per visitor (``app/demo/guests.py``).
+         *     Limited per IP with sign-in's budget, and for everyone together per hour.
+         */
+        post: operations["enter_demo_api_v1_auth_guest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -1064,6 +1085,120 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public Catalog
+         * @description The products the form offers: active ones, by code and name. No prices or stock.
+         */
+        get: operations["public_catalog_api_v1_public_catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/enquiries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Enquiry */
+        post: operations["create_enquiry_api_v1_public_enquiries_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/enquiries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Enquiries
+         * @description Website enquiries, with what the visitor typed: the sales team and admins only.
+         */
+        get: operations["list_enquiries_api_v1_sales_enquiries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/enquiries/{reference}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Enquiry */
+        get: operations["get_enquiry_api_v1_sales_enquiries__reference__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/enquiries/{reference}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Enquiry
+         * @description Settle an enquiry the system held: ``new_company``, ``existing_company`` or ``close``.
+         */
+        post: operations["decide_enquiry_api_v1_sales_enquiries__reference__decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/enquiries/{reference}/erase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Erase Enquiry
+         * @description Remove the visitor's details from an enquiry (admins; a DPDP request).
+         */
+        post: operations["erase_enquiry_api_v1_sales_enquiries__reference__erase_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sales/leads": {
         parameters: {
             query?: never;
@@ -1466,6 +1601,7 @@ export interface components {
         AuthConfig: {
             /** Business Date */
             business_date?: string | null;
+            demo?: components["schemas"]["DemoInfo"] | null;
             /** Dev Login */
             dev_login: boolean;
             /** Password Login */
@@ -1699,6 +1835,20 @@ export interface components {
             /** Subject */
             subject?: string | null;
         };
+        /**
+         * DemoInfo
+         * @description The public demo's schedule: anyone may enter as a guest (``POST /auth/guest``), and
+         *     everything visitors did is deleted at ``resets_at``.
+         */
+        DemoInfo: {
+            /** Reset Hours */
+            reset_hours: number;
+            /**
+             * Resets At
+             * Format: date-time
+             */
+            resets_at: string;
+        };
         /** DevTokenRequest */
         DevTokenRequest: {
             /** Email */
@@ -1742,6 +1892,94 @@ export interface components {
             tool: string;
             /** Tool Execution Id */
             tool_execution_id: number | null;
+        };
+        /** EnquiryCandidate */
+        EnquiryCandidate: {
+            /** Company Id */
+            company_id: number;
+            /** Customer Number */
+            customer_number: string | null;
+            /** Name */
+            name: string;
+        };
+        /** EnquiryDetail */
+        EnquiryDetail: {
+            /** Candidates */
+            candidates: components["schemas"]["EnquiryCandidate"][];
+            /** Cleared At */
+            cleared_at: string | null;
+            /** Company Id */
+            company_id: number | null;
+            /** Company Name */
+            company_name: string;
+            /** Contact Name */
+            contact_name: string;
+            /** Email */
+            email: string | null;
+            /** Id */
+            id: number;
+            /** Lead Id */
+            lead_id: number | null;
+            /** Message */
+            message: string;
+            /** Phone */
+            phone: string | null;
+            /** Product Name */
+            product_name: string;
+            /** Product Sku */
+            product_sku: string;
+            /** Quantity */
+            quantity: number;
+            /** Quote Number */
+            quote_number: string | null;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            /** Reference */
+            reference: string;
+            /** Review Reason */
+            review_reason: string | null;
+            /** Status */
+            status: string;
+        };
+        /**
+         * EnquiryRow
+         * @description A website enquiry as the sales team sees it (``enquiry.read``).
+         */
+        EnquiryRow: {
+            /** Cleared At */
+            cleared_at: string | null;
+            /** Company Id */
+            company_id: number | null;
+            /** Company Name */
+            company_name: string;
+            /** Contact Name */
+            contact_name: string;
+            /** Id */
+            id: number;
+            /** Lead Id */
+            lead_id: number | null;
+            /** Product Name */
+            product_name: string;
+            /** Product Sku */
+            product_sku: string;
+            /** Quantity */
+            quantity: number;
+            /** Quote Number */
+            quote_number: string | null;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            /** Reference */
+            reference: string;
+            /** Review Reason */
+            review_reason: string | null;
+            /** Status */
+            status: string;
         };
         /** EraseContactRequest */
         EraseContactRequest: {
@@ -2172,6 +2410,13 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** Page[EnquiryRow] */
+        Page_EnquiryRow_: {
+            /** Items */
+            items: components["schemas"]["EnquiryRow"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /** Page[EscalationRow] */
         Page_EscalationRow_: {
             /** Items */
@@ -2298,6 +2543,69 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** PublicCatalog */
+        PublicCatalog: {
+            /** Items */
+            items: components["schemas"]["PublicProduct"][];
+            /**
+             * Max Quantity
+             * @default 10000
+             */
+            max_quantity: number;
+        };
+        /**
+         * PublicEnquiry
+         * @description What the form sends. Lengths and characters are checked after cleaning, and an unknown
+         *     field is refused, so a caller cannot reach a server-side option.
+         */
+        PublicEnquiry: {
+            /** Company */
+            company: string;
+            /** Email */
+            email: string;
+            /**
+             * Homepage
+             * @default
+             */
+            homepage: string;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /** Name */
+            name: string;
+            /** Phone */
+            phone?: string | null;
+            /** Product Sku */
+            product_sku: string;
+            /** Quantity */
+            quantity: number;
+        };
+        /** PublicEnquiryReceipt */
+        PublicEnquiryReceipt: {
+            /** Message */
+            message: string;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            /** Reference */
+            reference: string;
+            /**
+             * Status
+             * @constant
+             */
+            status: "received";
+        };
+        /** PublicProduct */
+        PublicProduct: {
+            /** Name */
+            name: string;
+            /** Sku */
+            sku: string;
         };
         /** QuoteDetail */
         QuoteDetail: {
@@ -2577,7 +2885,7 @@ export interface components {
          * Role
          * @enum {string}
          */
-        Role: "sales_rep" | "sales_manager" | "support_agent" | "finance_analyst" | "finance_manager" | "admin" | "system";
+        Role: "sales_rep" | "sales_manager" | "support_agent" | "finance_analyst" | "finance_manager" | "admin" | "system" | "guest";
         /** RunApprovalView */
         RunApprovalView: {
             /** Action Type */
@@ -3337,6 +3645,33 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    enter_demo_api_v1_auth_guest_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenResponse"];
+                };
+            };
+            /** @description The demo is full for this hour; see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -4936,6 +5271,209 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectActionResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    public_catalog_api_v1_public_catalog_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicCatalog"];
+                };
+            };
+        };
+    };
+    create_enquiry_api_v1_public_enquiries_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A fresh UUID per submission: a retry with the same key and body returns the first answer instead of a second enquiry. */
+                "idempotency-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicEnquiry"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicEnquiryReceipt"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too many enquiries; see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_enquiries_api_v1_sales_enquiries_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+                /** @description text search */
+                q?: string | null;
+                status?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_EnquiryRow_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_enquiry_api_v1_sales_enquiries__reference__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reference: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnquiryDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_enquiry_api_v1_sales_enquiries__reference__decision_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reference: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectActionResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    erase_enquiry_api_v1_sales_enquiries__reference__erase_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reference: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
         responses: {
             /** @description Successful Response */
             201: {

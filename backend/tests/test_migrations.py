@@ -18,23 +18,23 @@ from sqlalchemy import Engine, create_engine, inspect, text
 from app.core.config import Settings
 from app.database.base import Base
 
-SCRATCH_DB = "flowops_migration_scratch"
-
 
 @pytest.fixture
 def scratch_engine(settings: Settings) -> Iterator[Engine]:
+    # Named after the test database, so two checkouts testing at once do not drop each other's.
+    scratch_db = f"{settings.db_test_name}_scratch"
     admin_url = settings.database_url(role="owner").set(database="postgres")
     admin = create_engine(admin_url, isolation_level="AUTOCOMMIT")
     with admin.connect() as conn:
-        conn.execute(text(f"DROP DATABASE IF EXISTS {SCRATCH_DB} WITH (FORCE)"))
-        conn.execute(text(f"CREATE DATABASE {SCRATCH_DB}"))
-    engine = create_engine(settings.database_url(role="owner").set(database=SCRATCH_DB))
+        conn.execute(text(f"DROP DATABASE IF EXISTS {scratch_db} WITH (FORCE)"))
+        conn.execute(text(f"CREATE DATABASE {scratch_db}"))
+    engine = create_engine(settings.database_url(role="owner").set(database=scratch_db))
     try:
         yield engine
     finally:
         engine.dispose()
         with admin.connect() as conn:
-            conn.execute(text(f"DROP DATABASE IF EXISTS {SCRATCH_DB} WITH (FORCE)"))
+            conn.execute(text(f"DROP DATABASE IF EXISTS {scratch_db} WITH (FORCE)"))
         admin.dispose()
 
 
@@ -65,7 +65,8 @@ def _user_objects(engine: Engine) -> dict[str, set[str]]:
 def test_upgrade_downgrade_upgrade(scratch_engine: Engine) -> None:
     _run(scratch_engine, "upgrade", "head")
     after_first = _user_objects(scratch_engine)
-    assert len(after_first["r"]) == 36   # 29 business + 0004 limits, 0005, 0006 (2), 0007 (2), 0008
+    # 29 business + 0004 limits, 0005, 0006 (2), 0007 (2), 0008, 0011 enquiries, 0012 demo marker
+    assert len(after_first["r"]) == 38
 
     _run(scratch_engine, "downgrade", "base")
     leftovers = {k: v for k, v in _user_objects(scratch_engine).items() if v}

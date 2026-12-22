@@ -27,7 +27,8 @@ def _has(db: Session, relation: str, privilege: str) -> bool:
 
 def test_app_role_has_no_delete_or_truncate_anywhere(db: Session) -> None:
     tables = _relations(db, "r")
-    assert len(tables) == 36   # incl. 0004-0008 (limits, payouts, emails, resets, health, MFA)
+    assert len(tables) == 38   # incl. 0004-0012 (limits, payouts, email, health, MFA, enquiries,
+    #                            the demo marker)
     for privilege in ("DELETE", "TRUNCATE"):
         allowed = [t for t in tables if _has(db, t, privilege)]
         assert not allowed, f"app role has {privilege} on {allowed}"

@@ -180,6 +180,28 @@ Qualification score (deterministic, 0–100): company resolved (20), contact ide
 product identified (20), quantity stated (20), budget stated and ≥ 70% of list value
 (20). The weights are configuration, and they are deliberately simple and explainable.
 
+### 3.1a Website enquiry (Phase 14)
+
+```mermaid
+stateDiagram-v2
+  [*] --> received : record_enquiry (public form)
+  [*] --> quarantined : record_enquiry, hidden field filled in
+  received --> quote_drafted : prepare_enquiry (worker, system)
+  received --> needs_review : prepare_enquiry holds it
+  needs_review --> quote_drafted : decide_enquiry (person)
+  needs_review --> closed : decide_enquiry (person)
+  quarantined --> quote_drafted : decide_enquiry (person)
+  quarantined --> needs_review : decide_enquiry, still unclear
+  quarantined --> closed : decide_enquiry (person)
+  quote_drafted --> closed : decide_enquiry (person)
+  closed --> [*]
+```
+
+The system can only draft or hold. It holds, with a reason and a case in the sales queue, whenever
+the company is not certain: an existing name from a sender not known there, a look-alike name, a
+contact of another company, an unreadable name, an open lead or deal for the same product, an
+inactive product, or a score below the minimum. It never disqualifies.
+
 ### 3.2 Opportunity and Quote
 
 ```mermaid

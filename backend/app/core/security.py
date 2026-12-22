@@ -9,6 +9,7 @@ token is informational only, so a demoted user loses permissions immediately, wi
 for their token to expire.
 """
 
+from dataclasses import dataclass
 from datetime import timedelta
 from enum import StrEnum
 from typing import Any
@@ -28,6 +29,12 @@ class Role(StrEnum):
     FINANCE_MANAGER = "finance_manager"
     ADMIN = "admin"
     SYSTEM = "system"
+    GUEST = "guest"            # a visitor of a public demo (app/demo); never assignable
+
+
+# People who work here: an account can be given one of these, and a case can be routed to one.
+STAFF_ROLES = frozenset({Role.SALES_REP, Role.SALES_MANAGER, Role.SUPPORT_AGENT,
+                         Role.FINANCE_ANALYST, Role.FINANCE_MANAGER, Role.ADMIN})
 
 
 class Permission(StrEnum):
@@ -64,6 +71,9 @@ class Permission(StrEnum):
     CATALOG_MANAGE = "catalog.manage"
     CUSTOMER_MANAGE = "customer.manage"
     CUSTOMER_CREDIT = "customer.credit"
+    ENQUIRY_CAPTURE = "enquiry.capture"      # store a website enquiry, draft its quote (system)
+    ENQUIRY_READ = "enquiry.read"
+    ENQUIRY_DECIDE = "enquiry.decide"        # settle an enquiry the system held for a person
     AUDIT_READ = "audit.read"
     POLICY_MANAGE = "policy.manage"
     USER_MANAGE = "user.manage"
@@ -74,7 +84,7 @@ P = Permission
 _SALES_REP = {
     P.SALES_READ, P.LEAD_CREATE, P.LEAD_QUALIFY, P.OPPORTUNITY_CREATE, P.QUOTE_CREATE,
     P.QUOTE_ACCEPT, P.ORDERS_READ, P.SUPPORT_READ, P.ESCALATION_CREATE, P.ESCALATION_ACKNOWLEDGE,
-    P.CUSTOMER_MANAGE,
+    P.CUSTOMER_MANAGE, P.ENQUIRY_READ, P.ENQUIRY_DECIDE,
 }
 _FINANCE_ANALYST = {
     P.SALES_READ, P.ORDERS_READ, P.SUPPORT_READ, P.REFUND_REQUEST, P.REFUND_PROCESS,
@@ -106,10 +116,23 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
         P.SALES_READ, P.ORDERS_READ, P.SUPPORT_READ, P.FINANCE_READ, P.LOGISTICS_SIMULATE,
         P.ESCALATION_ACKNOWLEDGE, P.ESCALATION_RESOLVE, P.AUDIT_READ, P.POLICY_MANAGE,
         P.USER_MANAGE, P.CATALOG_MANAGE, P.CUSTOMER_MANAGE, P.CUSTOMER_CREDIT, P.ORDER_FULFIL,
+        P.ENQUIRY_READ,
     }),
+    # Deliberately without lead.create or quote.create: quote.create also allows *issuing* a
+    # quote, which stays a human decision. enquiry.capture reaches only the two intake tools.
     Role.SYSTEM: frozenset({
         P.ORDERS_READ, P.ORDER_CANCEL, P.REFUND_PROCESS, P.FINANCE_READ, P.INVOICE_GENERATE,
         P.PAYMENT_ALLOCATE, P.PAYMENT_FLAG, P.LOGISTICS_SIMULATE, P.ESCALATION_CREATE,
+        P.ENQUIRY_CAPTURE,
+    }),
+    # A visitor can start work in every department but never finishes anything that needs a second
+    # person or moves money: no approvals, payments, credit notes, fulfilment or master data.
+    # A second wall limits guests to listed routes and tools (app/demo/access.py, sandbox.py).
+    Role.GUEST: frozenset({
+        P.SALES_READ, P.LEAD_CREATE, P.LEAD_QUALIFY, P.OPPORTUNITY_CREATE, P.QUOTE_CREATE,
+        P.QUOTE_ACCEPT, P.ORDERS_READ, P.SUPPORT_READ, P.TICKET_CREATE, P.TICKET_UPDATE,
+        P.TICKET_RESOLVE, P.REPLACEMENT_CREATE, P.REFUND_REQUEST, P.REFUND_PROCESS,
+        P.FINANCE_READ, P.ESCALATION_CREATE,
     }),
 }
 
@@ -121,11 +144,15 @@ def has_permission(role: Role, permission: Permission) -> bool:
 # --- Access tokens (JWT, HS256) ---------------------------------------------------------------
 
 def create_access_token(*, user_id: int, email: str, role: Role, settings: Settings,
-                        clock: Clock, token_version: int = 0) -> str:
+                        clock: Clock, token_version: int = 0,
+                        ttl: timedelta | None = None) -> str:
     """Sign an access token. ``tv`` must equal the user's ``token_version`` when the token is used;
     bumping that column (password change or reset, sign-out, deactivation) revokes every older
-    token at once."""
+    token at once. ``ttl`` shortens the configured lifetime (demo guests)."""
     now = clock.now()
+    lifetime = timedelta(minutes=settings.jwt_ttl_minutes)
+    if ttl is not None:
+        lifetime = min(lifetime, ttl)
     claims: dict[str, Any] = {
         "sub": str(user_id),
         "email": email,
@@ -133,15 +160,28 @@ def create_access_token(*, user_id: int, email: str, role: Role, settings: Setti
         "tv": token_version,
         "iss": settings.jwt_issuer,
         "iat": int(now.timestamp()),
-        "exp": int((now + timedelta(minutes=settings.jwt_ttl_minutes)).timestamp()),
+        "exp": int((now + lifetime).timestamp()),
     }
     return jwt.encode(claims, settings.jwt_secret.get_secret_value(),
                       algorithm=settings.jwt_algorithm)
 
 
+@dataclass(frozen=True)
+class TokenClaims:
+    user_id: int
+    token_version: int
+    role: str          # as signed when the token was issued; see ``create_access_token``
+
+
 def decode_access_token(token: str, *, settings: Settings) -> tuple[int, int]:
     """Return ``(user id, token version)`` from a valid token; raise ``UnauthenticatedError``
     otherwise."""
+    claims = read_access_token(token, settings=settings)
+    return claims.user_id, claims.token_version
+
+
+def read_access_token(token: str, *, settings: Settings) -> TokenClaims:
+    """Every claim we use. ``role`` is for the rate limiter only; it never authorizes anything."""
     try:
         claims = jwt.decode(
             token,
@@ -152,7 +192,7 @@ def decode_access_token(token: str, *, settings: Settings) -> tuple[int, int]:
         )
         if claims.get("typ") == MFA_TICKET_TYPE:     # a sign-in ticket is not a session
             raise UnauthenticatedError("invalid or expired token")
-        return int(claims["sub"]), int(claims["tv"])
+        return TokenClaims(int(claims["sub"]), int(claims["tv"]), str(claims.get("role", "")))
     except (jwt.PyJWTError, ValueError, TypeError) as exc:
         raise UnauthenticatedError("invalid or expired token") from exc
 
