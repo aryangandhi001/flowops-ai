@@ -30,6 +30,7 @@ authentication and authorization.
 | POST | `/auth/logout` | → 204 | Revokes every token of the user (all devices). |
 | POST | `/auth/dev-token` | `{email}` → `{access_token, user}` | Development sign-in (no password). Returns 404 when `FLOWOPS_ENV=prod` (available in `dev` and `test`). |
 | GET | `/me` | Current user, role, permissions, `must_change_password` | While `must_change_password` is true, every other route answers `403 PASSWORD_CHANGE_REQUIRED`. |
+| POST | `/auth/guest` | → `201 {access_token, expires_in, user}` | Public demo only (Phase 14, `FLOWOPS_DEMO_MODE`; 404 otherwise). A new throw-away `guest` account; the token expires at the next scheduled reset, which deletes the account. `429` when the hourly total of new guests is reached (and sign-in's per-IP limit), `503` when the database was never marked as a demo. `GET /auth/config` then carries `demo: {resets_at, reset_hours}`. A guest reaches only the routes listed in `app/demo/access.py` (others: `403` "this is not part of the public demo"); a guest's `basic_llm`/`flowops` runs answer `429` once the AI cap is reached (05 §8). |
 
 ### 2.1a Admin: users (`user.manage`, admins only)
 | Method | Path | Purpose |

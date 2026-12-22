@@ -70,6 +70,19 @@ x-app-env: &app-env
   FLOWOPS_LLM_MODEL: ${FLOWOPS_LLM_MODEL:-}
   FLOWOPS_LLM_BASE_URL: ${FLOWOPS_LLM_BASE_URL:-}
   FLOWOPS_LLM_API_KEY: ${FLOWOPS_LLM_API_KEY:-}
+  # The website enquiry form (RUNBOOK "Public demo and website form"): off unless set to true.
+  FLOWOPS_PUBLIC_ENQUIRIES_ENABLED: ${FLOWOPS_PUBLIC_ENQUIRIES_ENABLED:-false}
+  FLOWOPS_PUBLIC_CORS_ORIGINS: ${FLOWOPS_PUBLIC_CORS_ORIGINS:-}
+  FLOWOPS_PUBLIC_ENQUIRIES_PER_HOUR: ${FLOWOPS_PUBLIC_ENQUIRIES_PER_HOUR:-5}
+  FLOWOPS_PUBLIC_ENQUIRIES_PER_DAY: ${FLOWOPS_PUBLIC_ENQUIRIES_PER_DAY:-100}
+  # Public demo: one-click guests and scheduled resets that DELETE what visitors did. Only for a
+  # server of its own: the start-up step refuses a database that already holds records.
+  FLOWOPS_DEMO_MODE: ${FLOWOPS_DEMO_MODE:-false}
+  FLOWOPS_DEMO_RESET_HOURS: ${FLOWOPS_DEMO_RESET_HOURS:-6}
+  FLOWOPS_DEMO_GUESTS_PER_HOUR: ${FLOWOPS_DEMO_GUESTS_PER_HOUR:-200}
+  FLOWOPS_DEMO_WRITES_PER_HOUR: ${FLOWOPS_DEMO_WRITES_PER_HOUR:-120}
+  FLOWOPS_DEMO_AI_RUNS_PER_DAY: ${FLOWOPS_DEMO_AI_RUNS_PER_DAY:-100}
+  FLOWOPS_DEMO_AI_RUNS_PER_HOUR: ${FLOWOPS_DEMO_AI_RUNS_PER_HOUR:-10}
 
 services:
   db:
@@ -94,7 +107,8 @@ services:
       timeout: 3s
       retries: 30
 
-  migrate:          # one-shot on every start: schema, checkpoint tables, business policies only
+  migrate:          # one-shot on every start: schema, checkpoint tables, business policies only,
+                    # then the demo marker (marks an empty database in demo mode, else removes it)
     build: { context: .., dockerfile: backend/Dockerfile }
     image: flowops-backend:prod
     environment: *app-env
@@ -102,7 +116,8 @@ services:
     command: >-
       sh -c "alembic upgrade head
       && cd backend && python -m app.workflows.config_c.checkpoint --setup
-      && python -m app.seed --policies-only"
+      && python -m app.seed --policies-only
+      && python -m app.demo sync"
     networks: [internal]
     depends_on:
       db: { condition: service_healthy }

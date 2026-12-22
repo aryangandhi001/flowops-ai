@@ -301,10 +301,12 @@ omitted from the lists.
 - **Purpose:** Human actors and the single `system` principal used by event handlers.
 - **PK:** `id`. **FKs:** none.
 - **Key columns:** `email`, `display_name`, `role` (`sales_rep`, `sales_manager`,
-  `support_agent`, `finance_analyst`, `finance_manager`, `admin`, `system`), `is_active`.
-- **Constraints:** `email` unique and lowercase (`CHECK (email = lower(email))`); role CHECK.
+  `support_agent`, `finance_analyst`, `finance_manager`, `admin`, `system`, `guest`), `is_active`.
+- **Constraints:** `email` unique and lowercase (`CHECK (email = lower(email))`); role CHECK;
+  `system` and `guest` never have a password (0012).
 - **Indexes:** unique(`email`).
-- **Lifecycle:** Seeded; deactivated, never deleted (audit rows reference them).
+- **Lifecycle:** Seeded; deactivated, never deleted (audit rows reference them). Exception: the
+  throw-away `guest` accounts of a public demo (Phase 14), deleted by the scheduled reset.
 - **Used by:** all workflows (actor identity, RBAC), approvals (requester/approver).
 - **Simplification:** one role per user. Real systems use role sets; documented limitation.
 
@@ -369,6 +371,15 @@ omitted from the lists.
 - **Lifecycle:** see state machines §3.1a. The personal columns are cleared by retention, by
   erasing the contact, or by `erase_enquiry` on request.
 - **Used by:** Sales.
+
+#### `demo_install` (Phase 14, migration 0012)
+- **Purpose:** The marker of a public demo database. One row (`name = 'demo'`) when, and only when,
+  the database was marked while it held no business records (`python -m app.demo sync`). The
+  scheduled reset, which deletes business records, refuses to run without it.
+- **PK:** `name`. **Key columns:** `marked_at`, `last_reset_at`, `resets`.
+- **Privileges:** the application role may read it, never insert or update it (only the owner
+  writes it), so nothing reachable through the API can turn a database into a demo.
+- **Used by:** the worker (is a reset due?), `app/demo/reset.py`. See 05 §8.
 
 #### `opportunities`
 - **Purpose:** A qualified lead being actively sold.
