@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ClipboardCheck, ScrollText, ShieldCheck } from "lucide-react";
+import { CirclePlay, ClipboardCheck, ScrollText, ShieldCheck } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
@@ -8,6 +8,7 @@ import { useAuth } from "../auth";
 import { ErrorAlert } from "../components/errors";
 import { Field } from "../components/forms";
 import { Button } from "../components/ui";
+import { timeUntil } from "../lib/format";
 import { MfaCodeStep } from "./Mfa";
 
 // Seeded demo accounts for development sign-in only; the API refuses it in production.
@@ -43,14 +44,29 @@ export function AuthFrame({ children }: { children: ReactNode }) {
   );
 }
 
+/** The public demo's way in: a guest account for this visit, deleted at the next reset. */
+function DemoEntry({ resetsAt, busy, error, onEnter }: { resetsAt: string; busy: boolean; error: unknown; onEnter: () => void }) {
+  return (
+    <section className="demo-entry" aria-labelledby="demo-entry-title">
+      <h2 id="demo-entry-title">Try FlowOps without an account</h2>
+      <p>Explore the sample company as a guest: start sales, support and finance work and watch every step get checked. Approvals and payments stay with staff.</p>
+      {error !== null && <div style={{ marginBottom: 12 }}><ErrorAlert error={error} /></div>}
+      <Button icon={CirclePlay} loading={busy} onClick={onEnter} style={{ width: "100%", height: 42 }}>{busy ? "Opening the demo…" : "Enter the demo"}</Button>
+      <p className="small muted">The sample data is restored {timeUntil(resetsAt)}; what visitors do is deleted then. Please don't type personal details.</p>
+    </section>
+  );
+}
+
 export function Login() {
-  const { login, devLogin, mfa } = useAuth();
+  const { login, devLogin, enterDemo, mfa } = useAuth();
   const config = useQuery({ queryKey: ["auth-config"], queryFn: () => api.get<AuthConfig>("/auth/config") });
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [devEmail, setDevEmail] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  const [entering, setEntering] = useState(false);
+  const [demoError, setDemoError] = useState<unknown>(null);
   const [expired, setExpired] = useState(false);
 
   useEffect(() => {
@@ -60,26 +76,32 @@ export function Login() {
     }
   }, []);
 
-  async function run(action: () => Promise<void>) {
-    setBusy(true);
-    setError(null);
+  async function run(action: () => Promise<void>, setLoading = setBusy, setFailure = setError) {
+    setLoading(true);
+    setFailure(null);
     try {
       await action();
     } catch (err) {
-      setError(err);
+      setFailure(err);
     } finally {
-      setBusy(false);
+      setLoading(false);
     }
   }
 
   if (mfa) return <AuthFrame><MfaCodeStep /></AuthFrame>;
   return (
     <AuthFrame>
+      {config.data?.demo && (
+        <>
+          <DemoEntry resetsAt={config.data.demo.resets_at} busy={entering} error={demoError} onEnter={() => void run(enterDemo, setEntering, setDemoError)} />
+          <div className="auth-divider">or sign in as staff</div>
+        </>
+      )}
       <h1>Sign in</h1>
       <p className="intro">Welcome back. Use the email and password your administrator gave you.</p>
       {expired && (
         <div className="alert info" role="status" style={{ marginBottom: 16 }}>
-          <div><div className="alert-title">Your session ended</div><div className="alert-text">For your security, please sign in again.</div></div>
+          <div><div className="alert-title">Your session ended</div><div className="alert-text">{config.data?.demo ? "Demo sessions end when the sample data is restored. Enter again for a fresh start, or sign in." : "For your security, please sign in again."}</div></div>
         </div>
       )}
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); void run(() => login(email.trim(), password)); }} aria-label="Sign in" className="stack">

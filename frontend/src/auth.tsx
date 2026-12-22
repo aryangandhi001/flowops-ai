@@ -19,6 +19,8 @@ type Auth = {
   acceptSession: (issued: TokenResponse) => void;
   /** Development only: seeded user without a password (404 in production). */
   devLogin: (email: string) => Promise<void>;
+  /** Public demo only: a new throw-away guest account, valid until the next reset (404 otherwise). */
+  enterDemo: () => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
 };
@@ -88,6 +90,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [accept],
   );
 
+  const enterDemo = useCallback(
+    async () => accept(await api.post<TokenResponse>("/auth/guest")),
+    [accept],
+  );
+
   const changePassword = useCallback(
     async (currentPassword: string, newPassword: string) =>
       accept(
@@ -111,7 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, unavailable, login, mfa, verifyMfa, cancelMfa, acceptSession: accept, devLogin, changePassword, logout }}>
+    <AuthContext.Provider value={{ user, loading, unavailable, login, mfa, verifyMfa, cancelMfa, acceptSession: accept, devLogin, enterDemo, changePassword, logout }}>
       {children}
     </AuthContext.Provider>
   );
