@@ -1,10 +1,8 @@
 stateDiagram-v2
-  [*] --> unmatched : record_payment
-  unmatched --> partially_allocated : allocate part
-  unmatched --> allocated : allocate all
-  partially_allocated --> allocated : allocate remainder
-  unmatched --> flagged_duplicate : suspected duplicate
-  unmatched --> needs_review : ambiguous match
-  needs_review --> partially_allocated : human allocates
-  needs_review --> allocated : human allocates
-  flagged_duplicate --> needs_review : human reviews
+  state "Reconciliation status" as RS {
+    [*] --> unreconciled
+    unreconciled --> reconciled : allocations equal amount_paid and payments unambiguous
+    unreconciled --> needs_review : ambiguous match or suspected duplicate
+    needs_review --> reconciled : human resolves
+    reconciled --> needs_review : new conflicting evidence
+  }

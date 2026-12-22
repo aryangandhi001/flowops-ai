@@ -1,6 +1,6 @@
-*Generated from the PostgreSQL 16.15 catalogs of the migrated test database (Alembic revision `0010`) by `scripts/handbook/generate_reference.py`. Do not edit by hand.*
+*Generated from the PostgreSQL 16.15 catalogs of the migrated test database (Alembic revision `0012`) by `scripts/handbook/generate_reference.py`. Do not edit by hand.*
 
-**Totals:** 36 tables · 119 CHECK constraints · extensions: `pg_trgm` 1.6, `vector` 0.7.4.
+**Totals:** 38 tables · 125 CHECK constraints · extensions: `pg_trgm` 1.6, `vector` 0.7.4.
 
 Constraint names follow one convention (`backend/app/database/base.py`): `pk_<table>`, `fk_<table>_<column>`, `uq_<table>_<columns>`, `ck_<table>_<rule>`, `ix_<table>_<columns>`. Tests assert these names, so a test can only pass when the *intended* constraint fires.
 
@@ -38,12 +38,13 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 
 - `uq_users_email`: `(email)`
 
-**CHECK constraints** (6)
+**CHECK constraints** (7)
 
 - `ck_users_email_lowercase`: `email = lower(email)`
 - `ck_users_failed_logins_nonnegative`: `failed_logins >= 0`
+- `ck_users_guest_has_no_password`: `(role <> 'guest') OR (password_hash IS NULL)`
 - `ck_users_mfa_enabled_has_nonce`: `(mfa_enabled_at IS NULL) OR (mfa_nonce IS NOT NULL)`
-- `ck_users_role`: `role IN ('sales_rep', 'sales_manager', 'support_agent', 'finance_analyst', 'finance_manager', 'admin', 'system')`
+- `ck_users_role`: `role IN ('sales_rep', 'sales_manager', 'support_agent', 'finance_analyst', 'finance_manager', 'admin', 'system', 'guest')`
 - `ck_users_system_has_no_password`: `(role <> 'system') OR (password_hash IS NULL)`
 - `ck_users_token_version_nonnegative`: `token_version >= 0`
 
@@ -817,7 +818,7 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 - `ck_approval_requests_executed_has_timestamp`: `(status <> 'executed') OR (executed_at IS NOT NULL)`
 - `ck_approval_requests_not_self_approved`: `decided_by_user_id <> requested_by_user_id`
 - `ck_approval_requests_payload_hash_sha256`: `payload_hash ~ '^[0-9a-f]{64}$'`
-- `ck_approval_requests_required_role`: `required_role IN ('sales_rep', 'sales_manager', 'support_agent', 'finance_analyst', 'finance_manager', 'admin', 'system')`
+- `ck_approval_requests_required_role`: `required_role IN ('sales_rep', 'sales_manager', 'support_agent', 'finance_analyst', 'finance_manager', 'admin', 'system', 'guest')`
 - `ck_approval_requests_status`: `status IN ('pending', 'approved', 'rejected', 'expired', 'executed', 'cancelled')`
 
 **Indexes** (5, excluding those backing PK/unique constraints)
@@ -893,7 +894,7 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 
 **CHECK constraints** (4)
 
-- `ck_escalations_assigned_role`: `assigned_role IN ('sales_rep', 'sales_manager', 'support_agent', 'finance_analyst', 'finance_manager', 'admin', 'system')`
+- `ck_escalations_assigned_role`: `assigned_role IN ('sales_rep', 'sales_manager', 'support_agent', 'finance_analyst', 'finance_manager', 'admin', 'system', 'guest')`
 - `ck_escalations_reason_code`: `reason_code IN ('ambiguous_match', 'missing_information', 'possible_duplicate', 'suspected_duplicate_payment', 'low_confidence', 'llm_output_invalid', 'llm_unavailable', 'tool_failure', 'retry_exhausted', 'verification_failed', 'suspicious_input', 'event_dead_lettered', 'payout_overdue')`
 - `ck_escalations_resolved_has_resolver`: `(status <> 'resolved') OR ((resolved_by IS NOT NULL) AND (resolved_at IS NOT NULL))`
 - `ck_escalations_status`: `status IN ('open', 'acknowledged', 'resolved')`
@@ -1243,6 +1244,76 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 ## Other tables
 
 
+### `demo_install`
+
+| Column | Type | Null | Default / generation |
+|---|---|:-:|---|
+| `name` | varchar(20) |  |  |
+| `marked_at` | timestamptz |  |  |
+| `last_reset_at` | timestamptz |  |  |
+| `resets` | integer |  | `0` |
+
+**Primary key** (1)
+
+- `pk_demo_install`: `(name)`
+
+### `enquiries`
+
+| Column | Type | Null | Default / generation |
+|---|---|:-:|---|
+| `id` | bigint |  | identity (always) |
+| `reference` | varchar(13) |  |  |
+| `contact_name` | varchar(160) |  |  |
+| `company_name` | varchar(200) |  |  |
+| `email` | varchar(254) | yes |  |
+| `phone` | varchar(32) | yes |  |
+| `message` | varchar(2000) |  |  |
+| `product_id` | bigint |  |  |
+| `quantity` | integer |  |  |
+| `status` | varchar(13) |  |  |
+| `review_reason` | varchar(19) | yes |  |
+| `hide_identity` | boolean |  | `false` |
+| `company_id` | bigint | yes |  |
+| `lead_id` | bigint | yes |  |
+| `quote_id` | bigint | yes |  |
+| `received_at` | timestamptz |  |  |
+| `cleared_at` | timestamptz | yes |  |
+| `created_at` | timestamptz |  | `now()` |
+| `updated_at` | timestamptz |  | `now()` |
+| `version` | integer |  | `1` |
+
+**Primary key** (1)
+
+- `pk_enquiries`: `(id)`
+
+**Foreign keys** (4)
+
+- `fk_enquiries_company_id_companies`: `(company_id) REFERENCES companies(id)`
+- `fk_enquiries_lead_id_leads`: `(lead_id) REFERENCES leads(id)`
+- `fk_enquiries_product_id_products`: `(product_id) REFERENCES products(id)`
+- `fk_enquiries_quote_id_quotes`: `(quote_id) REFERENCES quotes(id)`
+
+**Unique constraints** (1)
+
+- `uq_enquiries_reference`: `(reference)`
+
+**CHECK constraints** (5)
+
+- `ck_enquiries_email_lowercase`: `email = lower(email)`
+- `ck_enquiries_quantity_positive`: `quantity > 0`
+- `ck_enquiries_review_has_reason`: `(status <> 'needs_review') OR (review_reason IS NOT NULL)`
+- `ck_enquiries_review_reason`: `review_reason IN ('possible_duplicate', 'existing_company', 'known_contact', 'company_unclear', 'open_lead', 'product_unavailable', 'below_minimum_score')`
+- `ck_enquiries_status`: `status IN ('received', 'quote_drafted', 'needs_review', 'quarantined', 'closed')`
+
+**Indexes** (6, excluding those backing PK/unique constraints)
+
+- `ix_enquiries_company_id`: `enquiries USING btree (company_id)`
+- `ix_enquiries_email`: `enquiries USING btree (email)`
+- `ix_enquiries_lead_id`: `enquiries USING btree (lead_id)`
+- `ix_enquiries_product_id`: `enquiries USING btree (product_id)`
+- `ix_enquiries_quote_id`: `enquiries USING btree (quote_id)`
+- `ix_enquiries_status`: `enquiries USING btree (status)`
+
 ### `mfa_recovery_codes`
 
 | Column | Type | Null | Default / generation |
@@ -1475,7 +1546,9 @@ BEGIN
 | `contacts` | ✔ | ✔ | ✔ | — | — |
 | `credit_notes` | ✔ | ✔ | ✔ | — | — |
 | `customers` | ✔ | ✔ | ✔ | — | — |
+| `demo_install` | ✔ | — | — | — | — |
 | `domain_events` | ✔ | ✔ | ✔ | — | — |
+| `enquiries` | ✔ | ✔ | ✔ | — | — |
 | `escalations` | ✔ | ✔ | ✔ | — | — |
 | `invoice_balances` | ✔ | — | — | — | — |
 | `invoices` | ✔ | ✔ | ✔ | — | — |

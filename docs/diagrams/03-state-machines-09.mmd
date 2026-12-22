@@ -1,8 +1,8 @@
 stateDiagram-v2
-  state "Reconciliation status" as RS {
-    [*] --> unreconciled
-    unreconciled --> reconciled : allocations equal amount_paid and payments unambiguous
-    unreconciled --> needs_review : ambiguous match or suspected duplicate
-    needs_review --> reconciled : human resolves
-    reconciled --> needs_review : new conflicting evidence
+  state "Payment status" as PS {
+    [*] --> issued : generate_invoice
+    issued --> partially_paid : allocation, outstanding > 0
+    issued --> paid : allocation or credit, outstanding = 0
+    partially_paid --> paid : allocation or credit, outstanding = 0
+    issued --> void : voided (only if nothing paid)
   }

@@ -1,8 +1,12 @@
 stateDiagram-v2
-  state Opportunity {
-    [*] --> prospecting
-    prospecting --> quoted : first quote created
-    quoted --> won : quote accepted
-    quoted --> lost : marked lost
-    prospecting --> lost
-  }
+  [*] --> received : record_enquiry (public form)
+  [*] --> quarantined : record_enquiry, hidden field filled in
+  received --> quote_drafted : prepare_enquiry (worker, system)
+  received --> needs_review : prepare_enquiry holds it
+  needs_review --> quote_drafted : decide_enquiry (person)
+  needs_review --> closed : decide_enquiry (person)
+  quarantined --> quote_drafted : decide_enquiry (person)
+  quarantined --> needs_review : decide_enquiry, still unclear
+  quarantined --> closed : decide_enquiry (person)
+  quote_drafted --> closed : decide_enquiry (person)
+  closed --> [*]

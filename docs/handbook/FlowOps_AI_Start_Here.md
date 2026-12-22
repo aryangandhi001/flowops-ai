@@ -1,6 +1,6 @@
 # FlowOps AI — Start Here
 
-*What matters, in what order: read this before the handbook · built 2026-12-08*
+*What matters, in what order: read this before the handbook · built 2026-12-22*
 
 # How to use this guide
 
@@ -367,8 +367,8 @@ cited. A bug found during a held-out run was declared before it was fixed. (§12
   held-out runs: C 87.6 %, A 76.9 %, B 23.4 %.
 - Do not say C beats B "with any model". Two small models of one family were measured: the 3B,
   and a 7B in a later pre-registered check where the gap stayed 65 points (§12.17).
-- Do not oversell the authentication: email + password (scrypt, lockout, revocation, rate limits),
-  tested, but no MFA or single sign-on.
+- Do not oversell the authentication: email + password (scrypt, lockout, revocation, rate limits)
+  and two-step sign-in for admins and approvers, tested, but no single sign-on.
 - Do not call the audit log tamper-proof. It is tamper-evident.
 - Do not claim production operation or scaling experience: the production stack is verified in
   CI, not yet run with real traffic.
@@ -483,5 +483,5 @@ Every section marked ★ in the handbook, in order. Generated from `docs/handboo
 | 20.5 | What not to claim |
 | 20.6 | Difficult follow-ups to prepare |
 
-100 sections are ★ must know, 136 ☆ good to know, 28 ▫ reference.
+100 sections are ★ must know, 137 ☆ good to know, 28 ▫ reference.
 

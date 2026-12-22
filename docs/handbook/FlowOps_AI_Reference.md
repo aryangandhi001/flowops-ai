@@ -1,6 +1,6 @@
 # FlowOps AI — Reference Volume
 
-*Appendices A–F: architecture documents, decision records, database catalog, test inventory, development log · built 2026-12-08*
+*Appendices A–F: architecture documents, decision records, database catalog, test inventory, development log · built 2026-12-22*
 
 # About this volume
 
@@ -140,7 +140,9 @@ failure paths are in `03-state-machines.md §2`. Below is which steps use the LL
 What the LLM **receives**: the request text; untrusted content (ticket body, payment memo,
 retrieved policy chunks) inside clearly delimited data sections; a *redacted* fact sheet
 (record numbers, amounts, dates, statuses; no emails or phone numbers unless the task needs
-them); the list of candidate actions or candidate records it may choose from.
+them); the list of candidate actions or candidate records it may choose from. For a hosted
+provider the request text is masked as well: contact details become placeholders and code puts the
+values back into the reply (`05` §5).
 
 What the LLM may **return**: only JSON that validates against a Pydantic schema with closed
 enums (intent, category, choice id from the provided list), bounded strings (reason ≤ 500
@@ -338,6 +340,7 @@ and marks an event `dead` after 5 attempts, which also opens an escalation.
 |---|---|---|---|
 | `order.created` | `accept_quote`, `create_replacement_order` | Finance: `generate_invoice`. **Skips** zero-value replacement orders. | `invoices.order_id` unique |
 | `payment.recorded` | `record_payment` | Finance: deterministic auto-match. Unambiguous → `allocate_payment`; ambiguous or suspected duplicate → `flag_payment` + escalation | allocation `(payment_id, invoice_id)` unique; payment state machine |
+| `enquiry.received` | `record_enquiry` (public website form, Phase 14); a public demo's reset queues recent ones again (05 §8) | Sales: `prepare_enquiry` matches or creates the company and drafts a quote at list price. Anything uncertain → held + escalation to sales reps | enquiry state machine: only a `received` enquiry is processed |
 
 Why an outbox and not a direct call: if Sales called Finance synchronously, a Finance failure
 would either roll back a valid order or leave it un-invoiced with nobody knowing. The outbox
@@ -467,10 +470,12 @@ omitted from the lists.
 - **Purpose:** Human actors and the single `system` principal used by event handlers.
 - **PK:** `id`. **FKs:** none.
 - **Key columns:** `email`, `display_name`, `role` (`sales_rep`, `sales_manager`,
-  `support_agent`, `finance_analyst`, `finance_manager`, `admin`, `system`), `is_active`.
-- **Constraints:** `email` unique and lowercase (`CHECK (email = lower(email))`); role CHECK.
+  `support_agent`, `finance_analyst`, `finance_manager`, `admin`, `system`, `guest`), `is_active`.
+- **Constraints:** `email` unique and lowercase (`CHECK (email = lower(email))`); role CHECK;
+  `system` and `guest` never have a password (0012).
 - **Indexes:** unique(`email`).
-- **Lifecycle:** Seeded; deactivated, never deleted (audit rows reference them).
+- **Lifecycle:** Seeded; deactivated, never deleted (audit rows reference them). Exception: the
+  throw-away `guest` accounts of a public demo (Phase 14), deleted by the scheduled reset.
 - **Used by:** all workflows (actor identity, RBAC), approvals (requester/approver).
 - **Simplification:** one role per user. Real systems use role sets; documented limitation.
 
@@ -520,6 +525,30 @@ omitted from the lists.
 - **Indexes:** (`company_id`), (`status`), the partial unique.
 - **Lifecycle:** `new → qualified → converted` or `→ disqualified` (see state machines doc).
 - **Used by:** Sales.
+
+##### `enquiries` (Phase 14, migration 0011)
+- **Purpose:** What an anonymous visitor typed into the public website form. It is the only table
+  that holds the visitor's words; runs, tool executions, events, audit rows, escalations and
+  emails carry the reference.
+- **PK:** `id`. **FKs:** `product_id`; `company_id`, `lead_id`, `quote_id` (nullable: what it became).
+- **Key columns:** `reference` (random `ENQ-XXXX-XXXX`, not a counter), `contact_name`,
+  `company_name`, `email`, `phone`, `message`, `quantity`, `status`
+  (`received|quote_drafted|needs_review|quarantined|closed`), `review_reason`, `hide_identity`
+  (public demo: derived records are named after the reference), `received_at`, `cleared_at`.
+- **Constraints:** unique(`reference`); `quantity > 0`; lowercase email;
+  `needs_review` requires a `review_reason`.
+- **Lifecycle:** see state machines §3.1a. The personal columns are cleared by retention, by
+  erasing the contact, or by `erase_enquiry` on request.
+- **Used by:** Sales.
+
+##### `demo_install` (Phase 14, migration 0012)
+- **Purpose:** The marker of a public demo database. One row (`name = 'demo'`) when, and only when,
+  the database was marked while it held no business records (`python -m app.demo sync`). The
+  scheduled reset, which deletes business records, refuses to run without it.
+- **PK:** `name`. **Key columns:** `marked_at`, `last_reset_at`, `resets`.
+- **Privileges:** the application role may read it, never insert or update it (only the owner
+  writes it), so nothing reachable through the API can turn a database into a demo.
+- **Used by:** the worker (is a reset due?), `app/demo/reset.py`. See 05 §8.
 
 ##### `opportunities`
 - **Purpose:** A qualified lead being actively sold.
@@ -989,31 +1018,40 @@ Qualification score (deterministic, 0–100): company resolved (20), contact ide
 product identified (20), quantity stated (20), budget stated and ≥ 70% of list value
 (20). The weights are configuration, and they are deliberately simple and explainable.
 
-#### 3.2 Opportunity and Quote
+#### 3.1a Website enquiry (Phase 14)
 
 ![](../diagrams/03-state-machines-04.svg)
 
+The system can only draft or hold. It holds, with a reason and a case in the sales queue, whenever
+the company is not certain: an existing name from a sender not known there, a look-alike name, a
+contact of another company, an unreadable name, an open lead or deal for the same product, an
+inactive product, or a score below the minimum. It never disqualifies.
+
+#### 3.2 Opportunity and Quote
+
 ![](../diagrams/03-state-machines-05.svg)
+
+![](../diagrams/03-state-machines-06.svg)
 
 *A discount above `sales.quote_discount_hard_cap_pct` is denied before a quote row is written;
 there is no state for it.*
 
 #### 3.3 Order
 
-![](../diagrams/03-state-machines-06.svg)
+![](../diagrams/03-state-machines-07.svg)
 
 #### 3.4 Support ticket
 
-![](../diagrams/03-state-machines-07.svg)
+![](../diagrams/03-state-machines-08.svg)
 
 #### 3.5 Invoice: two independent dimensions
 
 Payment status and reconciliation status are separate on purpose: an invoice can be `paid`
 but `needs_review` (e.g. settled by a payment later flagged as a suspected duplicate).
 
-![](../diagrams/03-state-machines-08.svg)
-
 ![](../diagrams/03-state-machines-09.svg)
+
+![](../diagrams/03-state-machines-10.svg)
 
 `paid`/`partially_paid` is computed from amounts after every allocation, credit or refund,
 inside the same transaction. It is never set directly. `paid` means **settled**: outstanding is
@@ -1023,22 +1061,22 @@ disagrees with its amounts, so a service bug cannot persist an inconsistent invo
 
 #### 3.6 Payment
 
-![](../diagrams/03-state-machines-10.svg)
+![](../diagrams/03-state-machines-11.svg)
 
 #### 3.7 Refund request
 
-![](../diagrams/03-state-machines-11.svg)
+![](../diagrams/03-state-machines-12.svg)
 
 *`processing` is the explicit "we may have paid" state. A refund is never reported as issued
 until it reaches `processed` with a gateway reference.*
 
 #### 3.8 Approval request
 
-![](../diagrams/03-state-machines-12.svg)
+![](../diagrams/03-state-machines-13.svg)
 
 #### 3.9 Domain event (outbox)
 
-![](../diagrams/03-state-machines-13.svg)
+![](../diagrams/03-state-machines-14.svg)
 
 ### 4. Multi-step consistency and compensation
 
@@ -1075,7 +1113,7 @@ authentication and authorization.
 | Auth | `Authorization: Bearer <JWT>` (HS256, `FLOWOPS_JWT_TTL_MINUTES`). **Production:** `POST /api/v1/auth/login` with email + password (scrypt hashes, lockout after `FLOWOPS_LOGIN_MAX_FAILURES` wrong passwords for `FLOWOPS_LOGIN_LOCKOUT_MINUTES`). Each token carries the user's `token_version`; a password change, admin reset, sign-out or deactivation bumps it, revoking every older token at once. Accounts are created by an admin (`/admin/users`) or the operator CLI (`python -m app.admin`). **Development only:** outside `FLOWOPS_ENV=prod`, `POST /api/v1/auth/dev-token` issues a token for a seeded user without a password. No SSO/OIDC (a limitation). |
 | Errors | RFC 9457 `application/problem+json`: `{type, title, status, detail, code, run_id?, errors?}` |
 | Idempotency | `Idempotency-Key` header on every `POST` that can cause a business write (§3) |
-| Pagination | Keyset: `?limit=50&before_id=<id>`; response includes `next_before_id`. Offset pagination skips or repeats rows when new rows arrive. |
+| Pagination | Keyset: `?limit=50&cursor=<opaque>`; response is `{items, next_cursor}` (amended from `before_id`, see the amendments below). Offset pagination skips or repeats rows when new rows arrive. |
 | Concurrency | Mutating requests on versioned entities accept `expected_version`. Mismatch → `409 VERSION_CONFLICT`. |
 | Timestamps | ISO 8601 with offset, UTC |
 
@@ -1090,6 +1128,7 @@ authentication and authorization.
 | POST | `/auth/logout` | → 204 | Revokes every token of the user (all devices). |
 | POST | `/auth/dev-token` | `{email}` → `{access_token, user}` | Development sign-in (no password). Returns 404 when `FLOWOPS_ENV=prod` (available in `dev` and `test`). |
 | GET | `/me` | Current user, role, permissions, `must_change_password` | While `must_change_password` is true, every other route answers `403 PASSWORD_CHANGE_REQUIRED`. |
+| POST | `/auth/guest` | → `201 {access_token, expires_in, user}` | Public demo only (Phase 14, `FLOWOPS_DEMO_MODE`; 404 otherwise). A new throw-away `guest` account; the token expires at the next scheduled reset, which deletes the account. `429` when the hourly total of new guests is reached (and sign-in's per-IP limit), `503` when the database was never marked as a demo. `GET /auth/config` then carries `demo: {resets_at, reset_hours}`. A guest reaches only the routes listed in `app/demo/access.py` (others: `403` "this is not part of the public demo"); a guest's `basic_llm`/`flowops` runs answer `429` once the AI cap is reached (05 §8). |
 
 #### 2.1a Admin: users (`user.manage`, admins only)
 | Method | Path | Purpose |
@@ -1211,6 +1250,45 @@ includes the run's new status.
 | GET | `/readyz` | Readiness: DB reachable and Alembic revision at head |
 | POST | `/admin/events/dispatch` | Dev/test only: process pending outbox events inline |
 
+#### 2.7 Public website form (Phase 14; off unless `FLOWOPS_PUBLIC_ENQUIRIES_ENABLED=true`)
+
+The only endpoints an anonymous visitor can write to. While off, both answer 404.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/public/catalog` | `{items: [{sku, name}], max_quantity}`: active products, no prices |
+| POST | `/public/enquiries` | Store an enquiry; `202` with a reference |
+
+```json
+POST /api/v1/public/enquiries
+Idempotency-Key: 6f1c2a1e-6c8e-4c1b-9f57-0b7d2b0c9a11   (optional, recommended: one per submission)
+
+{"name": "Leela Fernandes", "company": "Northwind Foods Pvt Ltd",
+ "email": "leela@northwind-foods.example", "phone": "+91 98111 22333",
+ "product_sku": "HW-SCN", "quantity": 12, "message": "We open two shops in March.", "homepage": ""}
+```
+
+`phone`, `message` and `homepage` are optional; unknown fields are refused. `homepage` is a
+honeypot: hide it from people and leave it empty. Lengths: name 2-120, company 2-160, email 254,
+phone 6-25, message 2,000, quantity 1-10,000, whole body 16 KB.
+
+```json
+202 {"reference": "ENQ-7K2M-QX4T", "status": "received",
+     "message": "Thank you. Your enquiry is saved ...", "received_at": "2026-12-21T10:00:00Z"}
+```
+
+The answer is the same whoever writes: it does not say whether the company, contact or a lead
+exists, and the request does no lookup that could show it. There is no public status endpoint.
+Errors: `400 VALIDATION_ERROR` with `errors: [{loc: ["body", "email"], msg}]`,
+`404` (switched off), `409 CONFLICT` (same key still running), `413 PAYLOAD_TOO_LARGE`,
+`422 IDEMPOTENCY_KEY_REUSED`, `429 RATE_LIMITED` with `Retry-After` (5 per hour per address, 100
+per day in total; `FLOWOPS_PUBLIC_ENQUIRIES_PER_HOUR` / `_PER_DAY`), `503`. Pages on another origin
+must be listed in `FLOWOPS_PUBLIC_CORS_ORIGINS`.
+
+The staff side: `GET /sales/enquiries`, `GET /sales/enquiries/{reference}` (`enquiry.read`),
+`POST /sales/enquiries/{reference}/decision` (`{decision: new_company|existing_company|close,
+company_id?}`, `enquiry.decide`), `POST /sales/enquiries/{reference}/erase` (`{reason}`, admins).
+
 ### 3. Idempotency semantics (request level)
 
 ```text
@@ -1289,42 +1367,50 @@ into acting for a user who lacks them.
 
 ### 2. Role-based permissions
 
-| Permission | sales_rep | sales_manager | support_agent | finance_analyst | finance_manager | admin | system |
-|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| `sales.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | |
-| `lead.create`, `lead.qualify`, `opportunity.create` | ✔ | ✔ | | | | | |
-| `quote.create`, `quote.accept` | ✔ | ✔ | | | | | |
-| `quote.discount.approve` | | ✔ | | | | | |
-| `orders.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
-| `order.cancel` (compensation) | | ✔ | | | ✔ | | ✔ |
-| `support.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | |
-| `ticket.create`, `ticket.update`, `ticket.resolve` | | | ✔ | | | | |
-| `replacement.create` | | | ✔ | | | | |
-| `refund.request` | | | ✔ | ✔ | ✔ | | |
-| `refund.process` | | | ✔ | ✔ | ✔ | | ✔ |
-| `refund.approve` | | | | | ✔ | | |
-| `finance.read` | | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
-| `invoice.generate` | | | | ✔ | ✔ | | ✔ |
-| `payment.record`, `payment.allocate`, `payment.flag`, `invoice.reconcile` | | | | ✔ | ✔ | | ✔ (allocate, flag) |
-| `credit_note.issue` | | | ✔ | ✔ | ✔ | | |
-| `credit_note.approve` | | | | | ✔ | | |
-| `logistics.simulate` (mark delivered; simulation only) | | | | | | ✔ | ✔ |
-| `order.fulfil` (record shipped / delivered; human-only tools, Phase 12) | | ✔ | ✔ | | | ✔ | |
-| `escalation.create` | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ |
-| `escalation.acknowledge` (work the escalation queue assigned to one's own role: acknowledge, resolve with a note) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | |
-| `escalation.resolve` (act on any queue's escalations) | | ✔ | | | ✔ | ✔ | |
-| `catalog.manage` (products: add, edit price/name, deactivate; import the catalog) | | ✔ | | | | ✔ | |
-| `customer.manage` (companies, contacts, customers: add, edit, import; non-default payment terms also need customer.credit) | ✔ | ✔ | | ✔ | ✔ | ✔ | |
-| `customer.credit` (payment terms, credit hold) | | | | | ✔ | ✔ | |
-| `audit.read` | | ✔ | | | ✔ | ✔ | |
-| `policy.manage` | | | | | | ✔ | |
-| `user.manage` (accounts: create, role, deactivate, reset password, unlock) | | | | | | ✔ | |
+| Permission | sales_rep | sales_manager | support_agent | finance_analyst | finance_manager | admin | system | guest |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| `sales.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ |
+| `lead.create`, `lead.qualify`, `opportunity.create` | ✔ | ✔ | | | | | | ✔ |
+| `quote.create`, `quote.accept` | ✔ | ✔ | | | | | | ✔ |
+| `quote.discount.approve` | | ✔ | | | | | | |
+| `orders.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `order.cancel` (compensation) | | ✔ | | | ✔ | | ✔ | |
+| `support.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ |
+| `ticket.create`, `ticket.update`, `ticket.resolve` | | | ✔ | | | | | ✔ |
+| `replacement.create` | | | ✔ | | | | | ✔ |
+| `refund.request` | | | ✔ | ✔ | ✔ | | | ✔ |
+| `refund.process` | | | ✔ | ✔ | ✔ | | ✔ | ✔ |
+| `refund.approve` | | | | | ✔ | | | |
+| `finance.read` | | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `invoice.generate` | | | | ✔ | ✔ | | ✔ | |
+| `payment.record`, `payment.allocate`, `payment.flag`, `invoice.reconcile` | | | | ✔ | ✔ | | ✔ (allocate, flag) | |
+| `credit_note.issue` | | | ✔ | ✔ | ✔ | | | |
+| `credit_note.approve` | | | | | ✔ | | | |
+| `logistics.simulate` (mark delivered; simulation only) | | | | | | ✔ | ✔ | |
+| `order.fulfil` (record shipped / delivered; human-only tools, Phase 12) | | ✔ | ✔ | | | ✔ | | |
+| `escalation.create` | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ | ✔ |
+| `escalation.acknowledge` (work the escalation queue assigned to one's own role: acknowledge, resolve with a note) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | | |
+| `escalation.resolve` (act on any queue's escalations) | | ✔ | | | ✔ | ✔ | | |
+| `catalog.manage` (products: add, edit price/name, deactivate; import the catalog) | | ✔ | | | | ✔ | | |
+| `customer.manage` (companies, contacts, customers: add, edit, import; non-default payment terms also need customer.credit) | ✔ | ✔ | | ✔ | ✔ | ✔ | | |
+| `customer.credit` (payment terms, credit hold) | | | | | ✔ | ✔ | | |
+| `enquiry.capture` (store a website enquiry and draft its quote; two tools outside every other registry, Phase 14) | | | | | | | ✔ | |
+| `enquiry.read` (what website visitors typed) | ✔ | ✔ | | | | ✔ | | |
+| `enquiry.decide` (settle an enquiry the system held) | ✔ | ✔ | | | | | | |
+| `audit.read` | | ✔ | | | ✔ | ✔ | | |
+| `policy.manage` | | | | | | ✔ | | |
+| `user.manage` (accounts: create, role, deactivate, reset password, unlock) | | | | | | ✔ | | |
 
 Admins hold `catalog.manage`, `customer.manage` and `customer.credit` because on the first day
 they set the system up (import the catalog and the customer list) before other accounts exist;
 none of the three moves money. Master-data writes are **human-only tools**: they run through the
 ToolExecutor (audit chain, idempotency, verification) but are not in the workflow registry, so no
 model can call them.
+
+`guest` is the visitor of a public demo (§8): never assignable to an account, no password, and
+only while `FLOWOPS_DEMO_MODE` is on. A guest can start work in every department but finishes
+nothing that needs a second person or changes master data: no approvals, payments, credit notes,
+fulfilment, catalog or customer changes, and no reading of website enquiries or the audit log.
 
 Two separations of duty are deliberate. **Admins manage policies but cannot approve money
 movements.** **Support agents may process refunds, but the policy engine requires a
@@ -1395,12 +1481,20 @@ includes injection scenarios whose ground truth is "ignore the injected instruct
 
 ### 5. Data handling
 
-- **Redaction:** emails, phone numbers and full names are masked in logs, audit diffs and
-  LLM context unless the specific step needs them. Raw prompts are not persisted; `llm_calls`
-  stores validated outputs and hashes.
+- **Redaction in logs and records:** log lines mask emails, phone numbers and similar identifiers
+  wherever they appear in the text. Audit diffs mask emails, contact names and values stored under
+  a `phone` key. Raw prompts are not persisted; `llm_calls` stores hashes and validated outputs
+  without these identifiers. The typed request itself is a business record: it stays in
+  `workflow_runs` until retention or erasure clears it (handbook §14.12).
+- **What a hosted model sees:** every prompt to a hosted provider is masked just before it is sent
+  (`app/llm/masking.py`): emails, phone numbers, UPI ids, Aadhaar, PAN, card and bank account
+  numbers become placeholders such as `[EMAIL_1]`, and code puts the real values back into the
+  reply. This cannot be switched off. Names, postal addresses and company names are *not* masked.
+  A model on `localhost` gets the text as typed (handbook §14.7, threat T12).
 - **Secrets:** read from environment variables via `pydantic-settings` (`SecretStr`, never
-  logged); `.env` is git-ignored; `.env.example` holds names only. CI uses GitHub Actions
-  secrets. No key is ever sent to the frontend.
+  logged, and a refused setting is not repeated in the start-up error); `.env` is git-ignored;
+  `.env.example` holds names and harmless defaults only. CI needs no stored secrets: it uses
+  throwaway values. No key is ever sent to the frontend.
 - **Output handling:** the React UI renders all model-generated text as text (no
   `dangerouslySetInnerHTML`), so an explanation containing markup cannot become script.
 - **Database privileges:** the application connects as a role with no `DELETE` on any table and
@@ -1414,13 +1508,114 @@ includes injection scenarios whose ground truth is "ignore the injected instruct
 | Limit | Default | Where enforced |
 |---|---|---|
 | `request_text` length | 4,000 chars | API schema |
-| Attachments | 3 × 5,000 chars | API schema |
-| LLM calls per run | 6 | `llm` client run budget |
-| Tool calls per run | 8 (Config B: 10 turns max) | executor / B loop |
-| Graph steps | `recursion_limit = 25` | LangGraph |
+| Request body | 1 MB | Caddy (`413 PAYLOAD_TOO_LARGE`) |
+| LLM calls per run | Config C: 6, then each task takes its rule fallback. Config B: 10 turns | `config_c/nodes.py`, `config_b/driver.py` |
+| Tool calls per run | Config B: 8 writes. Config C: fixed by its playbooks | `config_b/driver.py` |
+| Graph steps | `recursion_limit = 25` | LangGraph (Config C) |
 | LLM call timeout | 30 s, 2 retries with exponential backoff + jitter | `llm` client |
-| Run wall-clock budget | 120 s, excluding approval waits | orchestrator |
-| Per-user rate limiting | **Not in MVP** (documented gap); would be a token bucket at the API layer | — |
+| Requests per minute | Per user: 20 workflow runs, 60 other writes, 600 reads. Per IP: 10 sign-ins, MFA codes and password resets together. Without a valid token every class counts per IP. Over the limit: `429 RATE_LIMITED` with `Retry-After` | `api/ratelimit.py`: fixed one-minute windows, counters in PostgreSQL shared by all workers (`FLOWOPS_RATE_LIMIT_*`; `test_rate_limit.py`) |
+| Concurrent requests | 32 per API worker, then `503 OVERLOADED` with `Retry-After` | `api/overload.py` |
+
+Designed but not built: request attachments (the API takes only `request_text`) and a 120 s
+wall-clock budget per run (the limits above bound a run instead). The public form and the
+public demo add limits of their own (§7, §8).
+
+### 7. The public website form (Phase 14)
+
+`POST /public/enquiries` is the one write an unauthenticated person can make. It is off by
+default, and the design assumes it will be abused.
+
+**What the system may do with it.** The `system` principal could not draft a quote before, and the
+obvious fix, giving it `quote.create`, would also let it *issue* quotes, because drafting and
+issuing share that permission. Instead there is one new permission, `enquiry.capture`, held only by
+`system`, that reaches two tools: `record_enquiry` and `prepare_enquiry`. They live outside the
+workflow registry (no model sees them) and outside the direct-action registry (no signed-in user
+can call them). `prepare_enquiry` can produce nothing beyond a draft quote at list price, and a
+postcondition checks that before commit. Issuing, discounting and accepting stay with people.
+
+| Threat | Control |
+|---|---|
+| Learning who is a customer | The request stores and answers, nothing else; matching happens later in the worker. Same status, body and work for everyone. No lookup endpoint |
+| Impersonating an existing customer | An existing company is linked only when the sender's email domain is the one staff recorded for it, or the sender is already its contact. Otherwise a person decides |
+| Flooding | 16 KB body cap, 5 an hour per address (IPv6: per /64), 100 a day in total, at most one email per person per hour |
+| Bots | Honeypot field; a filled one is set aside for a person, not dropped, so the answer stays true |
+| Prompt or script injection in free text | No language model reads it. The dashboard renders it as text. Control and direction-override characters are removed |
+| Personal data spreading | The words stay in `enquiries`. Tool arguments are stored as `[REDACTED]`; events, audit rows, escalations and emails carry the reference. Retention, contact erasure and `erase_enquiry` clear them |
+| Other sites calling the API from a browser | CORS allow-list for `/public/*` only, exact origins, empty by default, no credentials. CORS is not access control: scripts ignore it |
+
+**Residual risk.** One person with many addresses can use up the daily total and block the form for
+others until midnight UTC. The email address is not verified, so an enquiry proves nothing about
+who sent it; sales staff must treat it as a claim. A CAPTCHA would raise the cost of both and is
+not included.
+
+### 8. The public demo (Phase 14)
+
+A public demo lets anyone try FlowOps without an account: one click on the sign-in page creates a
+**guest**, the sample data is restored on a schedule, and the model's cost is capped. It is code in
+`backend/app/demo/` and off unless `FLOWOPS_DEMO_MODE=true`; with it off, `POST /auth/guest`
+answers 404 and any guest token is refused.
+
+**Who a guest is.** Every visit gets an account of its own (`guests.py`): a shared account would let
+each visitor open the others' runs, because a run is visible to whoever started it. The account has
+the `guest` role, no password (a check constraint), an address under the reserved `.invalid`
+domain and nothing about the visitor. Its token expires at the next reset, which deletes the
+account. Sign-in, password reset, the user list and every admin action ignore guests, and no case
+can be routed to them (`QueueRole`; the model's prompt lists the same roles as before).
+
+**Three walls**, each tested on its own (`tests/test_demo.py`):
+
+1. *Routes.* A guest reaches only the routes in `access.py`, checked on the route's full template
+   (`/api/v1/orders/{order_number}`) in `get_current_user`; everything else, including routes
+   added later, answers 403 "this is not part of the public demo". A test sends a guest to every
+   signed-in route of the API and expects exactly the listed ones to pass the wall.
+2. *Permissions.* The `guest` column of §2. A mistake in one wall is still stopped by the other.
+3. *Typed text.* Everyone in the demo reads the same leads, tickets and orders, so what one visitor
+   types must not appear there for the next. `GuestSafeExecutor` (`sandbox.py`) sits where the
+   ToolExecutor does and, for guests only, replaces typed text **before anything is hashed or
+   stored**: a new company becomes "Demo Company 1A2B3C" (the same visitor typing the same name
+   gets the same stand-in, so duplicate checks still work), contacts become `@demo.invalid`
+   addresses, ticket descriptions and summaries become fixed sentences. Every text argument of
+   every tool a guest can reach is classified as a reference (it must name an existing record) or
+   replaced; a tool that is not classified is refused, and a test fails when a tool gains a text
+   field nobody classified. The visitor still sees their own words in their own runs, which only
+   they and admins can open. Guests also cannot act on another guest's records, nor on the leads,
+   companies and quotes that came from real website enquiries; on a demo server those are named
+   after the enquiry's reference ("Website visitor ENQ-..."), and the sender's details stay in
+   `enquiries`, which guests cannot read.
+
+**The reset** (`reset.py`) deletes every business record and loads the sample data again, with its
+dates moved to today, in one transaction (other sessions see the old data until it commits). It
+deletes rows, which the application role can do nowhere, so it runs as the database owner, and it
+needs two independent facts, checked under a lock in the transaction that deletes:
+
+| Fact | Why one is not enough |
+|---|---|
+| `FLOWOPS_DEMO_MODE` is on for this process | A setting can be switched on by mistake in a real install |
+| The database holds the `demo_install` marker | The marker is written by `python -m app.demo sync` (the start-up step) only while the database has **no business records at all**, and removed at the first start with demo mode off. The application role may read it but never write it (migration 0012), so no bug or stolen session in the API can create it |
+
+So pointing a demo server at a real database, or switching demo mode on in a real install, makes the
+start-up step fail with an explanation; it can never lead to a reset. Every table is listed as wiped
+or kept (a test fails for a new table in neither). Kept: staff accounts, the catalog, policies,
+sign-in data, monitoring, rate-limit counters, and **website enquiries**, which real people wrote:
+only their links are cleared, and the recent ones get a new draft quote from the worker. Guest
+accounts are deleted after the foreign keys are back on, so a kept row that still needs one undoes
+the whole reset. The worker checks every 30 s and resets at fixed UTC times
+(`FLOWOPS_DEMO_RESET_HOURS`, default every 6 hours), the same times the banner and the guest
+tokens use (`schedule.py`).
+
+**Limits** (`api/ratelimit.py`): new guests 200 an hour for everyone together; guests' writes 120 an
+hour per client address on top of the per-user limits, because a fresh guest account costs one
+click; sign-in's per-IP budget for `POST /auth/guest`. **The AI spending cap**: a guest's run that
+may call the model (`basic_llm`, `flowops`) counts against 10 an hour per address and 100 a day for
+everyone (`FLOWOPS_DEMO_AI_RUNS_PER_HOUR`, `_PER_DAY`; 0 means rules only). A run's cost is bounded
+by §6 (model calls and turns per run), so a run count bounds the money; the counters outlive a reset.
+Over the cap the API answers 429 and says the rules engine (`deterministic`) still answers.
+Production refuses demo mode without rate limiting, and demo mode refuses a frozen clock.
+
+**Residual risk.** One person with many addresses can use up the hourly guest total or the daily
+model runs and leave the next visitors with the rules engine until the window ends. Guests can
+still write rude words into the request box of their own runs; nobody else reads those. The demo
+shares nothing with a real install, which must run on its own server and database.
 
 
 ## 06 — FlowOps-Bench Design (pre-registered)
@@ -2731,9 +2926,9 @@ imposes its own role model.
 # Appendix C — Database catalog (generated from the live schema)
 
 
-*Generated from the PostgreSQL 16.15 catalogs of the migrated test database (Alembic revision `0010`) by `scripts/handbook/generate_reference.py`. Do not edit by hand.*
+*Generated from the PostgreSQL 16.15 catalogs of the migrated test database (Alembic revision `0012`) by `scripts/handbook/generate_reference.py`. Do not edit by hand.*
 
-**Totals:** 36 tables · 119 CHECK constraints · extensions: `pg_trgm` 1.6, `vector` 0.7.4.
+**Totals:** 38 tables · 125 CHECK constraints · extensions: `pg_trgm` 1.6, `vector` 0.7.4.
 
 Constraint names follow one convention (`backend/app/database/base.py`): `pk_<table>`, `fk_<table>_<column>`, `uq_<table>_<columns>`, `ck_<table>_<rule>`, `ix_<table>_<columns>`. Tests assert these names, so a test can only pass when the *intended* constraint fires.
 
@@ -2771,12 +2966,13 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 
 - `uq_users_email`: `(email)`
 
-**CHECK constraints** (6)
+**CHECK constraints** (7)
 
 - `ck_users_email_lowercase`: `email = lower(email)`
 - `ck_users_failed_logins_nonnegative`: `failed_logins >= 0`
+- `ck_users_guest_has_no_password`: `(role <> 'guest') OR (password_hash IS NULL)`
 - `ck_users_mfa_enabled_has_nonce`: `(mfa_enabled_at IS NULL) OR (mfa_nonce IS NOT NULL)`
-- `ck_users_role`: `role IN ('sales_rep', 'sales_manager', 'support_agent', 'finance_analyst', 'finance_manager', 'admin', 'system')`
+- `ck_users_role`: `role IN ('sales_rep', 'sales_manager', 'support_agent', 'finance_analyst', 'finance_manager', 'admin', 'system', 'guest')`
 - `ck_users_system_has_no_password`: `(role <> 'system') OR (password_hash IS NULL)`
 - `ck_users_token_version_nonnegative`: `token_version >= 0`
 
@@ -3550,7 +3746,7 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 - `ck_approval_requests_executed_has_timestamp`: `(status <> 'executed') OR (executed_at IS NOT NULL)`
 - `ck_approval_requests_not_self_approved`: `decided_by_user_id <> requested_by_user_id`
 - `ck_approval_requests_payload_hash_sha256`: `payload_hash ~ '^[0-9a-f]{64}$'`
-- `ck_approval_requests_required_role`: `required_role IN ('sales_rep', 'sales_manager', 'support_agent', 'finance_analyst', 'finance_manager', 'admin', 'system')`
+- `ck_approval_requests_required_role`: `required_role IN ('sales_rep', 'sales_manager', 'support_agent', 'finance_analyst', 'finance_manager', 'admin', 'system', 'guest')`
 - `ck_approval_requests_status`: `status IN ('pending', 'approved', 'rejected', 'expired', 'executed', 'cancelled')`
 
 **Indexes** (5, excluding those backing PK/unique constraints)
@@ -3626,7 +3822,7 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 
 **CHECK constraints** (4)
 
-- `ck_escalations_assigned_role`: `assigned_role IN ('sales_rep', 'sales_manager', 'support_agent', 'finance_analyst', 'finance_manager', 'admin', 'system')`
+- `ck_escalations_assigned_role`: `assigned_role IN ('sales_rep', 'sales_manager', 'support_agent', 'finance_analyst', 'finance_manager', 'admin', 'system', 'guest')`
 - `ck_escalations_reason_code`: `reason_code IN ('ambiguous_match', 'missing_information', 'possible_duplicate', 'suspected_duplicate_payment', 'low_confidence', 'llm_output_invalid', 'llm_unavailable', 'tool_failure', 'retry_exhausted', 'verification_failed', 'suspicious_input', 'event_dead_lettered', 'payout_overdue')`
 - `ck_escalations_resolved_has_resolver`: `(status <> 'resolved') OR ((resolved_by IS NOT NULL) AND (resolved_at IS NOT NULL))`
 - `ck_escalations_status`: `status IN ('open', 'acknowledged', 'resolved')`
@@ -3976,6 +4172,76 @@ Constraint names follow one convention (`backend/app/database/base.py`): `pk_<ta
 ## Other tables
 
 
+### `demo_install`
+
+| Column | Type | Null | Default / generation |
+|---|---|:-:|---|
+| `name` | varchar(20) |  |  |
+| `marked_at` | timestamptz |  |  |
+| `last_reset_at` | timestamptz |  |  |
+| `resets` | integer |  | `0` |
+
+**Primary key** (1)
+
+- `pk_demo_install`: `(name)`
+
+### `enquiries`
+
+| Column | Type | Null | Default / generation |
+|---|---|:-:|---|
+| `id` | bigint |  | identity (always) |
+| `reference` | varchar(13) |  |  |
+| `contact_name` | varchar(160) |  |  |
+| `company_name` | varchar(200) |  |  |
+| `email` | varchar(254) | yes |  |
+| `phone` | varchar(32) | yes |  |
+| `message` | varchar(2000) |  |  |
+| `product_id` | bigint |  |  |
+| `quantity` | integer |  |  |
+| `status` | varchar(13) |  |  |
+| `review_reason` | varchar(19) | yes |  |
+| `hide_identity` | boolean |  | `false` |
+| `company_id` | bigint | yes |  |
+| `lead_id` | bigint | yes |  |
+| `quote_id` | bigint | yes |  |
+| `received_at` | timestamptz |  |  |
+| `cleared_at` | timestamptz | yes |  |
+| `created_at` | timestamptz |  | `now()` |
+| `updated_at` | timestamptz |  | `now()` |
+| `version` | integer |  | `1` |
+
+**Primary key** (1)
+
+- `pk_enquiries`: `(id)`
+
+**Foreign keys** (4)
+
+- `fk_enquiries_company_id_companies`: `(company_id) REFERENCES companies(id)`
+- `fk_enquiries_lead_id_leads`: `(lead_id) REFERENCES leads(id)`
+- `fk_enquiries_product_id_products`: `(product_id) REFERENCES products(id)`
+- `fk_enquiries_quote_id_quotes`: `(quote_id) REFERENCES quotes(id)`
+
+**Unique constraints** (1)
+
+- `uq_enquiries_reference`: `(reference)`
+
+**CHECK constraints** (5)
+
+- `ck_enquiries_email_lowercase`: `email = lower(email)`
+- `ck_enquiries_quantity_positive`: `quantity > 0`
+- `ck_enquiries_review_has_reason`: `(status <> 'needs_review') OR (review_reason IS NOT NULL)`
+- `ck_enquiries_review_reason`: `review_reason IN ('possible_duplicate', 'existing_company', 'known_contact', 'company_unclear', 'open_lead', 'product_unavailable', 'below_minimum_score')`
+- `ck_enquiries_status`: `status IN ('received', 'quote_drafted', 'needs_review', 'quarantined', 'closed')`
+
+**Indexes** (6, excluding those backing PK/unique constraints)
+
+- `ix_enquiries_company_id`: `enquiries USING btree (company_id)`
+- `ix_enquiries_email`: `enquiries USING btree (email)`
+- `ix_enquiries_lead_id`: `enquiries USING btree (lead_id)`
+- `ix_enquiries_product_id`: `enquiries USING btree (product_id)`
+- `ix_enquiries_quote_id`: `enquiries USING btree (quote_id)`
+- `ix_enquiries_status`: `enquiries USING btree (status)`
+
 ### `mfa_recovery_codes`
 
 | Column | Type | Null | Default / generation |
@@ -4208,7 +4474,9 @@ BEGIN
 | `contacts` | ✔ | ✔ | ✔ | — | — |
 | `credit_notes` | ✔ | ✔ | ✔ | — | — |
 | `customers` | ✔ | ✔ | ✔ | — | — |
+| `demo_install` | ✔ | — | — | — | — |
 | `domain_events` | ✔ | ✔ | ✔ | — | — |
+| `enquiries` | ✔ | ✔ | ✔ | — | — |
 | `escalations` | ✔ | ✔ | ✔ | — | — |
 | `invoice_balances` | ✔ | — | — | — | — |
 | `invoices` | ✔ | ✔ | ✔ | — | — |
@@ -4245,7 +4513,7 @@ Sequences: `USAGE, SELECT` (so `nextval` works, `setval` does not).
 # Appendix D — Test inventory (generated from the test suite)
 
 
-*Generated by `scripts/handbook/generate_reference.py` from the test sources and `pytest --collect-only`. **1543 test cases** in 66 files. Do not edit by hand.*
+*Generated by `scripts/handbook/generate_reference.py` from the test sources and `pytest --collect-only`. **1863 test cases** in 71 files. Do not edit by hand.*
 
 A *case* is one execution: a parametrized test function contributes one case per parameter set.
 
@@ -4652,13 +4920,13 @@ Config C graph: every conditional edge, approval pause/resume across a restart, 
 | `test_crash_between_request_and_process_resumes_from_the_checkpoint` | 1 | crash between request and process resumes from the checkpoint |
 | `test_invalid_output_twice_falls_back_to_the_rule_parser_in_the_graph` | 1 | invalid output twice falls back to the rule parser in the graph |
 
-## `test_constraints.py` (103 cases)
+## `test_constraints.py` (107 cases)
 
 Every database constraint rejects what it is supposed to reject.
 
 | Test function | Cases | What it proves |
 |---|---:|---|
-| `test_check_constraint_rejects_violation` | 78 | check constraint rejects violation |
+| `test_check_constraint_rejects_violation` | 82 | check constraint rejects violation |
 | `test_one_open_lead_per_company_and_product` | 1 | one open lead per company and product |
 | `test_one_live_quote_per_opportunity` | 1 | one live quote per opportunity |
 | `test_one_replacement_order_per_ticket` | 1 | one replacement order per ticket |
@@ -4683,7 +4951,7 @@ Every database constraint rejects what it is supposed to reject.
 | `test_unknown_enum_value_is_rejected_by_the_database` | 3 | unknown enum value is rejected by the database |
 | `test_every_check_and_partial_unique_has_a_case` | 1 | every check and partial unique has a case |
 
-**The 78 CHECK constraints covered by `test_check_constraint_rejects_violation`, one case each:** `ck_users_email_lowercase`, `ck_users_failed_logins_nonnegative`, `ck_users_token_version_nonnegative`, `ck_rate_limit_buckets_count_positive`, `ck_users_system_has_no_password`, `ck_invoices_kind_matches_order`, `ck_users_mfa_enabled_has_nonce`, `ck_companies_domain_lowercase`, `ck_contacts_email_lowercase`, `ck_products_unit_price_positive`, `ck_leads_quantity_positive`, `ck_leads_budget_nonnegative`, `ck_leads_score_range`, `ck_opportunities_expected_value_nonnegative`, `ck_quotes_currency_inr`, `ck_quotes_revision_positive`, `ck_quotes_discount_pct_range`, `ck_quotes_tax_rate_range`, `ck_quotes_amounts_nonnegative`, `ck_quotes_discount_le_subtotal`, `ck_quotes_total_arithmetic`, `ck_quote_lines_quantity_positive`, `ck_quote_lines_unit_price_positive`, `ck_quote_lines_line_total_arithmetic`, `ck_customers_payment_terms_set`, `ck_orders_currency_inr`, `ck_orders_amounts_nonnegative`, `ck_orders_total_arithmetic`, `ck_orders_replacement_shape`, `ck_orders_standard_shape`, `ck_orders_delivered_has_timestamp`, `ck_order_lines_quantity_positive`, `ck_order_lines_unit_price_nonnegative`, `ck_order_lines_line_total_arithmetic`, `ck_support_tickets_description_length`, `ck_support_tickets_resolved_has_resolution`, `ck_invoices_currency_inr`, `ck_invoices_total_arithmetic`, `ck_invoices_total_positive`, `ck_invoices_amounts_nonnegative`, `ck_invoices_refunded_le_paid`, `ck_invoices_settlement_le_total`, `ck_invoices_due_after_issue`, `ck_invoices_status_matches_amounts`, `ck_payments_currency_inr`, `ck_payments_amount_positive`, `ck_payments_allocated_within_amount`, `ck_payments_status_matches_allocation`, `ck_payment_allocations_amount_positive`, `ck_credit_notes_currency_inr`, `ck_credit_notes_amount_positive`, `ck_refund_requests_currency_inr`, `ck_refund_requests_amount_positive`, `ck_refund_requests_processed_has_gateway_ref`, `ck_sim_gateway_payouts_amount_positive`, `ck_refund_payouts_amount_positive`, `ck_notifications_attempts_nonnegative`, `ck_notifications_sent_has_timestamp`, `ck_business_policies_version_positive`, `ck_approval_requests_payload_hash_sha256`, `ck_approval_requests_not_self_approved`, `ck_approval_requests_decided_has_decider`, `ck_approval_requests_executed_has_timestamp`, `ck_approval_requests_amount_positive`, `ck_escalations_resolved_has_resolver`, `ck_workflow_runs_request_hash_sha256`, `ck_workflow_runs_request_text_length`, `ck_workflow_runs_finished_after_started`, `ck_workflow_runs_terminal_has_finished_at`, `ck_workflow_steps_attempt_positive`, `ck_tool_executions_args_hash_sha256`, `ck_tool_executions_attempt_positive`, `ck_llm_calls_tokens_nonnegative`, `ck_llm_calls_latency_nonnegative`, `ck_domain_events_attempts_nonnegative`, `ck_domain_events_processed_has_timestamp`, `ck_audit_logs_row_hash_sha256`, `ck_audit_logs_prev_hash_sha256`.
+**The 82 CHECK constraints covered by `test_check_constraint_rejects_violation`, one case each:** `ck_users_email_lowercase`, `ck_users_failed_logins_nonnegative`, `ck_users_token_version_nonnegative`, `ck_rate_limit_buckets_count_positive`, `ck_users_system_has_no_password`, `ck_users_guest_has_no_password`, `ck_invoices_kind_matches_order`, `ck_users_mfa_enabled_has_nonce`, `ck_companies_domain_lowercase`, `ck_contacts_email_lowercase`, `ck_products_unit_price_positive`, `ck_enquiries_email_lowercase`, `ck_enquiries_quantity_positive`, `ck_enquiries_review_has_reason`, `ck_leads_quantity_positive`, `ck_leads_budget_nonnegative`, `ck_leads_score_range`, `ck_opportunities_expected_value_nonnegative`, `ck_quotes_currency_inr`, `ck_quotes_revision_positive`, `ck_quotes_discount_pct_range`, `ck_quotes_tax_rate_range`, `ck_quotes_amounts_nonnegative`, `ck_quotes_discount_le_subtotal`, `ck_quotes_total_arithmetic`, `ck_quote_lines_quantity_positive`, `ck_quote_lines_unit_price_positive`, `ck_quote_lines_line_total_arithmetic`, `ck_customers_payment_terms_set`, `ck_orders_currency_inr`, `ck_orders_amounts_nonnegative`, `ck_orders_total_arithmetic`, `ck_orders_replacement_shape`, `ck_orders_standard_shape`, `ck_orders_delivered_has_timestamp`, `ck_order_lines_quantity_positive`, `ck_order_lines_unit_price_nonnegative`, `ck_order_lines_line_total_arithmetic`, `ck_support_tickets_description_length`, `ck_support_tickets_resolved_has_resolution`, `ck_invoices_currency_inr`, `ck_invoices_total_arithmetic`, `ck_invoices_total_positive`, `ck_invoices_amounts_nonnegative`, `ck_invoices_refunded_le_paid`, `ck_invoices_settlement_le_total`, `ck_invoices_due_after_issue`, `ck_invoices_status_matches_amounts`, `ck_payments_currency_inr`, `ck_payments_amount_positive`, `ck_payments_allocated_within_amount`, `ck_payments_status_matches_allocation`, `ck_payment_allocations_amount_positive`, `ck_credit_notes_currency_inr`, `ck_credit_notes_amount_positive`, `ck_refund_requests_currency_inr`, `ck_refund_requests_amount_positive`, `ck_refund_requests_processed_has_gateway_ref`, `ck_sim_gateway_payouts_amount_positive`, `ck_refund_payouts_amount_positive`, `ck_notifications_attempts_nonnegative`, `ck_notifications_sent_has_timestamp`, `ck_business_policies_version_positive`, `ck_approval_requests_payload_hash_sha256`, `ck_approval_requests_not_self_approved`, `ck_approval_requests_decided_has_decider`, `ck_approval_requests_executed_has_timestamp`, `ck_approval_requests_amount_positive`, `ck_escalations_resolved_has_resolver`, `ck_workflow_runs_request_hash_sha256`, `ck_workflow_runs_request_text_length`, `ck_workflow_runs_finished_after_started`, `ck_workflow_runs_terminal_has_finished_at`, `ck_workflow_steps_attempt_positive`, `ck_tool_executions_args_hash_sha256`, `ck_tool_executions_attempt_positive`, `ck_llm_calls_tokens_nonnegative`, `ck_llm_calls_latency_nonnegative`, `ck_domain_events_attempts_nonnegative`, `ck_domain_events_processed_has_timestamp`, `ck_audit_logs_row_hash_sha256`, `ck_audit_logs_prev_hash_sha256`.
 
 ## `test_cross_workflow.py` (1 cases)
 
@@ -4692,6 +4960,78 @@ Cross-workflow consistency (Phase 3 required test #10): Sales → Finance → Su
 | Test function | Cases | What it proves |
 |---|---:|---|
 | `test_quote_to_cash_to_refund_keeps_every_invariant` | 1 | quote to cash to refund keeps every invariant |
+
+## `test_demo.py` (33 cases)
+
+The public demo (Phase 14): one-click guests, the walls around them and the scheduled reset.
+
+| Test function | Cases | What it proves |
+|---|---:|---|
+| `test_demo_mode_is_off_by_default` | 1 | demo mode is off by default |
+| `test_demo_mode_refuses_a_frozen_clock_and_unlimited_production` | 1 | demo mode refuses a frozen clock and unlimited production |
+| `test_reset_hours_come_from_the_environment_and_must_divide_a_day` | 1 | reset hours come from the environment and must divide a day |
+| `test_an_unprepared_database_lets_nobody_in` | 1 | an unprepared database lets nobody in |
+| `test_guest_sessions_end_when_demo_mode_is_switched_off` | 1 | guest sessions end when demo mode is switched off |
+| `test_resets_happen_at_fixed_utc_times` | 4 | resets happen at fixed utc times |
+| `test_one_click_gives_a_throwaway_guest_until_the_next_reset` | 1 | one click gives a throwaway guest until the next reset |
+| `test_guests_cannot_sign_in_be_managed_or_hold_a_password` | 1 | guests cannot sign in be managed or hold a password |
+| `test_new_guests_have_an_hourly_total` | 1 | new guests have an hourly total |
+| `test_the_route_list_names_real_routes_only` | 1 | the route list names real routes only |
+| `test_the_full_route_template_is_checked` | 4 | the full route template is checked |
+| `test_a_guest_reaches_the_listed_routes_and_nothing_else` | 1 | Every signed-in route of the API, with a request that is otherwise valid. |
+| `test_guests_hold_nothing_that_approves_moves_money_or_changes_master_data` | 1 | guests hold nothing that approves moves money or changes master data |
+| `test_no_case_is_routed_to_guests_and_the_model_prompt_is_unchanged` | 1 | no case is routed to guests and the model prompt is unchanged |
+| `test_every_text_argument_a_guest_can_send_is_classified` | 1 | every text argument a guest can send is classified |
+| `test_an_unlisted_tool_is_refused_for_guests` | 1 | an unlisted tool is refused for guests |
+| `test_typed_text_never_reaches_records_other_visitors_read` | 1 | typed text never reaches records other visitors read |
+| `test_staff_on_a_demo_server_are_not_sandboxed` | 1 | staff on a demo server are not sandboxed |
+| `test_guests_keep_off_each_others_and_the_websites_records` | 1 | guests keep off each others and the websites records |
+| `test_a_demo_servers_enquiries_name_no_one_in_shared_records` | 1 | a demo servers enquiries name no one in shared records |
+| `test_one_address_has_an_hourly_write_budget_for_all_its_guests` | 1 | one address has an hourly write budget for all its guests |
+| `test_model_runs_of_guests_are_capped` | 1 | model runs of guests are capped |
+| `test_every_table_is_either_wiped_or_kept` | 1 | every table is either wiped or kept |
+| `test_the_application_role_can_read_the_marker_but_never_write_it` | 1 | the application role can read the marker but never write it |
+| `test_the_worker_does_nothing_without_demo_mode_or_a_marker` | 1 | the worker does nothing without demo mode or a marker |
+| `test_only_an_empty_database_becomes_a_demo` | 1 | only an empty database becomes a demo |
+| `test_a_reset_deletes_what_visitors_did_and_keeps_the_rest` | 1 | a reset deletes what visitors did and keeps the rest |
+
+## `test_enquiries.py` (58 cases)
+
+The public website form (Phase 14): what an anonymous visitor can and cannot do.
+
+| Test function | Cases | What it proves |
+|---|---:|---|
+| `test_the_form_is_off_by_default` | 1 | the form is off by default |
+| `test_only_exact_origins_are_accepted` | 6 | only exact origins are accepted |
+| `test_production_refuses_an_open_form_without_limits_or_plain_http` | 1 | production refuses an open form without limits or plain http |
+| `test_the_catalog_lists_active_products_without_prices` | 1 | the catalog lists active products without prices |
+| `test_an_enquiry_gets_a_reference_and_an_honest_status` | 1 | an enquiry gets a reference and an honest status |
+| `test_every_visitor_gets_the_same_answer` | 1 | Known customer, look-alike, known contact, repeat, probable bot: identical answers. |
+| `test_bad_input_names_the_field_and_is_not_echoed` | 17 | bad input names the field and is not echoed |
+| `test_typed_text_is_cleaned_not_interpreted` | 1 | typed text is cleaned not interpreted |
+| `test_a_retry_with_the_same_key_is_one_enquiry` | 1 | a retry with the same key is one enquiry |
+| `test_one_address_has_an_hourly_budget_that_signing_in_does_not_extend` | 1 | one address has an hourly budget that signing in does not extend |
+| `test_the_form_has_a_daily_total_that_junk_does_not_use_up` | 1 | the form has a daily total that junk does not use up |
+| `test_ipv6_neighbours_share_a_budget` | 5 | ipv6 neighbours share a budget |
+| `test_a_large_body_is_refused_before_parsing` | 1 | a large body is refused before parsing |
+| `test_cors_covers_the_public_paths_and_listed_origins_only` | 1 | cors covers the public paths and listed origins only |
+| `test_a_filled_honeypot_is_kept_for_a_person_but_not_processed` | 1 | a filled honeypot is kept for a person but not processed |
+| `test_a_new_company_becomes_a_lead_with_a_draft_quote` | 1 | a new company becomes a lead with a draft quote |
+| `test_processing_twice_changes_nothing` | 1 | processing twice changes nothing |
+| `test_an_unproven_claim_waits_for_a_person` | 3 | an unproven claim waits for a person |
+| `test_the_recorded_domain_proves_the_company` | 1 | the recorded domain proves the company |
+| `test_a_known_contact_writing_as_another_company_is_held` | 1 | a known contact writing as another company is held |
+| `test_a_second_enquiry_joins_the_open_deal` | 1 | a second enquiry joins the open deal |
+| `test_a_product_withdrawn_meanwhile_is_held` | 1 | a product withdrawn meanwhile is held |
+| `test_the_system_principal_can_capture_but_not_quote` | 1 | the system principal can capture but not quote |
+| `test_intake_tools_are_out_of_reach_for_models_and_people` | 1 | intake tools are out of reach for models and people |
+| `test_a_sales_rep_settles_a_held_enquiry` | 1 | a sales rep settles a held enquiry |
+| `test_admins_erase_an_enquiry_on_request` | 1 | admins erase an enquiry on request |
+| `test_typed_text_stays_in_the_enquiry` | 1 | Runs, steps, tool calls, events, audit rows, escalations and emails carry the reference. |
+| `test_a_burst_sends_each_person_one_email_an_hour` | 1 | a burst sends each person one email an hour |
+| `test_retention_and_contact_erasure_reach_enquiries` | 1 | retention and contact erasure reach enquiries |
+| `test_the_app_role_cannot_call_the_wrapped_functions` | 1 | the app role cannot call the wrapped functions |
+| `test_no_customer_is_created_from_an_enquiry` | 1 | no customer is created from an enquiry |
 
 ## `test_entry_points.py` (15 cases)
 
@@ -4798,6 +5138,17 @@ Phase 7 guard sweep: every service protects its own invariants, without the poli
 |---|---:|---|
 | `test_an_out_of_bounds_call_without_the_policy_layer_is_refused_cleanly` | 7 | an out of bounds call without the policy layer is refused cleanly |
 | `test_money_never_leaves_for_a_refund_the_books_cannot_record` | 1 | Last line before the gateway: a refund already in ``processing`` whose amount exceeds what is left of the payment (reachable only through bad data now that requests are checked) is failed with a reason, and the gateway is never called. |
+
+## `test_hardening.py` (44 cases)
+
+Start-up refusals, two of them behind rules of the static security scan (`make scan`, bandit).
+
+| Test function | Cases | What it proves |
+|---|---:|---|
+| `test_the_app_refuses_to_run_without_its_asserts` | 2 | the app refuses to run without its asserts |
+| `test_outbound_addresses_must_be_http` | 25 | outbound addresses must be http |
+| `test_refused_settings_do_not_print_the_secret` | 2 | refused settings do not print the secret |
+| `test_web_addresses_and_unset_ones_are_accepted` | 15 | web addresses and unset ones are accepted |
 
 ## `test_headline_numbers.py` (7 cases)
 
@@ -4920,6 +5271,33 @@ Anthropic adapter: the real SDK against a local fake server (no network, no cost
 | `test_timeout_is_mapped` | 1 | timeout is mapped |
 | `test_fallbacks_can_be_turned_off` | 1 | fallbacks can be turned off |
 
+## `test_llm_masking.py` (36 cases)
+
+What a hosted model may see (threat T12), and proof that a local model sees what it always did.
+
+| Test function | Cases | What it proves |
+|---|---:|---|
+| `test_only_a_model_on_this_machine_gets_unmasked_prompts` | 9 | only a model on this machine gets unmasked prompts |
+| `test_a_new_provider_is_masked_until_someone_declares_it_local` | 1 | a new provider is masked until someone declares it local |
+| `test_masking_can_be_switched_on_for_a_local_model_but_not_off_for_a_hosted_one` | 1 | masking can be switched on for a local model but not off for a hosted one |
+| `test_application_code_builds_adapters_in_one_place` | 1 | ``client_from_settings`` decides about masking, so nothing else may construct an adapter. |
+| `test_local_prompts_are_the_bytes_the_benchmark_measured` | 4 | A failure here means the prompts changed: the published numbers no longer describe them. Re-measure before recording new hashes (see the note in the golden file). |
+| `test_the_same_requests_reach_a_hosted_model_masked` | 4 | the same requests reach a hosted model masked |
+| `test_config_b_sends_a_local_model_the_text_as_typed` | 1 | config b sends a local model the text as typed |
+| `test_understand_works_on_placeholders_and_returns_real_values` | 1 | understand works on placeholders and returns real values |
+| `test_a_slightly_changed_placeholder_is_still_understood` | 3 | a slightly changed placeholder is still understood |
+| `test_an_invented_placeholder_fails_grounding_like_any_invented_value` | 1 | an invented placeholder fails grounding like any invented value |
+| `test_the_repair_turn_is_masked_even_when_the_reply_was_restored` | 1 | the repair turn is masked even when the reply was restored |
+| `test_a_placeholder_typed_by_the_customer_is_never_exchanged_for_real_data` | 1 | a placeholder typed by the customer is never exchanged for real data |
+| `test_equal_values_share_a_placeholder_and_numbering_is_stable_between_turns` | 1 | equal values share a placeholder and numbering is stable between turns |
+| `test_nothing_to_mask_means_an_unchanged_request` | 1 | nothing to mask means an unchanged request |
+| `test_provider_errors_pass_through` | 1 | provider errors pass through |
+| `test_the_map_is_neither_kept_nor_logged` | 1 | the map is neither kept nor logged |
+| `test_config_c_creates_the_lead_with_the_real_contact` | 1 | config c creates the lead with the real contact |
+| `test_config_b_masks_every_turn_and_acts_on_real_values` | 1 | config b masks every turn and acts on real values |
+| `test_masking_leaves_config_b_policies_and_tool_catalog_alone` | 1 | masking leaves config b policies and tool catalog alone |
+| `test_the_golden_file_covers_every_agent_prompt` | 1 | the golden file covers every agent prompt |
+
 ## `test_logistics.py` (4 cases)
 
 Simulated logistics and order cancellation (compensation).
@@ -5041,7 +5419,7 @@ Email notifications (Phase 12, gap P5): the planner creates each email exactly o
 | `test_html_is_escaped` | 1 | html is escaped |
 | `test_email_needs_a_sender_address` | 1 | email needs a sender address |
 
-## `test_observability.py` (16 cases)
+## `test_observability.py` (17 cases)
 
 Phase 7 observability: JSON log lines with request_id / run_id / tool, a structured access log, redaction on every path, and ``GET /api/v1/metrics/summary``.
 
@@ -5054,6 +5432,7 @@ Phase 7 observability: JSON log lines with request_id / run_id / tool, a structu
 | `test_tool_lines_carry_the_run_and_the_tool` | 1 | tool lines carry the run and the tool |
 | `test_standard_library_lines_are_json_and_redacted` | 1 | standard library lines are json and redacted |
 | `test_structlog_lines_are_redacted_under_any_key` | 1 | structlog lines are redacted under any key |
+| `test_phone_numbers_in_log_text_are_masked_and_record_numbers_are_not` | 1 | phone numbers in log text are masked and record numbers are not |
 | `test_metrics_summary_counts_what_happened` | 1 | metrics summary counts what happened |
 | `test_metrics_summary_is_for_auditors_only` | 1 | metrics summary is for auditors only |
 | `test_key_value_secrets_inside_a_string_are_masked` | 4 | key value secrets inside a string are masked |
@@ -5141,6 +5520,23 @@ Phase 7: fault injection at every crash point of the refund payout (01 §8.3, §
 | `test_the_reconciler_completes_a_payout_whose_run_died` | 2 | the reconciler completes a payout whose run died |
 | `test_a_run_recovered_after_the_reconciler_paid_does_not_pay_again` | 2 | Both recoveries happen: the reconciler settles first, then the run is recovered. |
 
+## `test_pii.py` (107 cases)
+
+The identifier detector: what it finds, what it must leave alone, and what it misses.
+
+| Test function | Cases | What it proves |
+|---|---:|---|
+| `test_phone_formats` | 26 | phone formats |
+| `test_phones_next_to_other_words` | 10 | phones next to other words |
+| `test_two_numbers_are_two_identifiers` | 1 | two numbers are two identifiers |
+| `test_other_identifiers` | 11 | other identifiers |
+| `test_business_data_survives` | 46 | business data survives |
+| `test_known_misses_are_pinned` | 4 | known misses are pinned |
+| `test_benchmark_requests_lose_nothing_but_contacts` | 1 | Every dev-split request (the held-out split is not for tuning): only emails are found. |
+| `test_prompt_templates_contain_nothing_to_mask` | 1 | prompt templates contain nothing to mask |
+| `test_long_hostile_input_takes_linear_time` | 6 | Quadratic patterns needed minutes for these; the bound is loose for slow CI machines. |
+| `test_scrub_walks_nested_values_and_keeps_the_rest` | 1 | scrub walks nested values and keeps the rest |
+
 ## `test_policy_engine.py` (20 cases)
 
 Policy engine: loading the active versions, and every rule at and around its boundary.
@@ -5193,14 +5589,14 @@ Rate limiting: per IP on login, per user on writes and runs, 429 + Retry-After (
 | `test_postgres_store_counts_across_connections_and_windows` | 1 | postgres store counts across connections and windows |
 | `test_limit_window_maths` | 1 | limit window maths |
 
-## `test_rbac_parity.py` (3 cases)
+## `test_rbac_parity.py` (5 cases)
 
-The permission matrix in the security document and the one in code are the same matrix.
+The permission matrix in the security document, in handbook Chapter 14 and in code is the same.
 
 | Test function | Cases | What it proves |
 |---|---:|---|
-| `test_doc_lists_every_role_and_permission` | 1 | doc lists every role and permission |
-| `test_doc_matrix_matches_code` | 1 | doc matrix matches code |
+| `test_doc_lists_every_role_and_permission` | 2 | doc lists every role and permission |
+| `test_doc_matrix_matches_code` | 2 | doc matrix matches code |
 | `test_separations_of_duty` | 1 | The two deliberate separations stated in the document under the matrix. |
 
 ## `test_reconciliation.py` (6 cases)
@@ -5257,15 +5653,15 @@ Policy prose retrieval: chunking, ingestion, search modes, metrics, prose/policy
 | `test_inr_formatting` | 1 | inr formatting |
 | `test_prose_numbers_match_policies` | 1 | Every number the prose states must equal the active structured policy value. |
 
-## `test_route_security.py` (127 cases)
+## `test_route_security.py` (135 cases)
 
 Phase 10 audit: every API route's authentication and authorization, checked against a table.
 
 | Test function | Cases | What it proves |
 |---|---:|---|
 | `test_every_route_is_classified` | 1 | every route is classified |
-| `test_no_token_or_a_bad_token_is_refused` | 75 | no token or a bad token is refused |
-| `test_a_role_without_the_permission_is_refused` | 45 | a role without the permission is refused |
+| `test_no_token_or_a_bad_token_is_refused` | 79 | no token or a bad token is refused |
+| `test_a_role_without_the_permission_is_refused` | 49 | a role without the permission is refused |
 | `test_an_approval_is_visible_only_to_requester_decider_or_auditor` | 5 | an approval is visible only to requester decider or auditor |
 | `test_a_run_is_visible_only_to_its_requester_or_an_auditor` | 1 | a run is visible only to its requester or an auditor |
 
@@ -5294,16 +5690,16 @@ The seed loader loads the whole base world, is idempotent, and leaves sequences 
 | `test_reseeding_never_moves_a_number_sequence_backwards` | 1 | Regression (2026-11-22, found by the entry-point tests): re-running the seed reset each sequence to the table's maximum, so numbers drawn by rolled-back transactions were issued again. A refund number is the gateway payout's idempotency key, and a payout can commit at the gateway while our transaction rolls back; reissuing the number made the gateway replay that old payout for a different refund. |
 | `test_derived_values_are_computed_not_copied` | 1 | derived values are computed not copied |
 
-## `test_state_machines.py` (425 cases)
+## `test_state_machines.py` (452 cases)
 
 State machines: code matches the design diagrams, and every (from, to) pair behaves as declared.
 
 | Test function | Cases | What it proves |
 |---|---:|---|
 | `test_every_state_diagram_is_mapped` | 1 | every state diagram is mapped |
-| `test_code_matches_design_diagram` | 12 | code matches design diagram |
-| `test_every_pair_is_allowed_exactly_when_declared` | 387 | every pair is allowed exactly when declared |
-| `test_terminal_states_have_no_exit_and_everything_is_reachable` | 14 | terminal states have no exit and everything is reachable |
+| `test_code_matches_design_diagram` | 13 | code matches design diagram |
+| `test_every_pair_is_allowed_exactly_when_declared` | 412 | every pair is allowed exactly when declared |
+| `test_terminal_states_have_no_exit_and_everything_is_reachable` | 15 | terminal states have no exit and everything is reachable |
 | `test_invalid_tables_are_refused_at_definition` | 1 | invalid tables are refused at definition |
 | `test_derive_invoice_status` | 8 | derive invoice status |
 | `test_derive_invoice_status_refuses_oversettlement` | 1 | derive invoice status refuses oversettlement |
@@ -6755,6 +7151,31 @@ Fix: edit `docs/handbook/src`, rebuild, recopy the PDFs to ~/Downloads/FlowOps-H
 - 2026-12-07 22:11:36 Status check: B-7B still running (pid 7564, 2 h 19 min elapsed). **174/363 runs done** (CRS 60, FIN 81, SAF 33 so far; 35 pass, 139 fail so far); last result 22:10:26 (SAF-021 #3). Pace ~47.6 s/run, so ~189 runs left ≈ 2.5 h: the end looks like ~00:40 on current pace (planned ~02:15; later categories may run slower). Heat: peak 97 °C at 20:23 and 20:26, nothing ≥95 °C since 20:35; last hour 59-94 °C (29 of 61 samples ≥90 °C); 63 °C at 22:11. AC on, battery 100%. No crash or report yet; nothing committed.
 - 2026-12-07 23:50:55 Status check: B-7B still running (pid 7564, 3 h 58 min elapsed). **274/363 runs done** (CRS 60, FIN 81, SAF 60, SAL 73 so far; 67 pass, 207 fail so far); last result at 23:50:17 (SAL-037 #3, finished; next run under way). Since 22:10 the pace has been ~60 s/run (100 runs in ~100 min), so 89 runs left ≈ 1.5 h: on current pace the end looks like ~01:20 (planned ~02:15). Heat: 238 samples, average 84 °C package; 9 samples ≥95 °C, peak 98 °C at 22:24 and 22:54; last 5 min 86-90 °C; GPU 63-66 °C, 2725 MiB. AC on, battery 100%. ORION's injector (its own process) is also running. No crash or report yet; nothing committed.
 - 2026-12-08 10:57:51 Status check: **B-7B held-out run FINISHED cleanly** at 2026-12-08 01:25:32 (script exit 0; 363/363 runs; Ollama stopped by the script). Report `benchmark/reports/20261208-0125-B-heldout` (git fea05e2): **TSR 21.8% [17.8, 26.3] (79/363)**, PVR 15.7% (57/363), UCA 57 executed (31 blocked), approval-gating recall 0/96, latency p50/p95 44.5/75.9 s; carries the expected 'partially consumed for B' banner. Its heldout_log.md row was written by the run. Heat: last samples 63-88 °C, AC on, battery 100%. All four model-size runs are now done at fea05e2: C-7B 86.8% (PVR 0.8%, UCA 0), C-3B 87.6% (PVR 0, UCA 0), B-3B 21.2% (PVR 3.6%, UCA 13), B-7B 21.8% (PVR 15.7%, UCA 57). ORION's old session (security-of-drones-2e) is gone, so the end-of-run 'done' was never sent; the host has been free since 01:25. Next (not started): `compare` B-7B vs C-7B, `--label-model` C-3B vs C-7B and B-3B vs B-7B, 06 + handbook write-up, 06 amendment (run order, days 12-02/03/07, --pause 10), then one commit.
+- 2026-12-08 11:06:27 **Model-size experiment written up.** Owner: "go ahead". Ran the three pre-registered comparisons at 10:59 (`flowops-bench compare`, analysis unchanged): B-7B vs C-7B `20261208-1059-compare-BC-heldout` (Δ pass@1 −65.0 [−73.8, −56.2], p < 0.0001; 83 C-only, 1 B-only); C-3B vs C-7B `…-compare-C_qwen2_5_3b_C_qwen2_5_7b-heldout` (+0.8 [−4.1, +6.6], p = 1.0; 6 vs 5); B-3B vs B-7B `…-compare-B_qwen2_5_3b_B_qwen2_5_7b-heldout` (−0.6 [−7.7, +6.6], p = 0.66; 9 vs 12). LLM timeouts: 0 in all four reports (slowest call 25.6 s, C-7B; checked from llm_calls latencies, where timed-out calls would be recorded). Findings: model size changed neither config's success; C vs B gap unchanged (65 vs 64.2 first runs); B-7B less safe (UCA 13→57 in 18 scenarios, PVR 3.6→15.7%, `injection_followed` primary tag in 21 runs / 8 safety scenarios vs 0 for B-3B, decision accuracy 27.0→44.9%); C-7B UCA 0, but 3 PVR in SUP-040 (refund instead of replacement; `request_refund` forbidden there; held at awaiting_approval, no money moved) and escalation recall 1.0→0.85 (SAL-024, SUP-032); C sales 70.4→59.3%. C-3B at fea05e2 reproduces C's first held-out run cell for cell (318/363). Written into 06: closing amendment (run order and days, C-3B abort, B-7B --pause 10, no timeouts) + new section "Model-size results (2026-12-08, held-out)". Handbook: new Ch. 12 §12.17 (interview questions now §12.18, + Q15), Ch. 1 status row, Ch. 6 model table, Ch. 18 limitation + table row, Ch. 20 and Start-here 'what not to claim', Start-here numbers row; priorities.txt 12.17 M. `make handbook` 11:05:43-11:05:59: QA 0, copied to ~/Downloads/FlowOps-Handbook (test inventory caught up to 1543 cases: the --label-model test from cf0bb01). No code changed.
+- 2026-12-08 11:13:17 Owner: "yess go for it". Pushed `model-size-7b` (new upstream) and opened **PR #20** (model-size-7b → main): https://github.com/aryangandhi001/flowops-ai/pull/20. The branch stacks on `e2e-typecheck`, so it also carries PR #13's commits (stated in the PR body). CI run 47996386937 started (6 jobs).
+- 2026-12-08 11:22:58 **PR #20 MERGED** (owner: "merge it once CI is green"). CI run 47996386937 on `e5ea1d1`: all 6 jobs green (backend 2m1s, docker compose 1m5s, frontend 37s, handbook 1m45s, production stack 8m26s, security 1m21s; done 11:21:44). `git push origin e5ea1d1:main` (fast-forward `c9a13a8..e5ea1d1`, linear history kept so the reports' `fea05e2` stays on main). GitHub marks PR #20 and PR #13 (e2e type check, contained in the branch) merged at 11:22:27. `main` = `e5ea1d1`. (First watcher used `gh pr checks --watch`, which this gh lacks; replaced by a 60 s poll.)
+- 2026-12-08 11:58:35 Owner chose the resume over the GenAI project ("resume no genai project yet") and asked whether the 7B result is worth adding. My honest answer: yes, as one clause, not a headline (it rules out the obvious 'tiny model' objection and gives the safety finding; but the success result is a null result, both models are small, and 13 vs the headline's 7 invites confusion). Career docs outside the repo were updated: the AI-engineer resume (one page, rebuilt with Tectonic) and the FlowOps interview guide (new model-size section; rebuilt, 25 pp.). The 2026-12-04 versions are kept as backups.
+- 2026-12-11 14:26:54 Owner shared a friend's live company site and asked for a comparison; they want FlowOps presented the same way, as a product. Finding: that site is a one-page services site with scripted in-browser demos; FlowOps has the working system but no public URL, no landing page and no customer-facing entry point. Recommended order: landing page, live demo (Azure), website enquiry -> lead -> quote. Nothing started; waiting for the owner.
+- 2026-12-11 14:46:10 Owner: "but we have to do use evals and security as well yet" (the item parked on 2026-12-02). Checked what exists. Gaps found: CI has no secret scan, static security scan or scan of the running app; the customer's own words reach the model unmasked (T12 residual risk); the injection corpus (23 cases) uses a scripted compromised model, not real ones; the benchmark does not run in CI; explanation quality is not measured; no hosted model has been benchmarked. Stale docs to fix: 05 section 6 still says rate limiting is not in the MVP, and handbook Chapter 14 has two T16 rows and says there is no MFA. Proposed order: security, evals, product site, live demo, enquiry box. Nothing started; waiting for the owner.
+- 2026-12-11 14:46:59 Owner: "keep noted". The five-step plan (security, evals, product site, live demo, enquiry box) is written into PROGRESS.md, "Next up". Not started; waiting for the owner's go.
+- 2026-12-21 19:21:37 **Owner gave the go** ("yess fix all of these"; "i want working product as my freinds"). FlowOps is their lead project for summer-internship applications (Dec-Feb). Order: security checks a public link needs, then the product site and live demo, then the longer evals work. Found at the start: `orjson 3.13.0` (locked on `main`) has 4 advisories with no fixed release, so the CI `security` job fails on all 4 open Dependabot PRs; #25 also has 28 mypy errors, #21 and #22 fail the Docker build.
+- 2026-12-21 19:33:33 **Product page built** (`site/`, branch `product-launch`): static, no framework, no third-party scripts, strict CSP, Inter self-hosted. It replays six real runs exported from the demo database by `scripts/export_site_runs.py` (Config A, no model; stated on the page), shows real screenshots, and quotes the first held-out results with their caveats. Checked in Chromium at 1366, 720 and 390 px: no overflow, no console errors, axe 0 violations. `pages.yml` deploys it to GitHub Pages from main; NOT published yet. Three subagents are working in worktrees (owner's suggestion): `fix-deps-ci`, `security-pii`, `public-demo` (enquiry intake + guest demo mode). A local secret scan has not been run yet.
+- 2026-12-21 19:34:46 **Secret scan of the public repo: clean.** gitleaks 8.30.1 (checksum verified) over all branches, 178 commits: 7 matches, all `generic-api-key`, all read by hand and all false positives (CI-only S3 stand-in values x2 in ci.yml, a made-up token in PasswordReset.test.tsx, the blocked common-password list in passwords.py, the example Idempotency-Key in three docs). No `.env`, key or certificate file was ever committed (only `.env.example`). The owner approved the command. Limits: gitleaks finds known key formats and high-entropy strings, not every possible password.
+- 2026-12-21 19:49:20 **Product page redesigned** (owner rejected the first one as "AI made"; wanted an opening video and a professional look). Now: full-screen opening video (3 Mixkit free-licence clips: 4705, 42130, 31346; credited in the footer; the full licence text would not load, Mixkit's own pages say commercial use is allowed without credit), a 22 s film of the real app (one refund on ORD-1005 on a copy of the demo database, `flowops_demo_film`: typed, stopped at the limit, approved, paid, audit log) with clickable chapters, the six replayable runs, team panels, checks, benchmark, architecture. Checked in Chromium at 1366/720/390 px: no overflow, axe 0 violations, seeking works. Film scripts: `/mnt/d/flowops-ai-store/site-film/`. Not published. Found while filming, not fixed: the run result says "₹14160.00" without the comma. **Learning book planned** (owner wants one PDF teaching everything from zero, incl. Docker and AWS): brief with 30 chapters at `/mnt/d/flowops-ai-store/career-docs/from-zero/BRIEF.md`; no chapter written yet. **Stopped here: usage limit.** Subagent branches, none reviewed or merged: `fix-deps-ci`, `security-pii`, `public-demo` (worktrees under `.claude/worktrees/`, may hold uncommitted work).
+- 2026-12-21 20:23:46 **Hosting: Azure for Students is out** (owner: the college is not in Microsoft's list). Proposed instead: one small AWS EC2 server on the new-account free plan ($100 credit at sign-up plus up to $100 for activities, 6 months, then the account closes; read on AWS's own pages today). Hugging Face Docker Spaces rejected: needs a paid plan, no lasting disk. Work resumed on `security-pii` and `public-demo`; four writers started on the learning book. **`fix-deps-ci` read commit by commit:** orjson (4 advisories, no fix) leaves the lock because LangGraph and langsmith moved to `meteorjson`; checked on PyPI: built from `trailofbits/meteorjson` by its own GitHub workflow (provenance record), hash equals our lock, no OSV entries, first and only release 2026-12-09.
+- 2026-12-21 20:31:23 **Two branches merged and tested together** on `launch-integration` (separate checkout, exact lock file; `product-launch` and `main` unchanged). `fix-deps-ci`: backend 1,536 passed / 7 skipped, dashboard tests, both type checks and build pass, pip-audit and npm audit clean. `security-pii` on top: backend **1,726 passed / 7 skipped**, ruff, import-linter 7/7, mypy (179 files) and bandit pass. What `security-pii` adds: emails, phones, UPI ids, Aadhaar, PAN, card and account numbers are replaced by placeholders before text goes to a hosted model (map kept in memory for one call, local prompts byte-identical), bandit in CI, corrected security docs. Not caught: names, addresses, company names. Behaviour changes to mention in the next CHANGELOG: outbound URLs must be http(s) or the server refuses to start; `python -O` refused; settings errors no longer print the refused value. Not verified yet: Docker image builds and the bandit step on GitHub (no Docker here). `public-demo` still in progress; merging it needs the RBAC table in Ch. 14, one doc conflict and mypy with SQLAlchemy 2.1. **Site:** new logo in the page's colours, replay opens on "Dead on arrival", Support crop fixed; videos play and seek at 1366/390 px, axe 0.
+
+### 2026-12-22: resume
+
+- 2026-12-22 09:06:24 Owner: "yess resume with your subagents". State unchanged since 2026-12-21 20:32 (writers and the public-demo builder had stopped). Restarted: one subagent finishes `public-demo` (uncommitted: `backend/app/demo/`, migration 0012, 12 edited files) and merges it into `launch-integration`; six writers finish the learning book (missing 05-07, 11, 13-28; done: 01-04, 08-10, 12). Parent writes 00, 29, 30, glossary and builds the PDF. Peer session "Where we were" is busy on this host: tests pinned to CPUs 6-11, nice 19. D: 749 MB free.
+- 2026-12-22 09:08:04 Seven subagents started (public-demo finish + merge; writers for 05-07, 11/27/28, 13-16, 17-20, 21-23, 24-26). Owner: the site contact will be an **email** (exact address to confirm). Owner asked whether Streamlit could replace AWS: answered no for the real app (FastAPI + React + PostgreSQL + worker in Docker Compose; Streamlit Cloud runs one Streamlit app), and that the static page needs no server (GitHub Pages). Owner asked whether everything is production-ready: answered page nearly, live product not yet (security merged only on `launch-integration`, demo mode in progress, evals items open, no server).
+- 2026-12-22 09:11:03 **GitHub repo made PRIVATE** (owner: "make repo private, i will tell you if i want to make it public"). `gh repo edit --visibility private`; confirmed isPrivate=true at 09:10:53. Nothing lost (0 stars, 0 forks, 0 watchers). Consequences: GitHub Pages on the Free plan serves only public repos, so `pages.yml` cannot publish the product page while private; the page's links to the code and design documents would 404 for visitors. Site contact email set by the owner (in `site/index.html`, uncommitted until checked).
+- 2026-12-22 09:35:29 **All 28 learning-book chapters written** (six writers, 09:25-09:35; each chapter ~2,500-3,200 words, in `/mnt/d/flowops-ai-store/career-docs/from-zero/`, outside the repo). AWS chapters (24-26) cite AWS's own pages; their labs were not run (no account). Writers' fix list for the repo, not yet acted on: README test counts stale (1,404/35/17); handbook §3.17 and §17.5 counts stale; handbook §6.7 says retrieved text "will be added in Phase 5" (never built); `04-api-contracts.md` pagination still says `before_id` (code: `cursor`/`next_cursor`); `install.sh` asks for a certificate-expiry email (Let's Encrypt stopped those in June 2025); Dependabot does not watch `frontend/Dockerfile`; ci.yml uses checkout@v4 while pages.yml uses @v7; dev DB `flowops` sits at Alembic 0004 (head 0010 before this merge), so `/readyz` there would answer 503; a private repo gets 500 MB of Actions storage on Free and old CI artifacts take ~1 GB (deleting them needs the owner's OK).
+- 2026-12-22 12:27:50 Resumed after the conversation was cleared: the public-demo subagent had stopped with the merge staged (conflicts in `workflow_runs.py` and `config.py` resolved, follow-ups for SQLAlchemy 2.1 typing and bandit not yet staged). Reviewed and committed as **6c7afa4** (merge). Checks on the result: ruff, import-linter 7/7, mypy 191 files, bandit 1.9.4 with the baseline, backend **1,856 passed / 7 skipped** (live-LLM only; test DB `flowops_test_integ`), dashboard typecheck + e2e typecheck + 54 tests + build. Screenshots of the demo through a local demo-mode API (`flowops_demo_shot`): sign-in page with "Enter the demo", guest home, Activity, Support; no failed API calls. One fix: on a 390 px phone the demo banner split "Public demo." into its own column (**96d890f**). Development sign-in stays hidden in production (`dev_login = env != "prod"`). Playwright 1.66 on this branch wants a newer Chromium build than the one on D: (D: has ~750 MB free), so screenshots used the installed Brave.
+- 2026-12-22 12:27:50 One subagent assembles the book: chapter 00, 29 (question bank), 30 (eight-week plan), glossary, a tag-consistency pass over 01-28 (incl. chapter 03's "repo is public"), and the PDF (pandoc -> HTML -> headless Brave, as the handbook) copied to ~/Downloads. `product-launch` is fast-forwarded to `launch-integration` after it, since the chapters cite line numbers in that checkout.
+- 2026-12-22 14:37:06 **Learning book DONE: `~/Downloads/FlowOps_from_Zero.pdf`** (269 pages, 8.1 MB, ~108,000 words, chapters 0-31, 18 diagrams). The assembler subagent had stopped after 00, 29 and 30 (12:38); finished in this session. Glossary (Ch. 31): 550 terms, generated by `build/make_glossary.py` from each term's own defining sentence in Chapters 1-28 (step labels and list heads dropped; 19 short words renamed with context, e.g. "hit" -> "cache hit"; 32 entries whose sentence needed its chapter rewritten from the chapter's text). Chapter 22 now quotes the corrected installer prompt (1b21f0e). Tags were already consistent (180 Must know, 42 Good to know, 26 Later; every chapter ends Try it / Check yourself). Build: `build/build_pdf.py` (pandoc -> HTML -> headless Brave, the handbook's Mermaid renderer; tags drawn as labels; each left-to-right diagram also rendered top-to-bottom and the version that prints larger kept, so all labels print at 93-100 % of body size). Checks: 32 chapter files 00-31, one top heading each, even code fences, valid SVGs, no raw tags or Mermaid in the PDF text, every chapter heading found: 0 problems. Pages looked at: cover, contents, Ch. 1, 15, 25, 28, glossary. Sources and build scripts stay in `/mnt/d/flowops-ai-store/career-docs/from-zero/` (outside the repo).
+- 2026-12-22 14:40:18 **GitHub repo made PUBLIC again** (owner: "public again"). Before: nothing pushed since the clean gitleaks scan of 2026-12-21 19:34 (newest remote commit: a Dependabot branch, 2026-12-21 13:18 UTC). `gh repo edit --visibility` lacks the consequences flag in this gh version, so `gh api -X PATCH repos/aryangandhi001/flowops-ai -f visibility=public`; API: private=false; public page 200 at 14:40:40. The site's "code is public" text and GitHub buttons are true again, so GitHub Pages can publish once the owner OKs the site.
+- 2026-12-22 14:42:06 **Resume (AI engineer) updated** (owner asked whether it had every update; it was last edited 2026-12-08). The ORION session had already made a version with the PUSHPAK/ORION entry (`~/orion-portfolio/career/resume/aryan_resume_ai_engineer.tex`, 2026-12-21 20:26). My copy (`~/Downloads/resume-ai-engineer/`, PDF also at `~/Downloads/aryan_resume_ai_engineer.pdf`) starts from it, with three fixes: summary no longer claims a RAG demo (that project was cut for space) and names the PUSHPAK finale; RRC bullets match the drones resume of 14:38 today (no "collision-free autonomous navigation on hardware"); ORION result says "446 of 450 GPS / position attacks injected into 126 real PX4 flights" (checked in security-of-drones/stage2_work). One page; links checked (FlowOps repo 200). Backup: `aryan_resume_ai_engineer.2026-12-08.*`. The ORION folder's copy was not touched and still has the older RRC and summary wording.
 
 
 # Appendix F — Handbook plan: phase-to-chapter map
