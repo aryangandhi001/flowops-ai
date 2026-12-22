@@ -186,6 +186,15 @@ select.select, .field select { appearance: none; padding-right: 34px; cursor: po
 .banner svg { width: 16px; height: 16px; }
 .banner.offline { background: #1e293b; color: #f1f5f9; }
 .banner.degraded { background: var(--warning-bg); color: var(--warning); border-bottom: 1px solid var(--warning-border); }
+/* Block, not flex: the bold label and the sentence must wrap as one paragraph on a phone. */
+.banner.demo { display: block; text-align: center; background: var(--info-bg); color: var(--info); border-bottom: 1px solid var(--info-border); font-weight: 500; }
+.banner.demo strong { font-weight: 640; }
+.demo-entry { padding: var(--s4); border: 1px solid var(--info-border); background: var(--info-bg); border-radius: var(--r-md); margin-bottom: var(--s5); }
+.demo-entry h2 { font-size: 1rem; margin: 0 0 var(--s1); color: var(--text); }
+.demo-entry p { margin: 0 0 var(--s3); color: var(--text-2); font-size: var(--fs-sm); }
+.demo-entry .small { margin: var(--s2) 0 0; }
+.auth-divider { display: flex; align-items: center; gap: var(--s3); color: var(--muted); font-size: var(--fs-xs); margin: 0 0 var(--s4); }
+.auth-divider::before, .auth-divider::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
 
 /* ---------- drawer, dialog, toast ---------- */
 .overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.42); z-index: 70; animation: fade 140ms ease; }

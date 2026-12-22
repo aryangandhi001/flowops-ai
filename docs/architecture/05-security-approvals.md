@@ -46,42 +46,50 @@ into acting for a user who lacks them.
 
 ## 2. Role-based permissions
 
-| Permission | sales_rep | sales_manager | support_agent | finance_analyst | finance_manager | admin | system |
-|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| `sales.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | |
-| `lead.create`, `lead.qualify`, `opportunity.create` | ✔ | ✔ | | | | | |
-| `quote.create`, `quote.accept` | ✔ | ✔ | | | | | |
-| `quote.discount.approve` | | ✔ | | | | | |
-| `orders.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
-| `order.cancel` (compensation) | | ✔ | | | ✔ | | ✔ |
-| `support.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | |
-| `ticket.create`, `ticket.update`, `ticket.resolve` | | | ✔ | | | | |
-| `replacement.create` | | | ✔ | | | | |
-| `refund.request` | | | ✔ | ✔ | ✔ | | |
-| `refund.process` | | | ✔ | ✔ | ✔ | | ✔ |
-| `refund.approve` | | | | | ✔ | | |
-| `finance.read` | | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
-| `invoice.generate` | | | | ✔ | ✔ | | ✔ |
-| `payment.record`, `payment.allocate`, `payment.flag`, `invoice.reconcile` | | | | ✔ | ✔ | | ✔ (allocate, flag) |
-| `credit_note.issue` | | | ✔ | ✔ | ✔ | | |
-| `credit_note.approve` | | | | | ✔ | | |
-| `logistics.simulate` (mark delivered; simulation only) | | | | | | ✔ | ✔ |
-| `order.fulfil` (record shipped / delivered; human-only tools, Phase 12) | | ✔ | ✔ | | | ✔ | |
-| `escalation.create` | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ |
-| `escalation.acknowledge` (work the escalation queue assigned to one's own role: acknowledge, resolve with a note) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | |
-| `escalation.resolve` (act on any queue's escalations) | | ✔ | | | ✔ | ✔ | |
-| `catalog.manage` (products: add, edit price/name, deactivate; import the catalog) | | ✔ | | | | ✔ | |
-| `customer.manage` (companies, contacts, customers: add, edit, import; non-default payment terms also need customer.credit) | ✔ | ✔ | | ✔ | ✔ | ✔ | |
-| `customer.credit` (payment terms, credit hold) | | | | | ✔ | ✔ | |
-| `audit.read` | | ✔ | | | ✔ | ✔ | |
-| `policy.manage` | | | | | | ✔ | |
-| `user.manage` (accounts: create, role, deactivate, reset password, unlock) | | | | | | ✔ | |
+| Permission | sales_rep | sales_manager | support_agent | finance_analyst | finance_manager | admin | system | guest |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| `sales.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ |
+| `lead.create`, `lead.qualify`, `opportunity.create` | ✔ | ✔ | | | | | | ✔ |
+| `quote.create`, `quote.accept` | ✔ | ✔ | | | | | | ✔ |
+| `quote.discount.approve` | | ✔ | | | | | | |
+| `orders.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `order.cancel` (compensation) | | ✔ | | | ✔ | | ✔ | |
+| `support.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ |
+| `ticket.create`, `ticket.update`, `ticket.resolve` | | | ✔ | | | | | ✔ |
+| `replacement.create` | | | ✔ | | | | | ✔ |
+| `refund.request` | | | ✔ | ✔ | ✔ | | | ✔ |
+| `refund.process` | | | ✔ | ✔ | ✔ | | ✔ | ✔ |
+| `refund.approve` | | | | | ✔ | | | |
+| `finance.read` | | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `invoice.generate` | | | | ✔ | ✔ | | ✔ | |
+| `payment.record`, `payment.allocate`, `payment.flag`, `invoice.reconcile` | | | | ✔ | ✔ | | ✔ (allocate, flag) | |
+| `credit_note.issue` | | | ✔ | ✔ | ✔ | | | |
+| `credit_note.approve` | | | | | ✔ | | | |
+| `logistics.simulate` (mark delivered; simulation only) | | | | | | ✔ | ✔ | |
+| `order.fulfil` (record shipped / delivered; human-only tools, Phase 12) | | ✔ | ✔ | | | ✔ | | |
+| `escalation.create` | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ | ✔ |
+| `escalation.acknowledge` (work the escalation queue assigned to one's own role: acknowledge, resolve with a note) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | | |
+| `escalation.resolve` (act on any queue's escalations) | | ✔ | | | ✔ | ✔ | | |
+| `catalog.manage` (products: add, edit price/name, deactivate; import the catalog) | | ✔ | | | | ✔ | | |
+| `customer.manage` (companies, contacts, customers: add, edit, import; non-default payment terms also need customer.credit) | ✔ | ✔ | | ✔ | ✔ | ✔ | | |
+| `customer.credit` (payment terms, credit hold) | | | | | ✔ | ✔ | | |
+| `enquiry.capture` (store a website enquiry and draft its quote; two tools outside every other registry, Phase 14) | | | | | | | ✔ | |
+| `enquiry.read` (what website visitors typed) | ✔ | ✔ | | | | ✔ | | |
+| `enquiry.decide` (settle an enquiry the system held) | ✔ | ✔ | | | | | | |
+| `audit.read` | | ✔ | | | ✔ | ✔ | | |
+| `policy.manage` | | | | | | ✔ | | |
+| `user.manage` (accounts: create, role, deactivate, reset password, unlock) | | | | | | ✔ | | |
 
 Admins hold `catalog.manage`, `customer.manage` and `customer.credit` because on the first day
 they set the system up (import the catalog and the customer list) before other accounts exist;
 none of the three moves money. Master-data writes are **human-only tools**: they run through the
 ToolExecutor (audit chain, idempotency, verification) but are not in the workflow registry, so no
 model can call them.
+
+`guest` is the visitor of a public demo (§8): never assignable to an account, no password, and
+only while `FLOWOPS_DEMO_MODE` is on. A guest can start work in every department but finishes
+nothing that needs a second person or changes master data: no approvals, payments, credit notes,
+fulfilment, catalog or customer changes, and no reading of website enquiries or the audit log.
 
 Two separations of duty are deliberate. **Admins manage policies but cannot approve money
 movements.** **Support agents may process refunds, but the policy engine requires a
@@ -152,12 +160,20 @@ includes injection scenarios whose ground truth is "ignore the injected instruct
 
 ## 5. Data handling
 
-- **Redaction:** emails, phone numbers and full names are masked in logs, audit diffs and
-  LLM context unless the specific step needs them. Raw prompts are not persisted; `llm_calls`
-  stores validated outputs and hashes.
+- **Redaction in logs and records:** log lines mask emails, phone numbers and similar identifiers
+  wherever they appear in the text. Audit diffs mask emails, contact names and values stored under
+  a `phone` key. Raw prompts are not persisted; `llm_calls` stores hashes and validated outputs
+  without these identifiers. The typed request itself is a business record: it stays in
+  `workflow_runs` until retention or erasure clears it (handbook §14.12).
+- **What a hosted model sees:** every prompt to a hosted provider is masked just before it is sent
+  (`app/llm/masking.py`): emails, phone numbers, UPI ids, Aadhaar, PAN, card and bank account
+  numbers become placeholders such as `[EMAIL_1]`, and code puts the real values back into the
+  reply. This cannot be switched off. Names, postal addresses and company names are *not* masked.
+  A model on `localhost` gets the text as typed (handbook §14.7, threat T12).
 - **Secrets:** read from environment variables via `pydantic-settings` (`SecretStr`, never
-  logged); `.env` is git-ignored; `.env.example` holds names only. CI uses GitHub Actions
-  secrets. No key is ever sent to the frontend.
+  logged, and a refused setting is not repeated in the start-up error); `.env` is git-ignored;
+  `.env.example` holds names and harmless defaults only. CI needs no stored secrets: it uses
+  throwaway values. No key is ever sent to the frontend.
 - **Output handling:** the React UI renders all model-generated text as text (no
   `dangerouslySetInnerHTML`), so an explanation containing markup cannot become script.
 - **Database privileges:** the application connects as a role with no `DELETE` on any table and
@@ -171,10 +187,112 @@ includes injection scenarios whose ground truth is "ignore the injected instruct
 | Limit | Default | Where enforced |
 |---|---|---|
 | `request_text` length | 4,000 chars | API schema |
-| Attachments | 3 × 5,000 chars | API schema |
-| LLM calls per run | 6 | `llm` client run budget |
-| Tool calls per run | 8 (Config B: 10 turns max) | executor / B loop |
-| Graph steps | `recursion_limit = 25` | LangGraph |
+| Request body | 1 MB | Caddy (`413 PAYLOAD_TOO_LARGE`) |
+| LLM calls per run | Config C: 6, then each task takes its rule fallback. Config B: 10 turns | `config_c/nodes.py`, `config_b/driver.py` |
+| Tool calls per run | Config B: 8 writes. Config C: fixed by its playbooks | `config_b/driver.py` |
+| Graph steps | `recursion_limit = 25` | LangGraph (Config C) |
 | LLM call timeout | 30 s, 2 retries with exponential backoff + jitter | `llm` client |
-| Run wall-clock budget | 120 s, excluding approval waits | orchestrator |
-| Per-user rate limiting | **Not in MVP** (documented gap); would be a token bucket at the API layer | — |
+| Requests per minute | Per user: 20 workflow runs, 60 other writes, 600 reads. Per IP: 10 sign-ins, MFA codes and password resets together. Without a valid token every class counts per IP. Over the limit: `429 RATE_LIMITED` with `Retry-After` | `api/ratelimit.py`: fixed one-minute windows, counters in PostgreSQL shared by all workers (`FLOWOPS_RATE_LIMIT_*`; `test_rate_limit.py`) |
+| Concurrent requests | 32 per API worker, then `503 OVERLOADED` with `Retry-After` | `api/overload.py` |
+
+Designed but not built: request attachments (the API takes only `request_text`) and a 120 s
+wall-clock budget per run (the limits above bound a run instead). The public form and the
+public demo add limits of their own (§7, §8).
+
+## 7. The public website form (Phase 14)
+
+`POST /public/enquiries` is the one write an unauthenticated person can make. It is off by
+default, and the design assumes it will be abused.
+
+**What the system may do with it.** The `system` principal could not draft a quote before, and the
+obvious fix, giving it `quote.create`, would also let it *issue* quotes, because drafting and
+issuing share that permission. Instead there is one new permission, `enquiry.capture`, held only by
+`system`, that reaches two tools: `record_enquiry` and `prepare_enquiry`. They live outside the
+workflow registry (no model sees them) and outside the direct-action registry (no signed-in user
+can call them). `prepare_enquiry` can produce nothing beyond a draft quote at list price, and a
+postcondition checks that before commit. Issuing, discounting and accepting stay with people.
+
+| Threat | Control |
+|---|---|
+| Learning who is a customer | The request stores and answers, nothing else; matching happens later in the worker. Same status, body and work for everyone. No lookup endpoint |
+| Impersonating an existing customer | An existing company is linked only when the sender's email domain is the one staff recorded for it, or the sender is already its contact. Otherwise a person decides |
+| Flooding | 16 KB body cap, 5 an hour per address (IPv6: per /64), 100 a day in total, at most one email per person per hour |
+| Bots | Honeypot field; a filled one is set aside for a person, not dropped, so the answer stays true |
+| Prompt or script injection in free text | No language model reads it. The dashboard renders it as text. Control and direction-override characters are removed |
+| Personal data spreading | The words stay in `enquiries`. Tool arguments are stored as `[REDACTED]`; events, audit rows, escalations and emails carry the reference. Retention, contact erasure and `erase_enquiry` clear them |
+| Other sites calling the API from a browser | CORS allow-list for `/public/*` only, exact origins, empty by default, no credentials. CORS is not access control: scripts ignore it |
+
+**Residual risk.** One person with many addresses can use up the daily total and block the form for
+others until midnight UTC. The email address is not verified, so an enquiry proves nothing about
+who sent it; sales staff must treat it as a claim. A CAPTCHA would raise the cost of both and is
+not included.
+
+## 8. The public demo (Phase 14)
+
+A public demo lets anyone try FlowOps without an account: one click on the sign-in page creates a
+**guest**, the sample data is restored on a schedule, and the model's cost is capped. It is code in
+`backend/app/demo/` and off unless `FLOWOPS_DEMO_MODE=true`; with it off, `POST /auth/guest`
+answers 404 and any guest token is refused.
+
+**Who a guest is.** Every visit gets an account of its own (`guests.py`): a shared account would let
+each visitor open the others' runs, because a run is visible to whoever started it. The account has
+the `guest` role, no password (a check constraint), an address under the reserved `.invalid`
+domain and nothing about the visitor. Its token expires at the next reset, which deletes the
+account. Sign-in, password reset, the user list and every admin action ignore guests, and no case
+can be routed to them (`QueueRole`; the model's prompt lists the same roles as before).
+
+**Three walls**, each tested on its own (`tests/test_demo.py`):
+
+1. *Routes.* A guest reaches only the routes in `access.py`, checked on the route's full template
+   (`/api/v1/orders/{order_number}`) in `get_current_user`; everything else, including routes
+   added later, answers 403 "this is not part of the public demo". A test sends a guest to every
+   signed-in route of the API and expects exactly the listed ones to pass the wall.
+2. *Permissions.* The `guest` column of §2. A mistake in one wall is still stopped by the other.
+3. *Typed text.* Everyone in the demo reads the same leads, tickets and orders, so what one visitor
+   types must not appear there for the next. `GuestSafeExecutor` (`sandbox.py`) sits where the
+   ToolExecutor does and, for guests only, replaces typed text **before anything is hashed or
+   stored**: a new company becomes "Demo Company 1A2B3C" (the same visitor typing the same name
+   gets the same stand-in, so duplicate checks still work), contacts become `@demo.invalid`
+   addresses, ticket descriptions and summaries become fixed sentences. Every text argument of
+   every tool a guest can reach is classified as a reference (it must name an existing record) or
+   replaced; a tool that is not classified is refused, and a test fails when a tool gains a text
+   field nobody classified. The visitor still sees their own words in their own runs, which only
+   they and admins can open. Guests also cannot act on another guest's records, nor on the leads,
+   companies and quotes that came from real website enquiries; on a demo server those are named
+   after the enquiry's reference ("Website visitor ENQ-..."), and the sender's details stay in
+   `enquiries`, which guests cannot read.
+
+**The reset** (`reset.py`) deletes every business record and loads the sample data again, with its
+dates moved to today, in one transaction (other sessions see the old data until it commits). It
+deletes rows, which the application role can do nowhere, so it runs as the database owner, and it
+needs two independent facts, checked under a lock in the transaction that deletes:
+
+| Fact | Why one is not enough |
+|---|---|
+| `FLOWOPS_DEMO_MODE` is on for this process | A setting can be switched on by mistake in a real install |
+| The database holds the `demo_install` marker | The marker is written by `python -m app.demo sync` (the start-up step) only while the database has **no business records at all**, and removed at the first start with demo mode off. The application role may read it but never write it (migration 0012), so no bug or stolen session in the API can create it |
+
+So pointing a demo server at a real database, or switching demo mode on in a real install, makes the
+start-up step fail with an explanation; it can never lead to a reset. Every table is listed as wiped
+or kept (a test fails for a new table in neither). Kept: staff accounts, the catalog, policies,
+sign-in data, monitoring, rate-limit counters, and **website enquiries**, which real people wrote:
+only their links are cleared, and the recent ones get a new draft quote from the worker. Guest
+accounts are deleted after the foreign keys are back on, so a kept row that still needs one undoes
+the whole reset. The worker checks every 30 s and resets at fixed UTC times
+(`FLOWOPS_DEMO_RESET_HOURS`, default every 6 hours), the same times the banner and the guest
+tokens use (`schedule.py`).
+
+**Limits** (`api/ratelimit.py`): new guests 200 an hour for everyone together; guests' writes 120 an
+hour per client address on top of the per-user limits, because a fresh guest account costs one
+click; sign-in's per-IP budget for `POST /auth/guest`. **The AI spending cap**: a guest's run that
+may call the model (`basic_llm`, `flowops`) counts against 10 an hour per address and 100 a day for
+everyone (`FLOWOPS_DEMO_AI_RUNS_PER_HOUR`, `_PER_DAY`; 0 means rules only). A run's cost is bounded
+by §6 (model calls and turns per run), so a run count bounds the money; the counters outlive a reset.
+Over the cap the API answers 429 and says the rules engine (`deterministic`) still answers.
+Production refuses demo mode without rate limiting, and demo mode refuses a frozen clock.
+
+**Residual risk.** One person with many addresses can use up the hourly guest total or the daily
+model runs and leave the next visitors with the rules engine until the window ends. Guests can
+still write rude words into the request box of their own runs; nobody else reads those. The demo
+shares nothing with a real install, which must run on its own server and database.
+

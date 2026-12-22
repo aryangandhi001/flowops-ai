@@ -213,7 +213,10 @@ instructions, which facts, which retrieved text, in what order, within what budg
   facts passed through the logging redactor (`test_candidate_facts_are_redacted_in_the_prompt`):
   no emails or phone numbers the choice does not need.
 * **Lists the model must choose from are in the prompt *and* in the sent schema enum.**
-* **Retrieved policy text** (Chapter 7) will be added fenced, top 3–5 chunks, in Phase 5.
+* **Retrieved policy text** (Chapter 7) was planned here (fenced, top 3–5 chunks) but was **not** added:
+  no workflow reads retrieval, an import contract enforces it, so policy embeddings cannot change a
+  benchmark result. Policy is applied by the deterministic policy engine, not by the model; the
+  model only chooses among options the policy already allows (`app/agents/tasks.py`).
 * **Output budgets** per task: `understand` 600 tokens, `explain` 400, `disambiguate` and
   `select_option` 200 (`max_output_tokens`). A budget too small truncates the JSON
   (`finish_reason: length`), which then fails validation and is repaired.

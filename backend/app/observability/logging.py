@@ -14,6 +14,8 @@ from typing import Any, TextIO
 
 import structlog
 
+from app.core.pii import scrub
+
 REDACTED = "[REDACTED]"
 # Keys whose *values* are always masked, whatever they contain.
 _SENSITIVE_KEY = re.compile(
@@ -43,7 +45,10 @@ def redact(value: Any, *, key: str = "") -> Any:
 
 def _redact_processor(_logger: Any, _method: str,
                       event_dict: MutableMapping[str, Any]) -> MutableMapping[str, Any]:
-    return {k: redact(v, key=k) for k, v in event_dict.items()}
+    # scrub() adds phone numbers, UPI ids and the like to what redact() masks. It is not part of
+    # redact() itself because that also prepares the facts a local model reads, and those prompts
+    # must not change (test_llm_masking.py).
+    return {k: scrub(redact(v, key=k)) for k, v in event_dict.items()}
 
 
 def _shared_processors() -> list[Any]:

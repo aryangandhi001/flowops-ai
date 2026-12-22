@@ -60,6 +60,9 @@ class ToolSpec:
     approval_target: Callable[["ToolContext", Any], ApprovalTarget] | None = None
     on_approval_requested: ApprovalHook | None = None
     postconditions: Postconditions | None = None
+    # Arguments stored as "[REDACTED]" in tool_executions, for tools whose input is personal text
+    # that has its own table (website enquiries). Hashes still cover the exact values.
+    private_fields: frozenset[str] = frozenset()
     version: int = 1
 
     def __post_init__(self) -> None:

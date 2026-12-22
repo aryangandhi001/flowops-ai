@@ -13,7 +13,7 @@ from sqlalchemy import select
 from app.api.deps import SessionDep, SettingsDep, require_permission
 from app.core.clock import SystemClock
 from app.core.config import Settings
-from app.core.security import Permission, Role
+from app.core.security import STAFF_ROLES, Permission
 from app.models import User
 from app.schemas.auth import (
     AdminUserRow,
@@ -40,7 +40,7 @@ def _row(user: User, settings: Settings) -> AdminUserRow:
 @router.get("", response_model=list[AdminUserRow])
 def list_users(session: SessionDep, settings: SettingsDep,
                admin: Admin) -> list[AdminUserRow]:
-    users = session.scalars(select(User).where(User.role != Role.SYSTEM).order_by(User.email))
+    users = session.scalars(select(User).where(User.role.in_(STAFF_ROLES)).order_by(User.email))
     return [_row(u, settings) for u in users]
 
 

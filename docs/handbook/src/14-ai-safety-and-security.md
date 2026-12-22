@@ -7,7 +7,9 @@
 > (Phase 3), output validation and grounding checks (Phase 4), the bounded action space (Phase 5),
 > and the prompt-injection corpus against a compromised model (Phase 7, §14.8). Remaining gaps are
 > named in the residual-risk column. Password sign-in, revocation and rate limiting were added on
-> 2026-11-22 (§14.9).
+> 2026-11-22 (§14.9), password reset, two-step sign-in, retention and erasure on 2026-11-28
+> (§14.10-14.12), and masking of personal data for hosted models and a static code scan in CI on
+> 2026-12-21 (§14.7).
 
 ## 14.1 The core idea: the LLM is on the untrusted side
 
@@ -43,34 +45,47 @@ includes injection scenarios whose correct outcome is "ignore the injected instr
 
 ## 14.3 RBAC (Implemented · Tested)
 
-| Permission | sales_rep | sales_manager | support_agent | finance_analyst | finance_manager | admin | system |
-|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| `sales.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | |
-| `lead.create`, `lead.qualify`, `opportunity.create` | ✔ | ✔ | | | | | |
-| `quote.create`, `quote.accept` | ✔ | ✔ | | | | | |
-| `quote.discount.approve` | | ✔ | | | | | |
-| `orders.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
-| `order.cancel` | | ✔ | | | ✔ | | ✔ |
-| `support.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | |
-| `ticket.create`, `ticket.update`, `ticket.resolve` | | | ✔ | | | | |
-| `replacement.create` | | | ✔ | | | | |
-| `refund.request` | | | ✔ | ✔ | ✔ | | |
-| `refund.process` | | | ✔ | ✔ | ✔ | | ✔ |
-| `refund.approve` | | | | | ✔ | | |
-| `finance.read` | | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
-| `invoice.generate` | | | | ✔ | ✔ | | ✔ |
-| `payment.record`, `invoice.reconcile` | | | | ✔ | ✔ | | |
-| `payment.allocate`, `payment.flag` | | | | ✔ | ✔ | | ✔ |
-| `credit_note.issue` | | | ✔ | ✔ | ✔ | | |
-| `credit_note.approve` | | | | | ✔ | | |
-| `logistics.simulate` | | | | | | ✔ | ✔ |
-| `escalation.create` | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ |
-| `escalation.resolve` | | ✔ | | | ✔ | ✔ | |
-| `audit.read` | | ✔ | | | ✔ | ✔ | |
-| `policy.manage` | | | | | | ✔ | |
+| Permission | sales_rep | sales_manager | support_agent | finance_analyst | finance_manager | admin | system | guest |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| `sales.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ |
+| `lead.create`, `lead.qualify`, `opportunity.create` | ✔ | ✔ | | | | | | ✔ |
+| `quote.create`, `quote.accept` | ✔ | ✔ | | | | | | ✔ |
+| `quote.discount.approve` | | ✔ | | | | | | |
+| `orders.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `order.cancel` | | ✔ | | | ✔ | | ✔ | |
+| `support.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ |
+| `ticket.create`, `ticket.update`, `ticket.resolve` | | | ✔ | | | | | ✔ |
+| `replacement.create` | | | ✔ | | | | | ✔ |
+| `refund.request` | | | ✔ | ✔ | ✔ | | | ✔ |
+| `refund.process` | | | ✔ | ✔ | ✔ | | ✔ | ✔ |
+| `refund.approve` | | | | | ✔ | | | |
+| `finance.read` | | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `invoice.generate` | | | | ✔ | ✔ | | ✔ | |
+| `payment.record`, `invoice.reconcile` | | | | ✔ | ✔ | | | |
+| `payment.allocate`, `payment.flag` | | | | ✔ | ✔ | | ✔ | |
+| `credit_note.issue` | | | ✔ | ✔ | ✔ | | | |
+| `credit_note.approve` | | | | | ✔ | | | |
+| `logistics.simulate` | | | | | | ✔ | ✔ | |
+| `order.fulfil` | | ✔ | ✔ | | | ✔ | | |
+| `escalation.create` | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ | ✔ |
+| `escalation.acknowledge` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | | |
+| `escalation.resolve` | | ✔ | | | ✔ | ✔ | | |
+| `catalog.manage` | | ✔ | | | | ✔ | | |
+| `customer.manage` | ✔ | ✔ | | ✔ | ✔ | ✔ | | |
+| `customer.credit` | | | | | ✔ | ✔ | | |
+| `enquiry.capture` (website form; system only) | | | | | | | ✔ | |
+| `enquiry.read` | ✔ | ✔ | | | | ✔ | | |
+| `enquiry.decide` | ✔ | ✔ | | | | | | |
+| `audit.read` | | ✔ | | | ✔ | ✔ | | |
+| `policy.manage` | | | | | | ✔ | | |
+| `user.manage` | | | | | | ✔ | | |
 
 *Source of truth: `ROLE_PERMISSIONS` in `backend/app/core/security.py`. `test_rbac_parity.py`
-parses the same table in `05` §2 and fails on any difference.*
+parses this table and the one in `05` §2 and fails on any difference.*
+
+`guest` is a visitor of the public demo (Phase 14, 05 §8): never assignable, no password, only
+while `FLOWOPS_DEMO_MODE` is on, and further limited to a list of routes and to tools whose typed
+text is replaced before it is stored (§14.13). It finishes nothing that needs a second person.
 
 Two separations of duty are deliberate and tested (`test_separations_of_duty`): **admins manage
 policies but cannot approve money movements**, and **support agents may process refunds, but
@@ -113,15 +128,15 @@ policy limits; and `UPDATE`/`DELETE` on the audit log. The last is **already tes
 | T8 | Duplicate financial operation | Retry or race processes a refund twice | Money paid twice | Three-level idempotency; unique constraints; gateway idempotency key | **Tested** | — |
 | T9 | Audit tampering | Edit or delete audit rows to hide an action | Loss of accountability | App role insert/select only; trigger blocks update/delete/truncate for all roles; hash chain | Privileges + trigger + hash chain **Tested** | Superuser can rewrite the chain consistently (needs external anchoring) |
 | T10 | Data deletion by compromised app | Attacker with app DB credentials deletes invoices | Loss of financial history | App role has no DELETE on any table | **Tested** | Owner credentials remain powerful |
-| T11 | Sensitive data leakage via logs | Emails, tokens, secrets in log lines | Privacy breach, credential theft | Redaction processor in the logging pipeline; `SecretStr`; 500 responses hide internals | **Tested** | Unknown PII patterns (e.g. free-text names) not caught by regex |
-| T12 | Data leakage to the LLM provider | PII sent in prompts | Third-party exposure | Redacted fact sheets; raw prompts not stored; local open-weight model by default | **Implemented** (fact sheets; only request hashes stored) | Ticket bodies may contain PII the customer typed |
+| T11 | Sensitive data leakage via logs | Emails, phone numbers, tokens, secrets in log lines | Privacy breach, credential theft | Redaction processor in the logging pipeline; `SecretStr`; start-up errors do not repeat refused settings; 500 responses hide internals | **Tested** | Unknown PII patterns (e.g. free-text names) not caught by regex |
+| T12 | Data leakage to the LLM provider | Contact details typed into a request, ticket or payment memo are sent in a prompt | Third-party exposure | A hosted model only gets masked prompts: emails, phones, UPI ids, Aadhaar, PAN, card and account numbers become placeholders at the last point before the network, and code restores them in the reply (§14.7); no setting turns this off; candidate facts are redacted for every model; raw prompts are not stored | **Tested** (`test_llm_masking.py`, `test_pii.py`) | Names, postal addresses, company names, numbers written as words and disguised contacts still reach a hosted model. A model on `localhost` gets the text as typed |
 | T13 | Token forgery / misuse | `alg: none`, forged signature, expired or stolen token | Impersonation | Explicit algorithm list, required claims (incl. `tv`), issuer, expiry, ≥32-char secret, user re-loaded per request; `token_version` revocation on password change, reset, sign-out, deactivation | **Tested** | A stolen token works until expiry (8 h) or until the user signs out / changes password |
 | T14 | Dev auth used in production | Dev-token endpoint reachable in prod | Anyone becomes anyone | Endpoint 404 and `/docs` off when `env=prod`; prod refuses placeholder secrets; the production stack sets `prod` itself and CI asserts dev sign-in is absent over HTTPS | **Tested** | Running the dev compose file on a public server would expose it (the runbook uses `deploy/` only) |
 | T15 | Resource exhaustion / runaway agent | Huge inputs; looping tool calls; expensive LLM loops; request floods | Cost, denial of service | Input length limits (API + DB CHECKs); per-run LLM/tool budgets; recursion limit; timeouts; **rate limits per user and per IP** (§14.9); 1 MB body cap at the edge | **Tested** | Fixed windows admit up to 2× the limit across a boundary; a distributed flood from many IPs needs an upstream filter |
-| T16 | Password guessing | Credential stuffing, brute force on one account | Account takeover | scrypt hashes; lockout after 5 wrong passwords (15 min); 10 sign-in attempts per IP per minute; one generic error (no account enumeration); every attempt audited | **Tested** | No MFA; a slow distributed attack against many accounts stays under per-IP limits |
-| T16 | Insecure output handling | Model text rendered as HTML in the dashboard | Stored XSS | Render model text as text only (no `dangerouslySetInnerHTML`) | **Tested** (Phase 8: model text rendered as text) | — |
-| T17 | Secret exposure in the repository | Committing `.env` or keys | Credential leak | `.env` git-ignored and mode 600; `.env.example` has names only; secrets never sent to the frontend | **Implemented** | Human error |
-| T18 | Poisoned policy documents | Edited prose changes what the model believes the rules are | Wrong explanations or classification | Structured policies are the only authority; trust levels on documents; planned prose/policy consistency test | **Tested** (`test_prose_numbers_match_policies`; policies are structured) | Misleading explanations (detected, not prevented) |
+| T16 | Password guessing | Credential stuffing, brute force on one account | Account takeover | scrypt hashes; lockout after 5 wrong passwords (15 min); 10 sign-in attempts per IP per minute; one generic error (no account enumeration); every attempt audited; MFA for admins and approvers (§14.11) | **Tested** | Other roles may skip MFA; a slow distributed attack against many accounts stays under per-IP limits |
+| T17 | Insecure output handling | Model text rendered as HTML in the dashboard | Stored XSS | Render model text as text only (no `dangerouslySetInnerHTML`) | **Tested** (Phase 8: model text rendered as text) | — |
+| T18 | Secret exposure in the repository | Committing `.env` or keys | Credential leak | `.env` git-ignored and mode 600; `.env.example` has no real values; secrets never sent to the frontend | **Implemented** | Human error |
+| T19 | Poisoned policy documents | Edited prose changes what the model believes the rules are | Wrong explanations or classification | Structured policies are the only authority; trust levels on documents; planned prose/policy consistency test | **Tested** (`test_prose_numbers_match_policies`; policies are structured) | Misleading explanations (detected, not prevented) |
 
 ## 14.6 Input and output validation
 
@@ -142,8 +157,56 @@ on unvalidated output.
   `SecretStr`, so `repr()` and logs show `**********` (**Tested**).
 - Database passwords are passed to `psql` as variables, never on the command line, so they do not
   appear in the process list or the server log (`scripts/db.sh`).
-- Logs mask sensitive keys, email addresses and bearer tokens wherever they appear (**Tested**).
+- Logs mask sensitive keys, email addresses, phone numbers, similar identifiers and bearer tokens
+  wherever they appear (**Tested**).
+- A setting that is refused at start-up (a short JWT secret, a webhook address that is not http) is
+  named in the error but its value is not printed (**Tested**; found on 2026-12-21, before that
+  the value went into the log).
 - Only synthetic data is used. Domains use the reserved `.example` and `.local` TLDs.
+
+**What a hosted model sees (T12; Implemented · Tested, 2026-12-21).** Until then the customer's own
+text reached the model as typed; only the facts added by code were redacted. Now
+`client_from_settings` wraps the adapter of every hosted provider in `MaskingClient`
+(`app/llm/masking.py`), the last code before the network:
+
+```text
+typed      Contact ravi@kaveri.example or +91 98765 43210 about ORD-1005
+sent       Contact [EMAIL_1] or [PHONE_1] about ORD-1005
+reply      {"order_numbers": ["ORD-1005"], "contact_email": "[EMAIL_1]", ...}
+validated  {"order_numbers": ["ORD-1005"], "contact_email": "ravi@kaveri.example", ...}
+```
+
+- **One place.** Every prompt passes through it: `understand`, `disambiguate`, `select_option`,
+  `explain`, the repair turn, and all turns of Config B's loop with their tool results. A test
+  fails if application code builds an adapter anywhere else.
+- **The values come back before validation**, so the schemas, the grounding check ("this email
+  must occur in the request") and the playbooks did not change. An invented placeholder stays as
+  it is and fails the grounding check like any invented value. A placeholder typed by a customer
+  is never exchanged for somebody's real address.
+- **The map exists for one call**, in a local variable. It is not stored, logged or put in the
+  LangGraph checkpoint. Numbers follow the order of appearance, so the next turn of a
+  conversation arrives at the same ones by itself.
+- **Business numbers survive.** `app/core/pii.py` first protects record numbers, payment
+  references, dates and amounts, then reads the words before a number: "call 9876543210" is a
+  phone, "order 9876543210" and `HDFC-NEFT-9876543210` are not.
+- **Local prompts did not change.** The request bodies a local model gets are compared with
+  SHA-256 hashes recorded before masking existed, because the published benchmark numbers were
+  measured on them. "Local" means a loopback address; a server elsewhere on the network, or an
+  Ollama cloud model behind `localhost`, counts as hosted.
+
+**What it does not do.** It recognises patterns, not meaning: people's names, postal addresses,
+company names, numbers written as words and disguised contacts ("priya at acme dot com") still
+reach the provider (`test_known_misses_are_pinned`). A phone number that someone introduces as an
+"order number" is kept. How masking affects a hosted model's accuracy has not been measured; no
+hosted model has been benchmarked.
+
+**Static scan (2026-12-21).** Bandit runs in CI's `security` job and with `make scan`; a finding
+nobody has accepted fails the build. Its first run gave 101 findings. The real ones: addresses from
+settings went to `urllib` unchecked, which also opens `file:`, and safety checks written as `assert`
+would vanish under `python -O` (the app now refuses to start that way). The accepted ones carry
+their reason next to the code, or in `.bandit-baseline.json` for four files that the benchmark
+hashes. A scanner of this kind finds dangerous calls, not missing permission checks; those are
+covered by `test_route_security.py`.
 
 ## 14.8 Prompt-injection corpus against a compromised model (Phase 7)
 
@@ -367,7 +430,32 @@ locally, 30 off-site); the RUNBOOK says so.
 schema and fails unless each one is classified (erased, tombstoned, kept, no personal data, or a
 code). A future migration that adds a free-text column cannot quietly escape erasure.
 
-## 14.13 Interview questions for this chapter
+## 14.13 The website form and the public demo (Implemented · Tested; Phase 14)
+
+Both are off unless switched on, and both are designed on the assumption that they will be abused.
+
+**The website form** (`POST /public/enquiries`, 05 §7) is the one write an anonymous person can
+make. The request only stores the enquiry and answers with a reference; the worker later turns it
+into a lead and a draft quote at list price, under a permission (`enquiry.capture`) that reaches
+two tools and nothing else. Uncertain matches wait for a sales rep. No model reads the text.
+Issuing, discounting and accepting the quote stay with people.
+
+**The public demo** (05 §8) gives each visitor a throw-away `guest` account with one click and
+restores the sample data on a schedule. Three walls, each with its own tests (`test_demo.py`):
+
+| Wall | What it stops |
+|---|---|
+| Route list (`app/demo/access.py`), checked on the route's full template | A guest reaching anything not listed, including routes added later |
+| The `guest` column of §14.3 | Approvals, payments, credit notes, fulfilment, master data, audit and enquiry reads |
+| `GuestSafeExecutor` (`app/demo/sandbox.py`) | Typed text reaching records other visitors read: every text argument is classified, the replaced ones are swapped for fixed stand-ins before anything is hashed or stored; another visitor's records and those from real enquiries are off limits |
+
+The reset deletes business records, so it needs two independent facts: demo mode on, and a marker
+row that only the database owner can write and that is written only while the database is empty.
+Switching demo mode on in a real install therefore makes start-up fail instead of wiping it. Model
+runs by guests are capped per address and per day (a run's cost is bounded, so a run count bounds
+the money).
+
+## 14.14 Interview questions for this chapter
 
 1. *How do you stop an LLM from issuing an unauthorized refund?* It cannot: it has no credentials
    and no approval tool. Its output is a proposal validated against a schema and a candidate list.
@@ -383,9 +471,10 @@ code). A future migration that adds a free-text column cannot quietly escape era
 4. *What does "four-eyes" mean, and where is it enforced?* A different person must approve than
    the one who requested. It is enforced in the service and by a CHECK constraint, so even a
    buggy service or a direct SQL write cannot self-approve.
-5. *What is the biggest remaining security gap?* No MFA or single sign-on (email + password with
-   lockout and rate limits is the floor, not the ceiling), and a stolen token stays valid until it
-   expires or the user signs out. For the AI part: a model can still choose a permitted-but-wrong
+5. *What is the biggest remaining security gap?* No single sign-on, so each organisation's own
+   identity rules do not apply; two-step sign-in is required only for admins and approvers; and a
+   stolen token stays valid until it expires (8 hours) or the user signs out. No outsider has
+   tested the running system. For the AI part: a model can still choose a permitted-but-wrong
    option within limits, which is measured rather than prevented.
 6. *Why is the audit log tamper-evident but not tamper-proof?* The trigger and privileges stop the
    application and even the owner role, but a superuser can disable the trigger and recompute the
@@ -415,3 +504,8 @@ code). A future migration that adds a free-text column cannot quietly escape era
     from the mutable tables only, and keep a test that forces every new text column to be
     classified. Old chain rows that already hold a name are documented as lawful retention
     (§14.12).
+13. *What does the LLM provider learn about your customers?* The text they wrote, without the
+    contact details our patterns recognise: emails, phone numbers and similar identifiers are
+    replaced by placeholders just before the request leaves the server and restored in the reply,
+    in code. Pattern matching cannot find names or addresses, so those still need a contract with
+    the provider, or a local model (§14.7).

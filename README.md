@@ -41,7 +41,7 @@ small synthetic set written by the team that built the system. They are not real
 | Backend | FastAPI, SQLAlchemy 2, PostgreSQL 16 + pgvector, Alembic, LangGraph |
 | Dashboard | React 19 + TypeScript, TanStack Query, types generated from the API's OpenAPI; own design system (no CSS framework), desktop and phone layouts, guided forms, CSV imports |
 | Edge | Caddy (automatic HTTPS, security headers), Docker Compose, nightly `pg_dump` backups |
-| Tests | 1,404 backend tests on real PostgreSQL, 35 dashboard tests, 17 real-browser tests (Playwright) incl. the first sale on a fresh install, an accessibility check (axe), a 34-check HTTPS smoke of the production stack, an API-down check, backup → restore drill; 7 module-boundary contracts; a load test (`scripts/load_test.py`) |
+| Tests | 1,856 backend tests on real PostgreSQL, 54 dashboard tests, 31 real-browser tests (Playwright) incl. the first sale on a fresh install, an accessibility check (axe), a 34-check HTTPS smoke of the production stack, an API-down check, backup → restore drill; 7 module-boundary contracts; a load test (`scripts/load_test.py`) |
 | Docs | `docs/architecture/` (design), `docs/decisions/` (ADRs), `docs/handbook/` (three PDF volumes), `deploy/RUNBOOK.md` |
 
 ## Deploy to a server (production)

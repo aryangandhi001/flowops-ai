@@ -202,7 +202,7 @@ def db_catalog() -> str:
 
 def test_inventory() -> str:
     tests_dir = REPO / "backend" / "tests"
-    collected = subprocess.run(
+    collected = subprocess.run(  # nosec B603 # this interpreter, fixed arguments, no shell
         [sys.executable, "-m", "pytest", "--collect-only", "-q", str(tests_dir)],
         capture_output=True, text=True, cwd=REPO, check=False).stdout
     counts: dict[tuple[str, str], int] = defaultdict(int)

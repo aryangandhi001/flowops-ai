@@ -11,6 +11,7 @@ import hashlib
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -22,6 +23,7 @@ Environment = Literal["dev", "test", "prod"]
 DbRole = Literal["app", "owner"]
 # Role values (core.security.Role) that must use MFA in production unless configured otherwise.
 MFA_DEFAULT_ROLES = frozenset({"admin", "finance_manager", "sales_manager"})
+LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
 class Settings(BaseSettings):
@@ -30,6 +32,7 @@ class Settings(BaseSettings):
         env_file=REPO_ROOT / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        hide_input_in_errors=True,     # a start-up error must not print the secret it refuses
     )
 
     env: Environment = "dev"
@@ -58,6 +61,30 @@ class Settings(BaseSettings):
     rate_limit_runs_per_minute: int = Field(default=20, ge=1)     # per user: workflow runs
     rate_limit_writes_per_minute: int = Field(default=60, ge=1)   # per user: other writes
     rate_limit_reads_per_minute: int = Field(default=600, ge=1)   # per user: reads
+
+    # Public website enquiries (Phase 14, app/api/routes/public.py): the only write anyone on the
+    # internet can make without signing in, so it is off until someone turns it on.
+    public_enquiries_enabled: bool = False
+    # Other sites whose pages may call /api/v1/public/* from a browser (the landing page), comma-
+    # separated origins such as https://example.github.io. Empty: this site only. Never "*".
+    public_cors_origins: str = ""
+    public_enquiries_per_hour: int = Field(default=5, ge=1, le=1000)      # per client IP
+    public_enquiries_per_day: int = Field(default=100, ge=1, le=100_000)  # everyone together
+
+    # Public demo (Phase 14, app/demo, docs/architecture/05-security-approvals.md §8). Visitors
+    # enter with one click as a limited guest and the sample data is restored on a schedule,
+    # which deletes everything visitors did. It also needs a database that was marked as a demo
+    # while it was empty (python -m app.demo sync), so this setting alone can never wipe a real
+    # install.
+    demo_mode: bool = False
+    demo_reset_hours: Literal[1, 2, 3, 4, 6, 8, 12, 24] = 6   # restored at multiples of this, UTC
+    demo_guests_per_hour: int = Field(default=200, ge=1)      # new guests, everyone together
+    demo_writes_per_hour: int = Field(default=120, ge=1)      # per client IP, on top of the above
+    # The AI spending cap: guests' runs that may call the model (basic_llm, flowops). A run's cost
+    # is bounded (05 §6: calls and turns per run), so a run count bounds the money. The counters
+    # outlive a reset. 0: guests use the rules engine only.
+    demo_ai_runs_per_day: int = Field(default=100, ge=0)      # everyone together, UTC day
+    demo_ai_runs_per_hour: int = Field(default=10, ge=0)      # per client IP
 
     # Overload behaviour (Phase 11, P14): answer "busy, retry in N s" fast instead of hanging.
     # Per API worker process. 0 disables the concurrency guard.
@@ -113,6 +140,10 @@ class Settings(BaseSettings):
     llm_api_key: SecretStr = SecretStr("")
     llm_timeout_seconds: float = Field(default=30.0, gt=0)
     llm_max_retries: int = Field(default=2, ge=0, le=5)
+    # A hosted model never sees emails, phone numbers and similar identifiers (app/llm/masking.py);
+    # that cannot be switched off. This switches it on for a model on this machine as well, e.g.
+    # when the local address is a proxy to a hosted model.
+    llm_mask_local: bool = False
     # Embeddings for policy retrieval: an OpenAI-compatible /embeddings endpoint, 384 dimensions
     embedding_base_url: str = "http://localhost:11434/v1"
     embedding_model: str = "all-minilm"
@@ -124,6 +155,23 @@ class Settings(BaseSettings):
         if len(value.get_secret_value()) < 32:
             raise ValueError("FLOWOPS_JWT_SECRET must be at least 32 characters")
         return value
+
+    @field_validator("llm_base_url", "embedding_base_url", "alert_webhook_url",
+                     "healthcheck_ping_url", "backup_ping_url")
+    @classmethod
+    def _only_web_addresses(cls, value: str | SecretStr) -> str | SecretStr:
+        """The server calls these addresses itself with urllib, which also opens ``file:`` and
+        ``ftp:``. Refused at start-up, without repeating the value (it can hold a secret)."""
+        url = value.get_secret_value() if isinstance(value, SecretStr) else value
+        if url and not url.lower().startswith(("http://", "https://")):
+            raise ValueError("must start with http:// or https://")
+        return value
+
+    @field_validator("demo_reset_hours", mode="before")
+    @classmethod
+    def _hours_from_env(cls, value: object) -> object:
+        # An environment variable is text, and Literal[6] does not accept "6".
+        return int(value) if isinstance(value, str) and value.isdigit() else value
 
     @field_validator("frozen_now", mode="before")
     @classmethod
@@ -152,6 +200,55 @@ class Settings(BaseSettings):
                 raise ValueError("FLOWOPS_PAYOUT_MODE=simulated is not for prod: refunds would be "
                                  "marked paid while no money moved; set it to manual")
         return self
+
+    @model_validator(mode="after")
+    def _public_form_is_guarded(self) -> "Settings":
+        for origin in self.cors_origins:
+            parts = urlsplit(origin)
+            local = parts.hostname in ("localhost", "127.0.0.1")
+            if (parts.scheme not in ("https", "http") or not parts.hostname or "*" in origin
+                    or f"{parts.scheme}://{parts.netloc}" != origin or parts.username):
+                raise ValueError("FLOWOPS_PUBLIC_CORS_ORIGINS takes exact origins like "
+                                 f"https://example.github.io, without a path or *: {origin!r}")
+            if parts.scheme == "http" and self.env == "prod" and not local:
+                raise ValueError(f"FLOWOPS_PUBLIC_CORS_ORIGINS needs https in production: {origin}")
+        if self.public_enquiries_enabled and self.env == "prod" and not self.rate_limit_enabled:
+            raise ValueError("FLOWOPS_PUBLIC_ENQUIRIES_ENABLED needs FLOWOPS_RATE_LIMIT_ENABLED")
+        return self
+
+    @model_validator(mode="after")
+    def _demo_is_guarded(self) -> "Settings":
+        if not self.demo_mode:
+            return self
+        if self.frozen_now is not None:
+            raise ValueError("FLOWOPS_DEMO_MODE runs on the real clock (the sample data's dates "
+                             "are moved to today instead); unset FLOWOPS_FROZEN_NOW")
+        if self.env == "prod" and not self.rate_limit_enabled:
+            raise ValueError("FLOWOPS_DEMO_MODE needs FLOWOPS_RATE_LIMIT_ENABLED")
+        return self
+
+    @property
+    def cors_origins(self) -> tuple[str, ...]:
+        """Origins allowed to call the public endpoints (see ``public_cors_origins``)."""
+        return tuple(dict.fromkeys(o.strip() for o in self.public_cors_origins.split(",")
+                                   if o.strip()))
+
+    @property
+    def llm_is_local(self) -> bool:
+        """Whether prompts stay on this machine: no LLM, the scripted test double, or a model
+        server on a loopback address. Everything else counts as hosted, including a server
+        elsewhere on the company network. The host is parsed, not searched for in the URL, so
+        ``https://localhost.example.com`` is not local; neither is one of Ollama's cloud models
+        (``gpt-oss:120b-cloud``), which the local server only forwards to."""
+        if self.llm_provider in ("none", "scripted"):
+            return True
+        if (self.llm_provider != "openai_compatible"
+                or self.llm_model.rpartition(":")[2].lower().endswith("cloud")):
+            return False
+        try:
+            return (urlsplit(self.llm_base_url).hostname or "") in LOOPBACK_HOSTS
+        except ValueError:                                  # not a URL at all
+            return False
 
     @property
     def email_enabled(self) -> bool:

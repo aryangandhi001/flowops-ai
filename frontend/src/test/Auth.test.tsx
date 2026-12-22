@@ -121,3 +121,41 @@ describe("revoked or expired token", () => {
     window.removeEventListener("flowops:signed-out", seen);
   });
 });
+
+describe("the public demo", () => {
+  const DEMO = { password_login: true, dev_login: false, demo: { resets_at: new Date(Date.now() + 125 * 60_000).toISOString(), reset_hours: 6 } };
+  const GUEST = { id: 41, email: "guest-1a2b3c4d5e6f@demo.invalid", display_name: "Guest 1A2B", role: "guest", permissions: ["sales.read"], must_change_password: false };
+
+  it("offers one-click entry only when the server runs a demo", async () => {
+    mockFetch({ status: 200, body: { password_login: true, dev_login: false } });
+    renderWithProviders(<AuthProvider><App /></AuthProvider>);
+    expect(await screen.findByRole("form", { name: "Sign in" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Enter the demo" })).not.toBeInTheDocument();
+  });
+
+  it("enters as a guest, says what happens to the data, and hides account settings", async () => {
+    const calls = mockFetch(
+      { status: 200, body: DEMO },
+      { status: 201, body: issued(GUEST) },
+    );
+    renderWithProviders(<AuthProvider><App /></AuthProvider>);
+    await userEvent.click(await screen.findByRole("button", { name: "Enter the demo" }));
+    await waitFor(() => expect(getToken()).toBe("tok-1"));
+    expect(calls[1]?.url).toBe("/api/v1/auth/guest");
+    expect(await screen.findByText(/You are a guest in a sample company/)).toHaveTextContent("in 2 h");
+    await userEvent.click(screen.getByRole("button", { name: /Guest 1A2B/ }));
+    expect(screen.queryByRole("menuitem", { name: "Password and sign-in" })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Leave the demo" })).toBeInTheDocument();
+  });
+
+  it("shows why the demo could not be opened next to the button", async () => {
+    mockFetch(
+      { status: 200, body: DEMO },
+      { status: 429, body: { code: "RATE_LIMITED", detail: "the demo has had many visitors this hour; please try again later" } },
+    );
+    renderWithProviders(<AuthProvider><App /></AuthProvider>);
+    await userEvent.click(await screen.findByRole("button", { name: "Enter the demo" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/many visitors|Too many/);
+    expect(getToken()).toBeNull();
+  });
+});

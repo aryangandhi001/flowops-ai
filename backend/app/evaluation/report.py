@@ -55,12 +55,16 @@ RESULT_PATHS = ("backend", "benchmark/scenarios", "benchmark/datasets", "config"
 
 def git_state() -> tuple[str, bool]:
     try:
-        sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=REPO_ROOT,
-                             capture_output=True, text=True, check=True).stdout.strip()
+        # B603, B607: fixed arguments, no shell; "git" comes from the developer's own PATH (the
+        # benchmark command line is the only caller, never the server)
+        sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"],  # nosec B603 B607
+                             cwd=REPO_ROOT, capture_output=True, text=True,
+                             check=True).stdout.strip()
         # Only paths that can change a result; documentation edits do not make a run dirty.
-        dirty = bool(subprocess.run(["git", "status", "--porcelain", "--", *RESULT_PATHS],
-                                    cwd=REPO_ROOT, capture_output=True, text=True,
-                                    check=True).stdout.strip())
+        status = subprocess.run(["git", "status", "--porcelain", "--",  # nosec B603 B607
+                                 *RESULT_PATHS], cwd=REPO_ROOT,
+                                capture_output=True, text=True, check=True).stdout
+        dirty = bool(status.strip())
     except (OSError, subprocess.CalledProcessError):
         return "unknown", True
     return sha, dirty

@@ -9,7 +9,7 @@ each emailed token, never the token itself.
 import datetime as dt
 from typing import Any
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, String, Text, text
+from sqlalchemy import CheckConstraint, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base, CreatedAt, IdPk, Timestamps, enum_column
@@ -75,3 +75,16 @@ class SystemAlert(Base):
     last_notified_at: Mapped[dt.datetime | None]
     detail: Mapped[str | None] = mapped_column(String(500))
     updated_at: Mapped[dt.datetime] = mapped_column(server_default=text("now()"))
+
+
+class DemoInstall(Base):
+    """The marker of a public demo database (migration 0012). Present only if the database was
+    marked while empty; the scheduled reset refuses to run without it. Written by the owner role
+    only (``app/demo/reset.py``)."""
+
+    __tablename__ = "demo_install"
+
+    name: Mapped[str] = mapped_column(String(20), primary_key=True)      # always "demo": one row
+    marked_at: Mapped[dt.datetime]
+    last_reset_at: Mapped[dt.datetime]
+    resets: Mapped[int] = mapped_column(Integer, server_default=text("0"))

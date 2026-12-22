@@ -190,6 +190,12 @@ FLOWOPS_LLM_API_KEY=<key>
 change still goes through the same tools, permission checks, policies and approvals. The benchmark
 figures in the README were measured with a local 3B model; a hosted model has not been benchmarked.
 
+What leaves the server: the typed request and the facts needed to answer it. Email addresses, phone
+numbers, UPI ids, Aadhaar, PAN, card and bank account numbers are replaced by placeholders first and
+put back in the model's reply on the server (no setting turns this off for a hosted model). **People's
+names, postal addresses and company names are still sent**, so check that your agreement with the
+provider covers them. Any server that is not on `localhost` counts as hosted.
+
 ## 10. Capacity and overload
 
 What people see when the server is busy, restarting or down, and the numbers measured on a test
@@ -411,7 +417,39 @@ first (section 4's import). Each row becomes an invoice for the amount still to 
 automatically. Refunds and credit notes for these invoices stay in the accounting software. An
 import adds every row or none: the preview lists each row's problems.
 
-## 19. What this deployment does not do
+## 19. Public demo and website form
+
+Both are off unless switched on in `deploy/.env`, then `docker compose ... up -d` again.
+
+**The website enquiry form** (`FLOWOPS_PUBLIC_ENQUIRIES_ENABLED=true`): `POST /api/v1/public/enquiries`
+stores a visitor's request; the worker turns it into a lead and a draft quote at list price, or
+holds it for a person when the company is uncertain (an escalation for sales reps). A person checks
+and issues the quote; nothing is offered, discounted or ordered by itself. A form on another site
+must be listed in `FLOWOPS_PUBLIC_CORS_ORIGINS` (exact `https://` origins). Limits: 5 an hour per
+address, 100 a day in total.
+
+**The public demo** (`FLOWOPS_DEMO_MODE=true`) is for a **server and database of its own**, never a
+real install: visitors enter as guests with one click, and every `FLOWOPS_DEMO_RESET_HOURS` hours
+(UTC, default 6) the worker deletes everything they did and loads the sample company again, dated
+today. Staff accounts, the catalog, policies and website enquiries are kept.
+
+1. Install as in section 2 on a fresh server with `FLOWOPS_DEMO_MODE=true` in `deploy/.env` from
+   the start. At start-up, `python -m app.demo sync` (the `migrate` service) marks the still-empty
+   database as a demo and loads the sample data. If the database already holds records it refuses
+   and the stack does not start: that is the guard against wiping a real install.
+2. Check: `docker compose -f deploy/compose.yaml --env-file deploy/.env run --rm migrate sh -c
+   "cd backend && python -m app.demo status"` prints "this database is a demo" and the next reset.
+3. Optional: a model for the AI configurations (section 9). Guests' model runs are capped at
+   `FLOWOPS_DEMO_AI_RUNS_PER_HOUR` per address (10) and `FLOWOPS_DEMO_AI_RUNS_PER_DAY` in total
+   (100); `0` means guests use the rules engine only. Set a spending limit at the provider as well.
+4. Restore the sample data now instead of at the next scheduled time:
+   `... run --rm migrate sh -c "cd backend && python -m app.demo reset"`.
+
+To end the demo, set `FLOWOPS_DEMO_MODE=false` and start again: the marker is removed, guests are
+signed out, and this database can never be reset again. Backups (section 5) work as usual, but a
+demo has nothing worth keeping.
+
+## 20. What this deployment does not do
 
 * One server: no high availability. If the server is down, FlowOps is down; recovery is a restore
   (section 6). For more, run PostgreSQL as a managed service and several API servers behind a

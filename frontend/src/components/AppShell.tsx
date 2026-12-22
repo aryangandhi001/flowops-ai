@@ -11,7 +11,7 @@ import { api } from "../api/client";
 import type { ApprovalView, EscalationRow, Page, RefundRow } from "../api/types";
 import { useAuth } from "../auth";
 import { useAuthConfig } from "../lib/config";
-import { label } from "../lib/format";
+import { label, timeUntil } from "../lib/format";
 import { OfflineBanner } from "./errors";
 import { GlobalSearch } from "./GlobalSearch";
 import { Avatar, Button } from "./ui";
@@ -60,6 +60,15 @@ function useCounts(enabled: boolean, payoutsEnabled: boolean) {
   };
 }
 
+/** On the public demo: who you are and when everything visitors did is deleted. */
+function DemoBanner({ resetsAt }: { resetsAt?: string }) {
+  return (
+    <div className="banner demo" role="status">
+      <strong>Public demo.</strong> You are a guest in a sample company. Everything visitors do is deleted when the sample data is restored{resetsAt ? ` ${timeUntil(resetsAt)}` : ""}.
+    </div>
+  );
+}
+
 export function AppShell() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -72,6 +81,7 @@ export function AppShell() {
   useEffect(() => { setNavOpen(false); setMenuOpen(false); }, [location.pathname]);
   const can = (p?: string) => !p || Boolean(user?.permissions.includes(p));
   const canDomain = ["sales.read", "support.read", "finance.read"].some((p) => can(p));
+  const guest = user?.role === "guest";
 
   return (
     <div className={`shell ${navOpen ? "nav-open" : ""}`}>
@@ -108,8 +118,8 @@ export function AppShell() {
         <div className="sidebar-footer">
           {menuOpen && (
             <div className="user-menu" role="menu">
-              <NavLink to="/account" role="menuitem"><KeyRound aria-hidden="true" />Password and sign-in</NavLink>
-              <button role="menuitem" onClick={() => void logout()}><LogOut aria-hidden="true" />Sign out</button>
+              {!guest && <NavLink to="/account" role="menuitem"><KeyRound aria-hidden="true" />Password and sign-in</NavLink>}
+              <button role="menuitem" onClick={() => void logout()}><LogOut aria-hidden="true" />{guest ? "Leave the demo" : "Sign out"}</button>
               {config.data?.version && <div className="version">FlowOps {config.data.version}</div>}
             </div>
           )}
@@ -126,6 +136,7 @@ export function AppShell() {
       <div className="scrim" onClick={() => setNavOpen(false)} aria-hidden="true" />
       <div className="main">
         <OfflineBanner />
+        {guest && <DemoBanner resetsAt={config.data?.demo?.resets_at} />}
         <header className="topbar">
           <Button className="menu-button" variant="ghost" iconOnly icon={Menu} aria-label="Open navigation" onClick={() => setNavOpen(true)} />
           {canDomain ? <GlobalSearch /> : <div />}

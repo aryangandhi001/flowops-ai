@@ -1,20 +1,30 @@
-"""The permission matrix in the security document and the one in code are the same matrix.
+"""The permission matrix in the security document, in handbook Chapter 14 and in code is the same.
 
-The document is what reviewers read; ``ROLE_PERMISSIONS`` is what the API enforces. This test
-parses the Markdown table and fails on any disagreement, in either direction.
+The documents are what reviewers read; ``ROLE_PERMISSIONS`` is what the API enforces. This test
+parses the Markdown tables and fails on any disagreement, in either direction.
 """
 
 import re
+from pathlib import Path
+
+import pytest
 
 from app.core.config import REPO_ROOT
 from app.core.security import ROLE_PERMISSIONS, Permission, Role
 
-DOC = REPO_ROOT / "docs" / "architecture" / "05-security-approvals.md"
+DOCS = [
+    pytest.param(REPO_ROOT / "docs/architecture/05-security-approvals.md",
+                 "## 2. Role-based permissions", id="05-security"),
+    pytest.param(REPO_ROOT / "docs/handbook/src/14-ai-safety-and-security.md",
+                 "## 14.3 RBAC", id="handbook-14"),
+]
 
 
-def _matrix_from_doc() -> dict[Role, set[Permission]]:
-    text = DOC.read_text(encoding="utf-8")
-    section = text.split("## 2. Role-based permissions", 1)[1].split("\n## ", 1)[0]
+def _section(path: Path, heading: str) -> str:
+    return path.read_text(encoding="utf-8").split(heading, 1)[1].split("\n## ", 1)[0]
+
+
+def _matrix(section: str) -> dict[Role, set[Permission]]:
     rows = [line for line in section.splitlines() if line.startswith("|")]
     header = [c.strip() for c in rows[0].strip("|").split("|")]
     roles = [Role(name) for name in header[1:]]
@@ -37,16 +47,17 @@ def _matrix_from_doc() -> dict[Role, set[Permission]]:
     return granted
 
 
-def test_doc_lists_every_role_and_permission() -> None:
-    doc = _matrix_from_doc()
-    assert set(doc) == set(Role)
-    text = DOC.read_text(encoding="utf-8")
-    missing = [p.value for p in Permission if f"`{p.value}`" not in text]
+@pytest.mark.parametrize(("path", "heading"), DOCS)
+def test_doc_lists_every_role_and_permission(path: Path, heading: str) -> None:
+    section = _section(path, heading)
+    assert set(_matrix(section)) == set(Role)
+    missing = [p.value for p in Permission if f"`{p.value}`" not in section]
     assert not missing, f"permissions missing from the document: {missing}"
 
 
-def test_doc_matrix_matches_code() -> None:
-    doc = _matrix_from_doc()
+@pytest.mark.parametrize(("path", "heading"), DOCS)
+def test_doc_matrix_matches_code(path: Path, heading: str) -> None:
+    doc = _matrix(_section(path, heading))
     problems = []
     for role in Role:
         in_code, in_doc = set(ROLE_PERMISSIONS[role]), doc[role]

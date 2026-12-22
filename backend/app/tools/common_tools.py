@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, WithJsonSchema
 from sqlalchemy import select
 
 from app.core.security import Permission, Role
@@ -12,12 +12,24 @@ from app.tools.context import ToolContext
 from app.tools.registry import HandlerResult, ToolSpec
 
 
+def _staffed(role: Role) -> Role:
+    if role == Role.GUEST:
+        raise ValueError("a case goes to a staff role")
+    return role
+
+
+# The schema is what the model's prompt shows (Config B). It lists the roles by hand, because a
+# demo guest (Phase 14) is a role but never works a queue, and the benchmarked prompt must not move.
+QueueRole = Annotated[Role, AfterValidator(_staffed), WithJsonSchema(
+    {"type": "string", "enum": [r.value for r in Role if r != Role.GUEST]})]
+
+
 class EscalateArgs(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     entity_type: Annotated[str, Field(min_length=2, max_length=40, pattern=r"^[a-z_]+$")]
     entity_id: Annotated[str, Field(min_length=1, max_length=64)]
     reason_code: EscalationReason
-    assigned_role: Role
+    assigned_role: QueueRole
     summary: Annotated[str, Field(max_length=500)] = ""
 
 

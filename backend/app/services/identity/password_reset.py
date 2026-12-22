@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from app.core.clock import Clock
 from app.core.config import Settings
 from app.core.errors import ValidationFailedError
-from app.core.security import Role
+from app.core.security import STAFF_ROLES
 from app.models import PasswordResetToken, User
 from app.models.enums import AuditOutcome
 from app.notifications.content import build, link
@@ -41,7 +41,8 @@ def request_reset(session: Session, *, email: str, ip: str | None, clock: Clock,
                   settings: Settings) -> None:
     now = clock.now()
     user = find_user(session, email)
-    if user is None or not user.is_active or user.password_hash is None or user.role == Role.SYSTEM:
+    if (user is None or not user.is_active or user.password_hash is None
+            or user.role not in STAFF_ROLES):
         _audit(session, clock, action="auth.password_reset_request", outcome=AuditOutcome.FAILED,
                actor=None, subject=user, changes={"email": normalize_email(email)[:254],
                                                   "reason": "no_active_account_with_password"})

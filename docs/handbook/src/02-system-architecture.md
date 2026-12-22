@@ -262,11 +262,11 @@ and it needs no extra infrastructure.
 The resumed graph re-runs the full executor guard; the resume call is only a wake-up signal.*
 
 Runs execute **synchronously** inside the API request until they reach a terminal state or an
-approval interrupt (ADR-0008). This is bounded: at most 6 LLM calls, 8 tool calls and a 120 s
-wall-clock budget per run. It keeps one request equal to one trace, which makes debugging and
-teaching easier. The run row is written at the first step, so a client that loses the
-connection can still fetch the run. Switching to a queue becomes justified when p95 latency or
-concurrency makes holding HTTP connections impractical.
+approval interrupt (ADR-0008). This is bounded: at most 6 LLM calls and 25 graph steps in Config C,
+10 turns and 8 writes in Config B, and a timeout on every LLM call. It keeps one request equal to
+one trace, which makes debugging and teaching easier. The run row is written at the first step, so a
+client that loses the connection can still fetch the run. Switching to a queue becomes justified
+when p95 latency or concurrency makes holding HTTP connections impractical.
 
 The lifecycle that exists today is much shorter: request → uvicorn → FastAPI routing → Pydantic
 validation → dependencies (session opened, transaction begun, token decoded, user loaded from

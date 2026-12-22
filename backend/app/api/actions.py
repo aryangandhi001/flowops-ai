@@ -11,11 +11,13 @@ AI-driven run: request-level idempotency, a trace, and the full ToolExecutor gua
 """
 
 import uuid
+from dataclasses import dataclass
 from typing import Any
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.canonical import sha256_hex, to_jsonable
@@ -65,7 +67,8 @@ _AREA: dict[str, WorkflowType] = {
                      "issue_quote", "accept_quote", "create_product", "update_product",
                      "import_products", "create_company", "update_company", "create_contact",
                      "update_contact", "create_customer", "update_customer",
-                     "import_companies"), WorkflowType.SALES),
+                     "import_companies", "record_enquiry", "decide_enquiry",
+                     "erase_enquiry"), WorkflowType.SALES),
     **dict.fromkeys(("create_ticket", "classify_ticket", "resolve_ticket",
                      "create_replacement_order", "ship_order", "deliver_order"),
                     WorkflowType.SUPPORT),
@@ -77,10 +80,21 @@ _AREA: dict[str, WorkflowType] = {
 }
 
 
-def run_direct_action(*, request: Request, session: Session, actor: User, clock: Clock,
-                      executor: ToolExecutor, tool: str, args: dict[str, Any],
-                      summary: str) -> JSONResponse:
-    key = request.headers.get("Idempotency-Key")
+@dataclass(frozen=True)
+class DirectRun:
+    run: WorkflowRun
+    outcome: dict[str, Any]
+    http_status: int
+    replayed: bool = False
+
+
+def execute_direct(*, session: Session, actor: User, clock: Clock, executor: ToolExecutor,
+                   tool: str, args: dict[str, Any], summary: str, key: str | None,
+                   keep_args: bool = True) -> DirectRun:
+    """Run one tool as a single-step workflow run, with the idempotency semantics above.
+
+    ``keep_args=False`` leaves the arguments out of the run row, for tools whose input is personal
+    text kept in its own table (website enquiries)."""
     request_hash = sha256_hex({"tool": tool, "args": args})
     if key is not None:
         existing = session.scalar(select(WorkflowRun).where(
@@ -91,19 +105,22 @@ def run_direct_action(*, request: Request, session: Session, actor: User, clock:
             if existing.outcome is None:
                 raise ConflictError("the original request is still running",
                                     extra={"run_id": str(existing.id)})
-            body = _body(existing, existing.outcome)
-            return JSONResponse(body, status_code=200, headers={"Idempotent-Replayed": "true"})
+            return DirectRun(existing, existing.outcome, 200, replayed=True)
 
     run = WorkflowRun(id=uuid.uuid4(), idempotency_key=key, request_hash=request_hash,
                       actor_user_id=actor.id, system_config=SystemConfig.DIRECT,
                       workflow_type=_AREA.get(tool),
                       channel=RunChannel.API, request_text=summary[:4000],
-                      request_payload=to_jsonable({"tool": tool, "args": args}),
+                      request_payload=to_jsonable({"tool": tool, "args": args} if keep_args
+                                                  else {"tool": tool}),
                       status=RunStatus.RECEIVED, started_at=clock.now())
     session.add(run)
     RUN.apply(run, RunStatus.RUNNING)
     run.current_node = "execute"
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError as exc:           # the same key, sent twice at the same moment
+        raise ConflictError("the original request is still running") from exc
 
     out = executor.execute(session, tool=tool, args=args, actor=actor, run_id=run.id,
                            policies=load_active_policies(session), plan_step="direct")
@@ -120,4 +137,13 @@ def run_direct_action(*, request: Request, session: Session, actor: User, clock:
     status = HTTP_FOR[out.status]
     if out.status == S.FAILED and out.error_code in FAILED_CODE_HTTP:
         status = FAILED_CODE_HTTP[out.error_code]
-    return JSONResponse(_body(run, outcome), status_code=status)
+    return DirectRun(run, outcome, status)
+
+
+def run_direct_action(*, request: Request, session: Session, actor: User, clock: Clock,
+                      executor: ToolExecutor, tool: str, args: dict[str, Any],
+                      summary: str) -> JSONResponse:
+    done = execute_direct(session=session, actor=actor, clock=clock, executor=executor, tool=tool,
+                          args=args, summary=summary, key=request.headers.get("Idempotency-Key"))
+    return JSONResponse(_body(done.run, done.outcome), status_code=done.http_status,
+                        headers={"Idempotent-Replayed": "true"} if done.replayed else None)

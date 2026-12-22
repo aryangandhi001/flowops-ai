@@ -49,7 +49,7 @@ from app.models.enums import (
     AuditOutcome,
     ToolExecutionStatus,
 )
-from app.observability.logging import get_logger, redact
+from app.observability.logging import REDACTED, get_logger, redact
 from app.policies.engine import PolicyDecision, PolicySet
 from app.tools.context import ToolContext
 from app.tools.registry import ToolRegistry, ToolSpec
@@ -94,6 +94,13 @@ def _safe_json(value: Any) -> Any:
         return {"_unrepresentable": type(value).__name__}
 
 
+def _stored_args(value: Any, private: frozenset[str]) -> Any:
+    """What ``tool_executions`` keeps of the arguments (see ``ToolSpec.private_fields``)."""
+    if private and isinstance(value, dict):
+        value = {k: REDACTED if k in private and v is not None else v for k, v in value.items()}
+    return _safe_json(value)
+
+
 def _exact_json(value: Any) -> Any:
     try:
         return to_jsonable(value)
@@ -131,15 +138,17 @@ class ToolExecutor:
     def _execute(self, session: Session, *, tool: str, args: Any, actor: User,
                  run_id: uuid.UUID, policies: PolicySet, plan_step: str,
                  step_id: int | None, allowed_tools: frozenset[str] | None) -> ToolOutcome:
+        args = self._incoming(session, tool=tool, args=args, actor=actor)
         # Hashes use the exact arguments; storage uses the redacted ones. Hashing redacted values
         # would make two requests differing only in an email address look identical.
         raw_exact = _exact_json(args)
+        spec = self.registry.get(tool)
+        private = spec.private_fields if spec is not None else frozenset()
         base = dict(session=session, tool=tool, actor=actor, run_id=run_id, step_id=step_id,
                     op_key=sha256_hex({"run": run_id, "step": plan_step, "tool": tool,
                                        "args": raw_exact}),
-                    args_json=_safe_json(args), args_exact=raw_exact)
+                    args_json=_stored_args(args, private), args_exact=raw_exact)
 
-        spec = self.registry.get(tool)
         if spec is None or (allowed_tools is not None and tool not in allowed_tools):
             return self._blocked(**base, status=S.REJECTED_UNKNOWN_TOOL,
                                  code="UNKNOWN_OR_DISALLOWED_TOOL",
@@ -155,12 +164,17 @@ class ToolExecutor:
 
         dumped = parsed.model_dump(mode="python")
         args_json = to_jsonable(dumped)          # exact; used for hashes and approval payloads
-        base.update(args_json=_safe_json(dumped), args_exact=args_json, op_key=sha256_hex(
-            {"run": run_id, "step": plan_step, "tool": tool, "args": args_json}))
+        base.update(args_json=_stored_args(dumped, private), args_exact=args_json,
+                    op_key=sha256_hex({"run": run_id, "step": plan_step, "tool": tool,
+                                       "args": args_json}))
 
         if not has_permission(actor.role, spec.permission):
             return self._blocked(**base, status=S.UNAUTHORIZED, code="FORBIDDEN",
                                  detail=f"role '{actor.role}' lacks '{spec.permission}'")
+
+        refusal = self._refusal(session, spec, parsed, actor)
+        if refusal is not None:
+            return self._blocked(**base, status=S.UNAUTHORIZED, code="FORBIDDEN", detail=refusal)
 
         ctx = ToolContext(session=session, actor=actor, run_id=run_id, clock=self.clock,
                           policies=policies, step_id=step_id, gateway=self.gateway)
@@ -191,6 +205,17 @@ class ToolExecutor:
                 return self._request_approval(ctx, spec, parsed, args_json, decision, base)
 
         return self._run(ctx, spec, parsed, decision, approval, base)
+
+    # --- for a narrower executor (app/demo/sandbox.py); here they change nothing -----------------
+
+    def _incoming(self, session: Session, *, tool: str, args: Any, actor: User) -> Any:
+        """The arguments to use instead of ``args``, before anything is hashed or stored."""
+        return args
+
+    def _refusal(self, session: Session, spec: ToolSpec, parsed: BaseModel,
+                 actor: User) -> str | None:
+        """Why this actor may not make this call although the role holds the permission."""
+        return None
 
     # --- stage 6: approvals ----------------------------------------------------------------------
 
@@ -289,7 +314,8 @@ class ToolExecutor:
                 savepoint.rollback()
                 sqlstate = getattr(exc.orig, "sqlstate", None)
                 if sqlstate in RETRYABLE_SQLSTATES and attempt <= MAX_TRANSIENT_RETRIES:
-                    time.sleep(random.uniform(0, 0.05 * 2 ** attempt))   # full jitter
+                    # full jitter; B311: nobody gains by predicting a retry delay
+                    time.sleep(random.uniform(0, 0.05 * 2 ** attempt))  # nosec B311
                     continue
                 return self._failed(base, exc, "DEPENDENCY_UNAVAILABLE", decision)
             except FlowOpsError as exc:

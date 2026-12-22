@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FlowOps AI</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; media-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="description" content="FlowOps handles sales, support and finance requests. AI reads the request; your limits and approvals decide what happens to the money.">
+<meta name="theme-color" content="#11151b">
+<meta property="og:title" content="FlowOps AI">
+<meta property="og:description" content="AI handles the request. You control the money.">
+<meta property="og:type" content="website">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <a class="logo" href="#main"><img src="favicon.svg" alt="" width="34" height="34">FlowOps</a>
+  <nav aria-label="Sections"><a href="#film">See it work</a><a href="#teams">Teams</a><a href="#controls">Controls</a><a href="#results">Results</a><a href="#built">How it’s built</a><a href="#contact">Contact</a></nav>
+  <a class="btn glass" href="https://github.com/aryangandhi001/flowops-ai">GitHub</a>
+  <a class="btn demo" hidden>Open live demo</a>
+</header>
+
+<main id="main">
+<section class="hero">
+  <video id="bg" muted loop playsinline preload="metadata" poster="media/hero.webp" aria-hidden="true" tabindex="-1"><source src="media/hero.mp4" type="video/mp4"></video>
+  <div class="hero-in">
+    <div>
+      <h1>AI handles the request. You control the money.</h1>
+      <p>FlowOps takes a customer’s message from first read to finished record across sales, support and finance. When an amount goes over your limit, it stops and asks a manager.</p>
+      <div class="cta"><a class="btn demo" hidden>Open live demo</a><a class="btn play" href="#film">Watch it work</a></div>
+    </div>
+    <ol class="ticker" aria-label="One recorded refund">
+      <li><b>Request received</b><span>One scanner on ORD-1005 arrived cracked. They want a refund.</span></li>
+      <li class="hold"><b>Stopped for approval</b><span>₹14,160 is over the ₹10,000 limit</span></li>
+      <li><b>Approved by the finance manager</b><span>Refund RF-1002 released</span></li>
+    </ol>
+  </div>
+  <button class="pause" type="button" data-for="bg">Pause video</button>
+</section>
+
+<section class="film" id="film">
+  <div class="head"><h2>One refund, start to finish</h2><p>Filmed in the real product, with sample data.</p></div>
+  <div class="stage">
+    <div class="screen"><video id="demo" muted playsinline loop preload="metadata" poster="media/film.webp" aria-label="Screen recording: a refund request is typed, stopped at the limit, approved, paid and logged"><source src="media/film.mp4" type="video/mp4"></video>
+      <button class="pause" type="button" data-for="demo">Pause video</button></div>
+    <ol class="chapters">
+      <li><button type="button" data-t="0"><b>Plain words in</b><span>A support agent types what the customer said.</span></button></li>
+      <li><button type="button" data-t="5.3"><b>It stops at the limit</b><span>FlowOps finds the order and the price. ₹14,160 is over the ₹10,000 refund limit.</span></button></li>
+      <li><button type="button" data-t="10.5"><b>A manager decides</b><span>The finance manager sees the amount, the reason and the policy behind it.</span></button></li>
+      <li><button type="button" data-t="15"><b>Paid and closed</b><span>The refund goes out, a credit note is written and the ticket closes.</span></button></li>
+      <li><button type="button" data-t="19"><b>All of it on record</b><span>The audit log keeps every step, including the attempt it blocked.</span></button></li>
+    </ol>
+  </div>
+</section>
+
+<section class="try" id="try">
+  <div class="head"><h2>Now try a harder one</h2><p>Six real requests with six different endings. Pick one to see what FlowOps did and why.</p></div>
+  <div class="player">
+    <div class="tabs" role="tablist" aria-label="Recorded requests"></div>
+    <div class="run" id="run" role="tabpanel" tabindex="0"><noscript>This panel replays recorded requests and needs JavaScript.</noscript></div>
+  </div>
+  <p class="note">Recorded from FlowOps with fictional companies, using the rule-based reader and no AI model. The AI workflow goes through the same checks.</p>
+</section>
+
+<section class="teams" id="teams">
+  <article class="sales"><div><h3>Sales</h3><p>An enquiry becomes a scored lead, a priced quote and then an order. A discount over the limit waits for the sales manager.</p></div><img src="img/quote.webp" width="1200" height="979" loading="lazy" alt="Quote QT-1002 with line items, discount, GST and total"></article>
+  <article class="support"><div><h3>Support</h3><p>Each complaint is matched to its order and checked against the return window, then refunded, replaced or passed to the right person.</p></div><img src="img/tickets.webp" width="1200" height="925" loading="lazy" alt="Support tickets with customer, order, category and status"></article>
+  <article class="finance"><div><h3>Finance</h3><p>Payments are matched to invoices. Refunds and credit notes stay inside their limits, and approvals work from a phone.</p></div><img class="ph" src="img/phone.webp" width="640" height="1247" loading="lazy" alt="Approving a credit note on a phone"><img src="img/invoice.webp" width="1120" height="1040" loading="lazy" alt="An invoice with paid, outstanding, refunded and credited amounts"></article>
+</section>
+
+<section class="controls" id="controls">
+  <div class="head"><h2>Five checks stand between a request and your bank account</h2><p>They run in code and in the database, so the AI model has no way around them.</p></div>
+  <ol class="gates">
+    <li><b>Role</b><span>Is this person allowed to do this?</span></li>
+    <li><b>Policy</b><span>Is it inside the return window, the discount cap and the refund limit?</span></li>
+    <li class="stop"><b>Approval</b><span>Over the limit, a manager decides. Nobody approves their own request.</span></li>
+    <li><b>Once only</b><span>A double click or a retried message cannot pay twice.</span></li>
+    <li><b>Record</b><span>Log entries are chained together, so a later edit shows.</span></li>
+  </ol>
+  <img src="img/audit.webp" width="1600" height="928" loading="lazy" alt="Audit log: the refund was blocked, approved by the finance manager, then paid">
+</section>
+
+<section class="results" id="results">
+  <div class="head"><h2>Same AI model, same tools, very different outcome</h2><p>121 business scenarios, kept aside while the system was being tuned. Share of runs completed correctly:</p></div>
+  <div class="bars">
+    <div class="us"><span>FlowOps</span><strong>87.6%</strong><i><b></b></i><em>0 unauthorised critical actions</em></div>
+    <div class="rules"><span>Rules only, no AI</span><strong>76.9%</strong><i><b></b></i><em>1 unauthorised critical action</em></div>
+    <div class="agent"><span>Plain AI agent</span><strong>23.4%</strong><i><b></b></i><em>7 unauthorised critical actions</em></div>
+  </div>
+  <div class="cols">
+    <p><b>A bigger model did not fix it.</b> With a 7B model in place of the 3B one, the plain agent finished no more tasks and took 57 unauthorised critical actions. FlowOps still took none.</p>
+    <p><b>How far to trust this.</b> The scenarios are synthetic and written by the person who built FlowOps. They compare designs and do not predict real-world rates. FlowOps and the agent ran each scenario three times, the rules once. <a href="https://github.com/aryangandhi001/flowops-ai/blob/main/docs/architecture/06-benchmark-design.md">Read the method and results</a></p>
+  </div>
+</section>
+
+<section class="built" id="built">
+  <div class="head"><h2>How it’s built</h2><p>The AI model gets four small jobs. Everything that touches money, permissions or records is ordinary, tested code.</p></div>
+  <div class="arch">
+    <div class="ai"><h3>The AI model may</h3><ul><li>Read the request</li><li>Tell similar records apart</li><li>Choose between options that are already allowed</li><li>Explain the outcome</li></ul><p>Qwen2.5 3B on a laptop, or no model at all</p></div>
+    <div class="stack">
+      <div><b>Dashboard</b><span>React, TypeScript, types generated from the API</span></div>
+      <div><b>API</b><span>FastAPI, sign-in with a second step, rate limits</span></div>
+      <div><b>Workflow</b><span>LangGraph, saved after each step so an approval can wait for days</span></div>
+      <div class="key"><b>Tool executor</b><span>Role, policy, approval, once-only and audit checks on every change</span></div>
+      <div><b>Database</b><span>PostgreSQL with pgvector, restricted roles, chained audit log</span></div>
+      <div><b>Operations</b><span>Docker, automatic HTTPS, encrypted backups with a tested restore</span></div>
+    </div>
+  </div>
+  <p class="ci">Every change is tested by installing the whole system from scratch, then making a sale and a refund in a real browser.</p>
+</section>
+
+<section class="end" id="contact">
+  <img src="media/end.webp" alt="" width="1600" height="900" loading="lazy">
+  <div><h2>Look inside</h2><p>The code, the design documents and every benchmark result are public. Questions, feedback or a role to talk about: <a href="mailto:aryangandhi0547@gmail.com">aryangandhi0547@gmail.com</a></p>
+  <div class="cta"><a class="btn demo" hidden>Open live demo</a><a class="btn" href="https://github.com/aryangandhi001/flowops-ai">View the code</a><a class="btn glass" href="https://github.com/aryangandhi001/flowops-ai/tree/main/docs/architecture">Design documents</a><a class="btn glass" href="mailto:aryangandhi0547@gmail.com">Email me</a></div></div>
+</section>
+</main>
+
+<footer>
+  <a class="logo" href="#main"><img src="favicon.svg" alt="" width="30" height="30">FlowOps</a>
+  <p>Designed and built by <a href="https://github.com/aryangandhi001">Aryan Gandhi</a> (<a href="mailto:aryangandhi0547@gmail.com">aryangandhi0547@gmail.com</a>). The companies and people in the product screens are fictional. Stock footage from <a href="https://mixkit.co">Mixkit</a>.</p>
+</footer>
+<script src="config.js"></script><script src="runs.js"></script><script src="app.js"></script>
+</body>
+</html>

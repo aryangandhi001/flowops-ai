@@ -33,7 +33,8 @@ def call(method: str, path: str, token: str | None = None, body: object = None,
         headers["Idempotency-Key"] = f"smoke-{len(results)}-{path}"
     req = urllib.request.Request(BASE + path, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req) as r:
+        # B310: BASE is set by CI or the developer, http://localhost by default
+        with urllib.request.urlopen(req) as r:  # nosec B310
             status, raw = r.status, r.read()
     except urllib.error.HTTPError as e:
         status, raw = e.code, e.read()

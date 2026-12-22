@@ -42,6 +42,8 @@ SCRUBBED = {
     "domain_events": {"payload", "last_error"},
     "notifications": {"subject", "body_text", "body_html"},
     "leads": {"disqualification_reason"},
+    # migration 0011: whole values, by the sender's email address (or a mention in the message)
+    "enquiries": {"contact_name", "company_name", "email", "phone", "message"},
 }
 TOMBSTONED = {"contacts": {"full_name", "email", "phone", "title"}}
 # Kept on purpose: business and accounting records (8 years by law), authorisation records whose
@@ -61,7 +63,8 @@ KEPT = {
     "notifications": {"kind", "dedupe_key", "recipient_email", "status", "last_error"},
 }
 NO_PERSONAL_DATA = {
-    "alembic_version", "business_policies", "customers", "invoice_balances", "invoices",
+    "alembic_version", "business_policies", "customers", "demo_install", "invoice_balances",
+    "invoices",
     "mfa_recovery_codes", "opportunities", "orders", "password_reset_tokens", "policy_chunks",
     "policy_documents", "products", "quotes", "rate_limit_buckets", "sim_gateway_payouts",
     "system_alerts", "system_heartbeats",
@@ -78,6 +81,7 @@ CODE_COLUMNS = {   # identifiers, statuses and enum-like codes inside tables tha
     "escalations": {"entity_type", "entity_id", "reason_code", "assigned_role", "status"},
     "domain_events": {"event_type", "aggregate_type", "status"},
     "leads": {"source", "status"},
+    "enquiries": {"reference", "status", "review_reason"},
 }
 
 

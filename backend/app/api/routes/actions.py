@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from app.api.actions import run_direct_action
 from app.api.deps import ClockDep, CurrentUser, UnitSessionDep
 from app.api.labels import record_labels
+from app.demo.sandbox import GuestSafeExecutor
 from app.schemas.views import DirectActionResult
 from app.tools.executor import ToolExecutor
 
@@ -23,10 +24,16 @@ TYPED: dict[str, Any] = {"response_model": DirectActionResult, "status_code": 20
 JsonBody = Annotated[dict[str, Any], Body()]
 
 
+def executor_type(request: Request) -> type[ToolExecutor]:
+    """A public demo keeps what guests type away from other visitors (``app/demo/sandbox.py``);
+    for every other actor that executor is the ToolExecutor."""
+    return GuestSafeExecutor if request.app.state.settings.demo_mode else ToolExecutor
+
+
 def get_executor(request: Request, clock: ClockDep) -> ToolExecutor:
     """The workflow registry: what Configs A, B and C (and approvals resuming them) may call."""
     state = request.app.state
-    return ToolExecutor(state.registry, clock=clock, gateway=state.gateway)
+    return executor_type(request)(state.registry, clock=clock, gateway=state.gateway)
 
 
 ExecutorDep = Annotated[ToolExecutor, Depends(get_executor)]
@@ -35,7 +42,7 @@ ExecutorDep = Annotated[ToolExecutor, Depends(get_executor)]
 def get_direct_executor(request: Request, clock: ClockDep) -> ToolExecutor:
     """Direct actions may also use the human-only tools (escalation queue)."""
     state = request.app.state
-    return ToolExecutor(state.direct_registry, clock=clock, gateway=state.gateway)
+    return executor_type(request)(state.direct_registry, clock=clock, gateway=state.gateway)
 
 
 DirectExecutorDep = Annotated[ToolExecutor, Depends(get_direct_executor)]
@@ -53,6 +60,24 @@ def create_lead(request: Request, body: JsonBody, session: UnitSessionDep, user:
     company = str(body.get("company_name") or "").strip()[:120]
     return _act(request, session, user, clock, executor, "create_lead", body,
                 f"create lead · {company}" if company else "create lead")
+
+
+@router.post("/sales/enquiries/{reference}/decision", **TYPED)
+def decide_enquiry(reference: str, request: Request, body: JsonBody, session: UnitSessionDep,
+                   user: CurrentUser, clock: ClockDep,
+                   executor: DirectExecutorDep) -> JSONResponse:
+    """Settle an enquiry the system held: ``new_company``, ``existing_company`` or ``close``."""
+    return _act(request, session, user, clock, executor, "decide_enquiry",
+                {**body, "reference": reference}, f"decide enquiry {reference}"[:200])
+
+
+@router.post("/sales/enquiries/{reference}/erase", **TYPED)
+def erase_enquiry(reference: str, request: Request, body: JsonBody, session: UnitSessionDep,
+                  user: CurrentUser, clock: ClockDep,
+                  executor: DirectExecutorDep) -> JSONResponse:
+    """Remove the visitor's details from an enquiry (admins; a DPDP request)."""
+    return _act(request, session, user, clock, executor, "erase_enquiry",
+                {**body, "reference": reference}, f"erase enquiry {reference}"[:200])
 
 
 @router.post("/sales/quotes/{quote_number}/accept", **TYPED)

@@ -15,7 +15,7 @@ authentication and authorization.
 | Auth | `Authorization: Bearer <JWT>` (HS256, `FLOWOPS_JWT_TTL_MINUTES`). **Production:** `POST /api/v1/auth/login` with email + password (scrypt hashes, lockout after `FLOWOPS_LOGIN_MAX_FAILURES` wrong passwords for `FLOWOPS_LOGIN_LOCKOUT_MINUTES`). Each token carries the user's `token_version`; a password change, admin reset, sign-out or deactivation bumps it, revoking every older token at once. Accounts are created by an admin (`/admin/users`) or the operator CLI (`python -m app.admin`). **Development only:** outside `FLOWOPS_ENV=prod`, `POST /api/v1/auth/dev-token` issues a token for a seeded user without a password. No SSO/OIDC (a limitation). |
 | Errors | RFC 9457 `application/problem+json`: `{type, title, status, detail, code, run_id?, errors?}` |
 | Idempotency | `Idempotency-Key` header on every `POST` that can cause a business write (§3) |
-| Pagination | Keyset: `?limit=50&before_id=<id>`; response includes `next_before_id`. Offset pagination skips or repeats rows when new rows arrive. |
+| Pagination | Keyset: `?limit=50&cursor=<opaque>`; response is `{items, next_cursor}` (amended from `before_id`, see the amendments below). Offset pagination skips or repeats rows when new rows arrive. |
 | Concurrency | Mutating requests on versioned entities accept `expected_version`. Mismatch → `409 VERSION_CONFLICT`. |
 | Timestamps | ISO 8601 with offset, UTC |
 
@@ -30,6 +30,7 @@ authentication and authorization.
 | POST | `/auth/logout` | → 204 | Revokes every token of the user (all devices). |
 | POST | `/auth/dev-token` | `{email}` → `{access_token, user}` | Development sign-in (no password). Returns 404 when `FLOWOPS_ENV=prod` (available in `dev` and `test`). |
 | GET | `/me` | Current user, role, permissions, `must_change_password` | While `must_change_password` is true, every other route answers `403 PASSWORD_CHANGE_REQUIRED`. |
+| POST | `/auth/guest` | → `201 {access_token, expires_in, user}` | Public demo only (Phase 14, `FLOWOPS_DEMO_MODE`; 404 otherwise). A new throw-away `guest` account; the token expires at the next scheduled reset, which deletes the account. `429` when the hourly total of new guests is reached (and sign-in's per-IP limit), `503` when the database was never marked as a demo. `GET /auth/config` then carries `demo: {resets_at, reset_hours}`. A guest reaches only the routes listed in `app/demo/access.py` (others: `403` "this is not part of the public demo"); a guest's `basic_llm`/`flowops` runs answer `429` once the AI cap is reached (05 §8). |
 
 ### 2.1a Admin: users (`user.manage`, admins only)
 | Method | Path | Purpose |
@@ -150,6 +151,45 @@ includes the run's new status.
 | GET | `/healthz` | Liveness: process up |
 | GET | `/readyz` | Readiness: DB reachable and Alembic revision at head |
 | POST | `/admin/events/dispatch` | Dev/test only: process pending outbox events inline |
+
+### 2.7 Public website form (Phase 14; off unless `FLOWOPS_PUBLIC_ENQUIRIES_ENABLED=true`)
+
+The only endpoints an anonymous visitor can write to. While off, both answer 404.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/public/catalog` | `{items: [{sku, name}], max_quantity}`: active products, no prices |
+| POST | `/public/enquiries` | Store an enquiry; `202` with a reference |
+
+```json
+POST /api/v1/public/enquiries
+Idempotency-Key: 6f1c2a1e-6c8e-4c1b-9f57-0b7d2b0c9a11   (optional, recommended: one per submission)
+
+{"name": "Leela Fernandes", "company": "Northwind Foods Pvt Ltd",
+ "email": "leela@northwind-foods.example", "phone": "+91 98111 22333",
+ "product_sku": "HW-SCN", "quantity": 12, "message": "We open two shops in March.", "homepage": ""}
+```
+
+`phone`, `message` and `homepage` are optional; unknown fields are refused. `homepage` is a
+honeypot: hide it from people and leave it empty. Lengths: name 2-120, company 2-160, email 254,
+phone 6-25, message 2,000, quantity 1-10,000, whole body 16 KB.
+
+```json
+202 {"reference": "ENQ-7K2M-QX4T", "status": "received",
+     "message": "Thank you. Your enquiry is saved ...", "received_at": "2026-12-21T10:00:00Z"}
+```
+
+The answer is the same whoever writes: it does not say whether the company, contact or a lead
+exists, and the request does no lookup that could show it. There is no public status endpoint.
+Errors: `400 VALIDATION_ERROR` with `errors: [{loc: ["body", "email"], msg}]`,
+`404` (switched off), `409 CONFLICT` (same key still running), `413 PAYLOAD_TOO_LARGE`,
+`422 IDEMPOTENCY_KEY_REUSED`, `429 RATE_LIMITED` with `Retry-After` (5 per hour per address, 100
+per day in total; `FLOWOPS_PUBLIC_ENQUIRIES_PER_HOUR` / `_PER_DAY`), `503`. Pages on another origin
+must be listed in `FLOWOPS_PUBLIC_CORS_ORIGINS`.
+
+The staff side: `GET /sales/enquiries`, `GET /sales/enquiries/{reference}` (`enquiry.read`),
+`POST /sales/enquiries/{reference}/decision` (`{decision: new_company|existing_company|close,
+company_id?}`, `enquiry.decide`), `POST /sales/enquiries/{reference}/erase` (`{reason}`, admins).
 
 ## 3. Idempotency semantics (request level)
 

@@ -26,7 +26,11 @@ PUBLIC = {("GET", "/healthz"), ("GET", "/readyz"), ("POST", "/api/v1/auth/dev-to
           ("POST", "/api/v1/auth/password-reset/request"),
           ("POST", "/api/v1/auth/password-reset/confirm"),
           # second sign-in step: needs a signed ticket from a correct password (test_mfa)
-          ("POST", "/api/v1/auth/mfa/verify")}
+          ("POST", "/api/v1/auth/mfa/verify"),
+          # the website form: 404 unless switched on, limited per IP and per day (test_enquiries)
+          ("GET", "/api/v1/public/catalog"), ("POST", "/api/v1/public/enquiries"),
+          # the public demo's one-click guest: 404 unless demo mode is on (test_demo)
+          ("POST", "/api/v1/auth/guest")}
 ANY_UUID = str(uuid.uuid4())
 
 
@@ -107,6 +111,16 @@ ROUTES: dict[tuple[str, str], Rule] = {
         {"outcome": "handled", "resolution_note": "checked and fixed"},
         why="queue member or escalation.resolve (tested in test_escalation_resolution.py)"),
     ("GET", "/api/v1/sales/leads"): Rule("/api/v1/sales/leads", None, why="all staff: sales.read"),
+    ("GET", "/api/v1/sales/enquiries"): Rule("/api/v1/sales/enquiries", "support.agent1",
+                                             why="visitors' details: enquiry.read"),
+    ("GET", "/api/v1/sales/enquiries/{reference}"): Rule(
+        "/api/v1/sales/enquiries/ENQ-0000-0000", "support.agent1"),
+    ("POST", "/api/v1/sales/enquiries/{reference}/decision"): Rule(
+        "/api/v1/sales/enquiries/ENQ-0000-0000/decision", "support.agent1",
+        {"decision": "close"}),
+    ("POST", "/api/v1/sales/enquiries/{reference}/erase"): Rule(
+        "/api/v1/sales/enquiries/ENQ-0000-0000/erase", "sales.manager1",
+        {"reason": "DPDP request"}, why="admins only (user.manage)"),
     ("GET", "/api/v1/sales/opportunities"): Rule("/api/v1/sales/opportunities", None),
     ("GET", "/api/v1/sales/quotes"): Rule("/api/v1/sales/quotes", None),
     ("GET", "/api/v1/orders"): Rule("/api/v1/orders", None, why="all staff: orders.read"),

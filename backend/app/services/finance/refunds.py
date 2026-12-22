@@ -63,7 +63,7 @@ def _sum_refunds(session: Session, invoice_id: int, statuses: tuple[RefundStatus
         RefundRequest.invoice_id == invoice_id, RefundRequest.status.in_(statuses))
     if exclude_id is not None:
         query = query.where(RefundRequest.id != exclude_id)
-    return money(session.scalar(query))
+    return money(session.scalars(query).one())    # an aggregate always returns one row
 
 
 def refundable_balance(session: Session, invoice: Invoice) -> Decimal:

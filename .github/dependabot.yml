@@ -24,5 +24,9 @@ updates:
       actions: { patterns: ["*"] }
 
   - package-ecosystem: docker
-    directories: [/backend, /deploy]
+    directories: [/backend, /deploy, /frontend]
     schedule: { interval: weekly, day: monday }
+    ignore:
+      # The backend image must stay inside requires-python (pyproject.toml: >=3.12,<3.13). Raise
+      # both together; 3.12.x base-image updates still arrive.
+      - { dependency-name: python, versions: [">=3.13"] }

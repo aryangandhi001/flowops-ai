@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codeName, formatMoney, moneyInText, policyName } from "../lib/format";
+import { codeName, formatMoney, moneyInText, policyName, timeUntil } from "../lib/format";
 
 describe("formatting for people", () => {
   it("groups rupees the Indian way", () => {
@@ -20,5 +20,14 @@ describe("formatting for people", () => {
     expect(policyName("finance.credit_note_auto_approve_limit_inr@1")).toBe("Credit note auto-approve limit (v1)");
     expect(policyName("sales.discount_hard_cap_pct@2")).toBe("Discount hard cap (v2)");
     expect(codeName("APPROVAL_REQUIRED")).toBe("Approval required");
+  });
+
+  it("says how long until the demo's reset", () => {
+    const now = new Date("2026-12-22T10:00:00Z");
+    expect(timeUntil("2026-12-22T12:05:30Z", now)).toBe("in 2 h 5 min");
+    expect(timeUntil("2026-12-22T12:00:00Z", now)).toBe("in 2 h");
+    expect(timeUntil("2026-12-22T10:40:00Z", now)).toBe("in 40 min");
+    expect(timeUntil("2026-12-22T10:00:20Z", now)).toBe("in under a minute");
+    expect(timeUntil(null, now)).toBe("—");
   });
 });

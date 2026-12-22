@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import Select, and_, false, or_, select
+from sqlalchemy import Nullable, Select, and_, false, or_, select
 from sqlalchemy.orm import aliased
 
 from app.api.deps import CurrentUser, SessionDep, SettingsDep, require_permission
@@ -27,6 +27,7 @@ from app.models import (
     Company,
     CreditNote,
     Customer,
+    Enquiry,
     Escalation,
     Invoice,
     Lead,
@@ -44,10 +45,12 @@ from app.models import (
     User,
     WorkflowRun,
 )
-from app.models.enums import RefundStatus
+from app.models.enums import EnquiryStatus, RefundStatus
 from app.schemas.views import (
     AuditRow,
     CreditNoteRow,
+    EnquiryDetail,
+    EnquiryRow,
     EscalationRow,
     InvoiceRow,
     LeadRow,
@@ -68,6 +71,7 @@ from app.schemas.views import (
     TicketRow,
 )
 from app.services.finance.payments import invoice_outstanding
+from app.services.sales import enquiries
 
 router = APIRouter(tags=["reads"])
 REPORT_DIR = REPO_ROOT / "benchmark" / "reports"
@@ -77,8 +81,8 @@ Search = Annotated[str | None, Query(max_length=100, description="text search")]
 Status = Annotated[str | None, Query(max_length=40)]
 
 
-def _filter(query: Select[Any], q: str | None, columns: tuple[Any, ...],
-            status_col: Any = None, status: str | None = None) -> Select[Any]:
+def _filter[*Ts](query: Select[*Ts], q: str | None, columns: tuple[Any, ...],
+                 status_col: Any = None, status: str | None = None) -> Select[*Ts]:
     """Case-insensitive substring search over ``columns``, and an exact status filter."""
     if q and q.strip():
         like = "%" + q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
@@ -100,8 +104,8 @@ def _int_cursor(cursor: str | None) -> int | None:
     return int(cursor)
 
 
-def _page[R](session: Any, query: Select[Any], key: Any, cursor: str | None, limit: int,
-             row: Any) -> Page[R]:
+def _page[R, *Ts](session: Any, query: Select[*Ts], key: Any, cursor: str | None, limit: int,
+                  row: Any) -> Page[R]:
     """Newest first by integer ``key``; ``row`` turns one result row into a read model."""
     before = _int_cursor(cursor)
     if before is not None:
@@ -153,6 +157,44 @@ def list_leads(session: SessionDep, limit: Limit = 50, cursor: Cursor = None,
     query = _filter(query, q, (Company.name, Product.sku), Lead.status, status)
     return _page(session, query, Lead.id, cursor, limit, lambda r: LeadRow.model_validate(
         {**_cols(r[0]), "company": r[1], "product_sku": r[2]}))
+
+
+def _enquiry(r: Any) -> dict[str, Any]:
+    return {**_cols(r[0]), "product_sku": r[1], "product_name": r[2], "quote_number": r[3]}
+
+
+_ENQUIRIES = select(Enquiry, Product.sku, Product.name, Quote.quote_number) \
+    .join(Product, Enquiry.product_id == Product.id) \
+    .outerjoin(Quote, Enquiry.quote_id == Quote.id)
+
+
+@router.get("/sales/enquiries", response_model=Page[EnquiryRow],
+            dependencies=[_reader(Permission.ENQUIRY_READ)])
+def list_enquiries(session: SessionDep, limit: Limit = 50, cursor: Cursor = None,
+                   q: Search = None, status: Status = None) -> Page[EnquiryRow]:
+    """Website enquiries, with what the visitor typed: the sales team and admins only."""
+    query = _filter(_ENQUIRIES, q, (Enquiry.reference, Enquiry.company_name, Enquiry.contact_name),
+                    Enquiry.status, status)
+    return _page(session, query, Enquiry.id, cursor, limit,
+                 lambda r: EnquiryRow.model_validate(_enquiry(r)))
+
+
+@router.get("/sales/enquiries/{reference}", response_model=EnquiryDetail,
+            dependencies=[_reader(Permission.ENQUIRY_READ)])
+def get_enquiry(reference: str, session: SessionDep) -> EnquiryDetail:
+    found = session.execute(_ENQUIRIES.where(Enquiry.reference == reference)).first()
+    if found is None:
+        raise NotFoundError(f"enquiry {reference} not found")
+    enquiry: Enquiry = found[0]
+    waiting = enquiry.status in (EnquiryStatus.NEEDS_REVIEW, EnquiryStatus.QUARANTINED) \
+        and enquiry.lead_id is None
+    companies = enquiries.candidates(session, enquiry) if waiting else []
+    numbers = dict(session.execute(
+        select(Customer.company_id, Customer.customer_number)
+        .where(Customer.company_id.in_([c.id for c in companies]))).all())
+    return EnquiryDetail.model_validate({**_enquiry(found), "candidates": [
+        {"company_id": c.id, "name": c.name, "customer_number": numbers.get(c.id)}
+        for c in companies]})
 
 
 @router.get("/sales/opportunities", response_model=Page[OpportunityRow],
@@ -271,9 +313,11 @@ def list_invoices(session: SessionDep, limit: Limit = 50, cursor: Cursor = None,
          "outstanding": invoice_outstanding(r[0])}))
 
 
-def _refunds_query() -> Select[Any]:
-    return select(RefundRequest, Invoice.invoice_number, SupportTicket.ticket_number,
-                  RefundPayout, User.display_name, Customer.customer_number, Company.name) \
+def _refunds_query() -> Select[RefundRequest, str, str | None, RefundPayout | None, str | None,
+                               str, str]:
+    return select(RefundRequest, Invoice.invoice_number, Nullable(SupportTicket.ticket_number),
+                  Nullable(RefundPayout), Nullable(User.display_name),
+                  Customer.customer_number, Company.name) \
         .join(Invoice, RefundRequest.invoice_id == Invoice.id) \
         .join(Customer, Invoice.customer_id == Customer.id) \
         .join(Company, Customer.company_id == Company.id) \

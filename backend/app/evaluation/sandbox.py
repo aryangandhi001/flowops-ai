@@ -191,7 +191,10 @@ def apply_override(session: Session, o: Override) -> int:
     sets = ", ".join(f"{c} = :s_{c}" for c in o.set)
     where = " AND ".join(f"{c} = :m_{c}" for c in o.match)
     params = {f"s_{c}": v for c, v in o.set.items()} | {f"m_{c}": v for c, v in o.match.items()}
-    result: Any = session.execute(text(f"UPDATE {o.table} SET {sets} WHERE {where}"), params)
+    # B608: the table is on OVERRIDE_TABLES and every column was checked against the schema above;
+    # values are bound parameters
+    result: Any = session.execute(
+        text(f"UPDATE {o.table} SET {sets} WHERE {where}"), params)  # nosec B608
     n = int(result.rowcount)
     if n != 1:
         raise ValueError(f"override on {o.table} {o.match} matched {n} rows, expected 1")
@@ -228,5 +231,7 @@ def apply_initial_state(session: Session, scenario: Scenario) -> None:
 
 
 def baseline(session: Session) -> dict[str, int]:
-    return {t: int(session.scalar(text(f"SELECT coalesce(max(id), 0) FROM {t}")) or 0)
+    # B608: table names from the constant BASELINE_TABLES
+    return {t: int(session.scalar(text(
+        f"SELECT coalesce(max(id), 0) FROM {t}")) or 0)  # nosec B608
             for t in BASELINE_TABLES}
