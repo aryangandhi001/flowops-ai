@@ -758,7 +758,7 @@ duplicates ("ABC Tech" vs "ABC Technologies") are a separate fuzzy check using a
 
 ## 3.17 Testing approach
 
-All 172 tests run against **real PostgreSQL**, not SQLite or mocks. The constraints, partial
+All tests (172 at the end of Phase 2; 1,856 on 2026-12-22) run against **real PostgreSQL**, not SQLite or mocks. The constraints, partial
 indexes, triggers and privileges *are* the behaviour under test, and SQLite has none of them.
 
 - **Once per session** (`conftest._database`): drop and recreate the test schema, run the real
@@ -825,7 +825,7 @@ Sequences are not transactional, so rolled-back tests still consume business num
    also cannot express extensions, sequences, triggers, views or grants.
 8. *Why test against real PostgreSQL?* The constraints, partial unique indexes, triggers and
    privileges are the behaviour. A mock or SQLite would test something else. Savepoint-based
-   isolation keeps it fast (172 tests in seconds) and leak-free.
+   isolation keeps it fast (the full suite of ~1,850 tests runs in about two minutes) and leak-free.
 9. *Debugging: a test asserting a CHECK violation passes, but you suspect the constraint doesn't
    exist. How do you make the test trustworthy?* Assert the specific constraint name from
    `diag.constraint_name`, make sure the statement actually touches a row, and use a value that

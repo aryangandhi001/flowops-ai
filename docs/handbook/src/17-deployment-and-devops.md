@@ -115,7 +115,8 @@ deployment exists. `prod` mode exists so the production behaviour of those endpo
 ## 17.5 Automated testing as the quality gate (Implemented)
 
 `make check` = `ruff check backend` + seven import-linter contracts + `mypy backend/app` (strict,
-140 files) + `pytest -q` (1,130 cases) + the dashboard's `tsc`, Vitest (17) and production build.
+191 files) + `pytest -q` (1,856 cases on 2026-12-22; 1,130 at Phase 9) + the dashboard's `tsc`, Vitest (54) and
+production build.
 CI runs the same steps on every pull request (§17.6). The suite rebuilds the test database from the real migration and seeds it at the start of
 each session (Chapter 3 §3.17). Phase gates in `08` require their exit-criteria tests to pass
 before the next phase starts. Phase 2's gate evidence is listed in `docs/PROGRESS.md`.

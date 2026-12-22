@@ -26,7 +26,7 @@ if [ ! -f "$ENV_FILE" ]; then
   domain="${FLOWOPS_DOMAIN:-}"
   email="${FLOWOPS_ACME_EMAIL:-}"
   [ -n "$domain" ] || read -r -p "Public hostname (DNS must already point here), e.g. flowops.example.com: " domain
-  [ -n "$email" ] || read -r -p "Email for certificate-expiry notices: " email
+  [ -n "$email" ] || read -r -p "Contact email for the certificate authority (Let's Encrypt account): " email
   [ -n "$domain" ] || { echo "a hostname is required" >&2; exit 1; }
   [ -n "$email" ] || { echo "an email is required (the certificate authority's contact)" >&2; exit 1; }
   umask 077

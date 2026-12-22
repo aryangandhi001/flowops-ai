@@ -15,7 +15,7 @@ authentication and authorization.
 | Auth | `Authorization: Bearer <JWT>` (HS256, `FLOWOPS_JWT_TTL_MINUTES`). **Production:** `POST /api/v1/auth/login` with email + password (scrypt hashes, lockout after `FLOWOPS_LOGIN_MAX_FAILURES` wrong passwords for `FLOWOPS_LOGIN_LOCKOUT_MINUTES`). Each token carries the user's `token_version`; a password change, admin reset, sign-out or deactivation bumps it, revoking every older token at once. Accounts are created by an admin (`/admin/users`) or the operator CLI (`python -m app.admin`). **Development only:** outside `FLOWOPS_ENV=prod`, `POST /api/v1/auth/dev-token` issues a token for a seeded user without a password. No SSO/OIDC (a limitation). |
 | Errors | RFC 9457 `application/problem+json`: `{type, title, status, detail, code, run_id?, errors?}` |
 | Idempotency | `Idempotency-Key` header on every `POST` that can cause a business write (§3) |
-| Pagination | Keyset: `?limit=50&before_id=<id>`; response includes `next_before_id`. Offset pagination skips or repeats rows when new rows arrive. |
+| Pagination | Keyset: `?limit=50&cursor=<opaque>`; response is `{items, next_cursor}` (amended from `before_id`, see the amendments below). Offset pagination skips or repeats rows when new rows arrive. |
 | Concurrency | Mutating requests on versioned entities accept `expected_version`. Mismatch → `409 VERSION_CONFLICT`. |
 | Timestamps | ISO 8601 with offset, UTC |
 
