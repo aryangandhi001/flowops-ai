@@ -7,10 +7,12 @@ _Last updated: 2026-12-08 11:22:58. **MODEL-SIZE EXPERIMENT DONE** (branch `mode
 
 ## Next up (noted 2026-12-11 14:46:59; STARTED 2026-12-21, owner's go; branch `product-launch`)
 
-State at 2026-12-21 20:31:35: site v2 done, not published (owner looks first). `fix-deps-ci` and `security-pii` merged and tested on
-`launch-integration` (1,726 backend tests pass). In progress: `public-demo` (guest mode, enquiry form) and the from-zero
-learning book (28 chapters, four writers). Waiting for the owner: OK to publish the site, a contact for it, and an AWS
-account for the demo server (Azure for Students is out: college not listed).
+State at 2026-12-22 12:27:59: `launch-integration` = product-launch + `fix-deps-ci` + `security-pii` + `public-demo`
+(guest mode, scheduled resets, AI cap, website enquiry form); 1,856 backend tests pass, dashboard checks pass.
+Site v2 done, contact email set, not published (owner looks first; the repo is private, so GitHub Pages cannot serve it
+and the page's links to the code would 404). Learning book: 28 chapters written; 00/29/30/glossary and the PDF in progress.
+Waiting for the owner: OK to publish the site (and public vs private repo), and an AWS account for the demo server
+(Azure for Students is out: college not listed).
 
 Owner's direction (2026-12-11): present FlowOps as a product, with evals and security done first.
 The owner said go on 2026-12-21.
