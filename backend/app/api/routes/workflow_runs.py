@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from app.api.deps import ClockDep, CurrentUser, UnitSessionDep
+from app.api.ratelimit import RateLimiter, limit_reached
 from app.api.routes.actions import ExecutorDep
 from app.core.canonical import sha256_hex, to_jsonable
 from app.core.config import Settings
@@ -26,7 +27,14 @@ from app.core.errors import (
 )
 from app.core.security import Permission, Role, has_permission
 from app.llm import client_from_settings
-from app.models import ApprovalRequest, Escalation, ToolExecution, WorkflowRun, WorkflowStep
+from app.models import (
+    ApprovalRequest,
+    Escalation,
+    ToolExecution,
+    User,
+    WorkflowRun,
+    WorkflowStep,
+)
 from app.models.enums import RunChannel
 from app.schemas.views import RunDetail, RunSummary
 from app.workflows.config_a.driver import ConfigA
@@ -74,7 +82,27 @@ def get_config_b(request: Request, executor: ExecutorDep, clock: ClockDep) -> Co
     """Config B: same registry, gateway, clock and model as C, but the reduced executor."""
     settings = request.app.state.settings
     return ConfigB(executor.registry, clock=clock, llm=client_from_settings(settings),
-                   gateway=executor.gateway, local_model=_local_model(settings))
+                   gateway=executor.gateway, local_model=_local_model(settings),
+                   executor_type=type(executor))
+
+
+AI_SPENT = ("the public demo's model runs are used up for now; the rules engine (deterministic) "
+            "still answers")
+
+
+def _ai_budget(request: Request, user: User, config: str) -> JSONResponse | None:
+    """The demo's AI spending cap: a guest's run that may call the model counts against an
+    hourly budget per address and a daily one for everyone (``Settings.demo_ai_runs_*``)."""
+    settings: Settings = request.app.state.settings
+    if user.role != Role.GUEST or config == "deterministic" or settings.llm_provider == "none":
+        return None                                           # no model: nothing to spend
+    limiter: RateLimiter = request.app.state.rate_limiter     # always present in demo mode
+    for name, key in (("ai_runs", limiter.ip_key(request, limiter.limits["ai_runs"])),
+                      ("ai_runs_all", "ai_runs_all")):
+        decision = limiter.check(key, limiter.limits[name])
+        if not decision.allowed:
+            return limit_reached(decision, AI_SPENT)
+    return None
 
 
 
@@ -124,6 +152,8 @@ def submit_run(body: RunRequest, request: Request, session: UnitSessionDep, user
                                     extra={"run_id": str(existing.id)})
             return JSONResponse(run_view(session, existing, detail=False), status_code=200,
                                 headers={"Idempotent-Replayed": "true"})
+    if (spent := _ai_budget(request, user, body.system_config)) is not None:
+        return spent
     # B and C are built only when asked for, so Config A requests never open the checkpointer.
     driver: ConfigA | ConfigB | ConfigC = (
         get_config_c(request, executor, clock) if body.system_config == "flowops" else

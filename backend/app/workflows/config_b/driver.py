@@ -173,9 +173,10 @@ def _sent_schema(names: Sequence[str]) -> dict[str, Any]:
 
 class ConfigB:
     def __init__(self, registry: ToolRegistry, *, clock: Clock, llm: LlmClient | None,
-                 gateway: Any = None, local_model: bool = False) -> None:
+                 gateway: Any = None, local_model: bool = False,
+                 executor_type: type[ToolExecutor] = ToolExecutor) -> None:
         self.registry, self.clock, self.llm, self.local_model = registry, clock, llm, local_model
-        self.executor = ToolExecutor(registry, clock=clock, gateway=gateway, reduced=True)
+        self.executor = executor_type(registry, clock=clock, gateway=gateway, reduced=True)
 
     def submit(self, session: Session, *, actor: User, text: str,
                channel: RunChannel = RunChannel.API, idempotency_key: str | None = None

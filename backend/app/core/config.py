@@ -69,6 +69,21 @@ class Settings(BaseSettings):
     public_enquiries_per_hour: int = Field(default=5, ge=1, le=1000)      # per client IP
     public_enquiries_per_day: int = Field(default=100, ge=1, le=100_000)  # everyone together
 
+    # Public demo (Phase 14, app/demo, docs/architecture/05-security-approvals.md §8). Visitors
+    # enter with one click as a limited guest and the sample data is restored on a schedule,
+    # which deletes everything visitors did. It also needs a database that was marked as a demo
+    # while it was empty (python -m app.demo sync), so this setting alone can never wipe a real
+    # install.
+    demo_mode: bool = False
+    demo_reset_hours: Literal[1, 2, 3, 4, 6, 8, 12, 24] = 6   # restored at multiples of this, UTC
+    demo_guests_per_hour: int = Field(default=200, ge=1)      # new guests, everyone together
+    demo_writes_per_hour: int = Field(default=120, ge=1)      # per client IP, on top of the above
+    # The AI spending cap: guests' runs that may call the model (basic_llm, flowops). A run's cost
+    # is bounded (05 §6: calls and turns per run), so a run count bounds the money. The counters
+    # outlive a reset. 0: guests use the rules engine only.
+    demo_ai_runs_per_day: int = Field(default=100, ge=0)      # everyone together, UTC day
+    demo_ai_runs_per_hour: int = Field(default=10, ge=0)      # per client IP
+
     # Overload behaviour (Phase 11, P14): answer "busy, retry in N s" fast instead of hanging.
     # Per API worker process. 0 disables the concurrency guard.
     max_concurrent_requests: int = Field(default=32, ge=0)
@@ -135,6 +150,12 @@ class Settings(BaseSettings):
             raise ValueError("FLOWOPS_JWT_SECRET must be at least 32 characters")
         return value
 
+    @field_validator("demo_reset_hours", mode="before")
+    @classmethod
+    def _hours_from_env(cls, value: object) -> object:
+        # An environment variable is text, and Literal[6] does not accept "6".
+        return int(value) if isinstance(value, str) and value.isdigit() else value
+
     @field_validator("frozen_now", mode="before")
     @classmethod
     def _empty_means_unset(cls, value: object) -> object:
@@ -176,6 +197,17 @@ class Settings(BaseSettings):
                 raise ValueError(f"FLOWOPS_PUBLIC_CORS_ORIGINS needs https in production: {origin}")
         if self.public_enquiries_enabled and self.env == "prod" and not self.rate_limit_enabled:
             raise ValueError("FLOWOPS_PUBLIC_ENQUIRIES_ENABLED needs FLOWOPS_RATE_LIMIT_ENABLED")
+        return self
+
+    @model_validator(mode="after")
+    def _demo_is_guarded(self) -> "Settings":
+        if not self.demo_mode:
+            return self
+        if self.frozen_now is not None:
+            raise ValueError("FLOWOPS_DEMO_MODE runs on the real clock (the sample data's dates "
+                             "are moved to today instead); unset FLOWOPS_FROZEN_NOW")
+        if self.env == "prod" and not self.rate_limit_enabled:
+            raise ValueError("FLOWOPS_DEMO_MODE needs FLOWOPS_RATE_LIMIT_ENABLED")
         return self
 
     @property

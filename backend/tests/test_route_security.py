@@ -28,7 +28,9 @@ PUBLIC = {("GET", "/healthz"), ("GET", "/readyz"), ("POST", "/api/v1/auth/dev-to
           # second sign-in step: needs a signed ticket from a correct password (test_mfa)
           ("POST", "/api/v1/auth/mfa/verify"),
           # the website form: 404 unless switched on, limited per IP and per day (test_enquiries)
-          ("GET", "/api/v1/public/catalog"), ("POST", "/api/v1/public/enquiries")}
+          ("GET", "/api/v1/public/catalog"), ("POST", "/api/v1/public/enquiries"),
+          # the public demo's one-click guest: 404 unless demo mode is on (test_demo)
+          ("POST", "/api/v1/auth/guest")}
 ANY_UUID = str(uuid.uuid4())
 
 

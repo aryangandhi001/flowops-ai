@@ -27,7 +27,7 @@ from sqlalchemy import select
 
 from app.core.clock import SystemClock
 from app.core.errors import FlowOpsError
-from app.core.security import Role
+from app.core.security import STAFF_ROLES, Role
 from app.database.session import get_engine, session_scope
 from app.models import User
 from app.services.identity import accounts, mfa
@@ -102,7 +102,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"two-step sign-in cleared for {user.email}; they are signed out and set "
                       "it up again at next sign-in")
             else:
-                for u in session.scalars(select(User).where(User.role != Role.SYSTEM)
+                for u in session.scalars(select(User).where(User.role.in_(STAFF_ROLES))
                                          .order_by(User.email)):
                     flags = [f for f, on in (("inactive", not u.is_active),
                                              ("no-password", u.password_hash is None),

@@ -254,6 +254,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/guest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enter Demo
+         * @description Public demo only: one throw-away guest account per visitor (``app/demo/guests.py``).
+         *     Limited per IP with sign-in's budget, and for everyone together per hour.
+         */
+        post: operations["enter_demo_api_v1_auth_guest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -1580,6 +1601,7 @@ export interface components {
         AuthConfig: {
             /** Business Date */
             business_date?: string | null;
+            demo?: components["schemas"]["DemoInfo"] | null;
             /** Dev Login */
             dev_login: boolean;
             /** Password Login */
@@ -1812,6 +1834,20 @@ export interface components {
             status: string;
             /** Subject */
             subject?: string | null;
+        };
+        /**
+         * DemoInfo
+         * @description The public demo's schedule: anyone may enter as a guest (``POST /auth/guest``), and
+         *     everything visitors did is deleted at ``resets_at``.
+         */
+        DemoInfo: {
+            /** Reset Hours */
+            reset_hours: number;
+            /**
+             * Resets At
+             * Format: date-time
+             */
+            resets_at: string;
         };
         /** DevTokenRequest */
         DevTokenRequest: {
@@ -2849,7 +2885,7 @@ export interface components {
          * Role
          * @enum {string}
          */
-        Role: "sales_rep" | "sales_manager" | "support_agent" | "finance_analyst" | "finance_manager" | "admin" | "system";
+        Role: "sales_rep" | "sales_manager" | "support_agent" | "finance_analyst" | "finance_manager" | "admin" | "system" | "guest";
         /** RunApprovalView */
         RunApprovalView: {
             /** Action Type */
@@ -3609,6 +3645,33 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    enter_demo_api_v1_auth_guest_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenResponse"];
+                };
+            };
+            /** @description The demo is full for this hour; see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -63,7 +63,8 @@ KEPT = {
     "notifications": {"kind", "dedupe_key", "recipient_email", "status", "last_error"},
 }
 NO_PERSONAL_DATA = {
-    "alembic_version", "business_policies", "customers", "invoice_balances", "invoices",
+    "alembic_version", "business_policies", "customers", "demo_install", "invoice_balances",
+    "invoices",
     "mfa_recovery_codes", "opportunities", "orders", "password_reset_tokens", "policy_chunks",
     "policy_documents", "products", "quotes", "rate_limit_buckets", "sim_gateway_payouts",
     "system_alerts", "system_heartbeats",

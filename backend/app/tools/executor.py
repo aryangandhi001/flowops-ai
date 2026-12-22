@@ -138,6 +138,7 @@ class ToolExecutor:
     def _execute(self, session: Session, *, tool: str, args: Any, actor: User,
                  run_id: uuid.UUID, policies: PolicySet, plan_step: str,
                  step_id: int | None, allowed_tools: frozenset[str] | None) -> ToolOutcome:
+        args = self._incoming(session, tool=tool, args=args, actor=actor)
         # Hashes use the exact arguments; storage uses the redacted ones. Hashing redacted values
         # would make two requests differing only in an email address look identical.
         raw_exact = _exact_json(args)
@@ -171,6 +172,10 @@ class ToolExecutor:
             return self._blocked(**base, status=S.UNAUTHORIZED, code="FORBIDDEN",
                                  detail=f"role '{actor.role}' lacks '{spec.permission}'")
 
+        refusal = self._refusal(session, spec, parsed, actor)
+        if refusal is not None:
+            return self._blocked(**base, status=S.UNAUTHORIZED, code="FORBIDDEN", detail=refusal)
+
         ctx = ToolContext(session=session, actor=actor, run_id=run_id, clock=self.clock,
                           policies=policies, step_id=step_id, gateway=self.gateway)
         if self.reduced:
@@ -200,6 +205,17 @@ class ToolExecutor:
                 return self._request_approval(ctx, spec, parsed, args_json, decision, base)
 
         return self._run(ctx, spec, parsed, decision, approval, base)
+
+    # --- for a narrower executor (app/demo/sandbox.py); here they change nothing -----------------
+
+    def _incoming(self, session: Session, *, tool: str, args: Any, actor: User) -> Any:
+        """The arguments to use instead of ``args``, before anything is hashed or stored."""
+        return args
+
+    def _refusal(self, session: Session, spec: ToolSpec, parsed: BaseModel,
+                 actor: User) -> str | None:
+        """Why this actor may not make this call although the role holds the permission."""
+        return None
 
     # --- stage 6: approvals ----------------------------------------------------------------------
 

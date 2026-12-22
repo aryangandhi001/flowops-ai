@@ -78,17 +78,20 @@ class SeedError(ValueError):
     """The fixture refers to something that does not exist or is malformed."""
 
 
-def _timestamp(value: str) -> dt.datetime:
-    parsed = dt.datetime.fromisoformat(value)
-    if parsed.tzinfo is None:
-        raise SeedError(f"timestamp without timezone in fixture: {value}")
-    return parsed
-
-
 class _Loader:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: Session, *, shift: dt.timedelta = dt.timedelta(0)) -> None:
         self.s = session
+        self.shift = shift
         self.created: Counter[str] = Counter()
+
+    def _timestamp(self, value: str) -> dt.datetime:
+        parsed = dt.datetime.fromisoformat(value)
+        if parsed.tzinfo is None:
+            raise SeedError(f"timestamp without timezone in fixture: {value}")
+        return parsed + self.shift
+
+    def _date(self, value: str) -> dt.date:
+        return dt.date.fromisoformat(value) + self.shift
 
     # --- lookup helpers ---------------------------------------------------------------------
 
@@ -189,7 +192,7 @@ class _Loader:
                 "discount_pct": money(r["discount_pct"]),
                 "discount_amount": money(r["discount_amount"]), "tax_rate": r["tax_rate"],
                 "tax_amount": money(r["tax_amount"]), "total": money(r["total"]),
-                "valid_until": dt.date.fromisoformat(r["valid_until"]),
+                "valid_until": self._date(r["valid_until"]),
                 "created_by": self._user_id(r["created_by"])})
             if created:
                 for line in r["lines"]:
@@ -206,8 +209,8 @@ class _Loader:
                 "customer_id": customer.id, "order_type": OrderType.STANDARD,
                 "status": OrderStatus(r["status"]), "subtotal": money(r["subtotal"]),
                 "tax_amount": money(r["tax_amount"]), "total_amount": money(r["total_amount"]),
-                "ordered_at": _timestamp(r["ordered_at"]),
-                "delivered_at": _timestamp(r["delivered_at"]) if "delivered_at" in r else None,
+                "ordered_at": self._timestamp(r["ordered_at"]),
+                "delivered_at": self._timestamp(r["delivered_at"]) if "delivered_at" in r else None,
                 "created_by": self._user_id(r["created_by"])})
             if created:
                 for line in r["lines"]:
@@ -223,14 +226,15 @@ class _Loader:
             self._ensure(Invoice, {"invoice_number": r["invoice_number"]}, {
                 "order_id": order.id, "customer_id": order.customer_id,
                 "status": InvoiceStatus(r["status"]),
-                "issue_date": dt.date.fromisoformat(r["issue_date"]),
-                "due_date": dt.date.fromisoformat(r["due_date"]),
+                "issue_date": self._date(r["issue_date"]),
+                "due_date": self._date(r["due_date"]),
                 # An invoice bills exactly what the order states.
                 "subtotal": order.subtotal, "tax_amount": order.tax_amount,
                 "total_amount": order.total_amount,
                 "amount_paid": money(r["amount_paid"]),
                 "reconciliation_status": ReconciliationStatus(r["reconciliation_status"]),
-                "reconciled_at": _timestamp(r["reconciled_at"]) if "reconciled_at" in r else None})
+                "reconciled_at": (self._timestamp(r["reconciled_at"])
+                                  if "reconciled_at" in r else None)})
 
     def payments(self, rows: list[dict[str, Any]]) -> None:
         for r in rows:
@@ -239,7 +243,7 @@ class _Loader:
             key = {"payment_reference": r["payment_reference"]}
             payment, created = self._ensure(Payment, key, {
                 "customer_id": customer.id, "amount": money(r["amount"]),
-                "received_at": _timestamp(r["received_at"]), "payer_name": r["payer_name"],
+                "received_at": self._timestamp(r["received_at"]), "payer_name": r["payer_name"],
                 "memo": r.get("memo"), "method": PaymentMethod(r["method"]),
                 "status": PaymentStatus(r["status"]), "allocated_amount": allocated})
             if created:
@@ -262,7 +266,7 @@ class _Loader:
                 "priority": TicketPriority(r["priority"]), "status": TicketStatus(r["status"]),
                 "resolution_type": ResolutionType(resolution) if resolution else None,
                 "resolution_summary": r.get("resolution_summary"),
-                "resolved_at": _timestamp(r["resolved_at"]) if "resolved_at" in r else None,
+                "resolved_at": self._timestamp(r["resolved_at"]) if "resolved_at" in r else None,
                 "created_by": self._user_id(r["created_by"])})
 
     def policies(self, policies: dict[str, dict[str, Any]]) -> None:
@@ -304,11 +308,18 @@ def advance_sequences(session: Session) -> None:
 
 
 def seed_database(session: Session, *, policies_path: Path = DEFAULT_POLICIES_PATH,
-                  world_path: Path = DEFAULT_WORLD_PATH) -> dict[str, int]:
-    """Load the base world and policies. Returns rows created per table (empty on a re-run)."""
+                  world_path: Path = DEFAULT_WORLD_PATH,
+                  today: dt.date | None = None) -> dict[str, int]:
+    """Load the base world and policies. Returns rows created per table (empty on a re-run).
+
+    The world is written as of its ``reference_date``. ``today`` moves every date by the days
+    between the two (a public demo runs on the real clock); without it the dates stay as written,
+    which development, the tests and the benchmark rely on."""
     world = yaml.safe_load(world_path.read_text(encoding="utf-8"))
     policies = yaml.safe_load(policies_path.read_text(encoding="utf-8"))
-    loader = _Loader(session)
+    shift = (dt.timedelta(0) if today is None
+             else today - dt.date.fromisoformat(world["reference_date"]))
+    loader = _Loader(session, shift=shift)
     # Order follows foreign-key dependencies.
     for section in ("users", "products", "companies", "contacts", "customers", "leads",
                     "opportunities", "quotes", "orders", "invoices", "payments", "tickets"):

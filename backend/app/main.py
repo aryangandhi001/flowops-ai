@@ -50,10 +50,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.dependency_overrides[get_settings] = lambda: settings
     register_error_handlers(app)
-    if settings.rate_limit_enabled:
-        # Added before the request context, so it runs inside it (429s are logged with an id).
+    if settings.rate_limit_enabled or settings.demo_mode:
+        # A public demo's own limits (new guests, the AI cap) are checked by their routes and
+        # need the counters even where request limiting is off (development).
         app.state.rate_limiter = RateLimiter(
             PostgresStore(get_engine("app", test=settings.env == "test")), settings)
+    if settings.rate_limit_enabled:
+        # Added before the request context, so it runs inside it (429s are logged with an id).
         install_rate_limiting(app, app.state.rate_limiter)
     if settings.max_concurrent_requests:
         # Outside the rate limiter (which writes to the database), inside the request context.

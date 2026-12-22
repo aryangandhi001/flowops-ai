@@ -86,7 +86,10 @@ def create_enquiry(
         key=f"enquiry:{idempotency_key}" if idempotency_key else None,
         args={"contact_name": body.name, "company_name": body.company, "email": body.email,
               "phone": body.phone, "message": body.message, "product_sku": body.product_sku,
-              "quantity": body.quantity, "suspicious": bool(body.homepage.strip())})
+              "quantity": body.quantity, "suspicious": bool(body.homepage.strip()),
+              # On a public demo every visitor reads the leads: the lead and its company are
+              # named after the reference, and the sender's details stay in the enquiry.
+              "hide_identity": settings.demo_mode})
     stored = done.outcome.get("result")
     if not stored:
         raise DependencyUnavailableError("the enquiry could not be saved; please try again")

@@ -462,6 +462,16 @@
       ],
       "title": "Business Date"
      },
+     "demo": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DemoInfo"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "dev_login": {
       "title": "Dev Login",
       "type": "boolean"
@@ -1270,6 +1280,26 @@
      "executed_at"
     ],
     "title": "DecisionResult",
+    "type": "object"
+   },
+   "DemoInfo": {
+    "description": "The public demo's schedule: anyone may enter as a guest (``POST /auth/guest``), and\neverything visitors did is deleted at ``resets_at``.",
+    "properties": {
+     "reset_hours": {
+      "title": "Reset Hours",
+      "type": "integer"
+     },
+     "resets_at": {
+      "format": "date-time",
+      "title": "Resets At",
+      "type": "string"
+     }
+    },
+    "required": [
+     "resets_at",
+     "reset_hours"
+    ],
+    "title": "DemoInfo",
     "type": "object"
    },
    "DevTokenRequest": {
@@ -4307,7 +4337,8 @@
      "finance_analyst",
      "finance_manager",
      "admin",
-     "system"
+     "system",
+     "guest"
     ],
     "title": "Role",
     "type": "string"
@@ -6007,6 +6038,31 @@
      }
     },
     "summary": "Issue Dev Token",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
+  "/api/v1/auth/guest": {
+   "post": {
+    "description": "Public demo only: one throw-away guest account per visitor (``app/demo/guests.py``).\nLimited per IP with sign-in's budget, and for everyone together per hour.",
+    "operationId": "enter_demo_api_v1_auth_guest_post",
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TokenResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "429": {
+      "description": "The demo is full for this hour; see Retry-After"
+     }
+    },
+    "summary": "Enter Demo",
     "tags": [
      "auth"
     ]

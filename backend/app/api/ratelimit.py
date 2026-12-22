@@ -11,7 +11,16 @@ class              key                                 default limit
 ``read``           user (or IP)                        600 per minute
 ``enquiry``        client IP (public website form)     5 per hour
 ``enquiries_all``  everyone together (same form)       100 per day
+``guests_all``     everyone together (demo guests)     200 new guests per hour
+``demo_writes``    client IP, guest writes (demo)      120 per hour, on top of ``write``
+``ai_runs``        client IP, guest model runs (demo)  10 per hour
+``ai_runs_all``    everyone together (same)            100 per day
 =================  ==================================  =============================
+
+The last four exist in demo mode only (``app/demo``). A guest account costs one click, so a
+visitor could open a fresh per-user budget every minute; the per-IP counters are what holds.
+``guests_all`` and the two ``ai_runs`` limits are checked by their routes, so in demo mode they
+apply even with ``FLOWOPS_RATE_LIMIT_ENABLED`` off (production refuses that combination).
 
 Over the limit the API answers ``429 RATE_LIMITED`` (problem+json) with ``Retry-After``: seconds
 until the window ends. Health probes are never limited.
@@ -47,7 +56,7 @@ from starlette.concurrency import run_in_threadpool
 from app.api.errors import problem, unavailable
 from app.core.config import Settings
 from app.core.errors import UnauthenticatedError
-from app.core.security import decode_access_token
+from app.core.security import Role, read_access_token
 from app.observability.logging import get_logger
 
 log = get_logger("ratelimit")
@@ -55,7 +64,8 @@ EXEMPT_PATHS = frozenset({"/healthz", "/readyz"})
 LOGIN_PATH = "/api/v1/auth/login"
 # Public endpoints that take an email or a secret: limited per IP with sign-in's budget.
 LOGIN_LIKE = frozenset({LOGIN_PATH, "/api/v1/auth/password-reset/request",
-                        "/api/v1/auth/password-reset/confirm", "/api/v1/auth/mfa/verify"})
+                        "/api/v1/auth/password-reset/confirm", "/api/v1/auth/mfa/verify",
+                        "/api/v1/auth/guest"})
 RUNS_PATH = "/api/v1/workflow-runs"
 ENQUIRY_PATH = "/api/v1/public/enquiries"
 IP_ONLY = frozenset({"login", "enquiry"})        # a signed-in caller gets no separate budget
@@ -153,6 +163,11 @@ class RateLimiter:
             "enquiry": Limit("enquiry", settings.public_enquiries_per_hour, HOUR),
             # Checked by the route after validation, so junk requests cannot use it up.
             "enquiries_all": Limit("enquiries_all", settings.public_enquiries_per_day, DAY),
+            # Public demo (checked only when settings.demo_mode is on).
+            "guests_all": Limit("guests_all", settings.demo_guests_per_hour, HOUR),
+            "demo_writes": Limit("demo_writes", settings.demo_writes_per_hour, HOUR),
+            "ai_runs": Limit("ai_runs", settings.demo_ai_runs_per_hour, HOUR),
+            "ai_runs_all": Limit("ai_runs_all", settings.demo_ai_runs_per_day, DAY),
         }
 
     def classify(self, method: str, path: str) -> Limit | None:
@@ -168,17 +183,34 @@ class RateLimiter:
             return self.limits["read"]
         return self.limits["write"]
 
+    def ip_key(self, request: Request, limit: Limit) -> str:
+        host = request.client.host if request.client else "unknown"
+        return f"{limit.name}:ip:{client_network(host)}"
+
+    def _signed_role(self, request: Request) -> tuple[int, str] | None:
+        auth = request.headers.get("authorization", "")
+        if not auth.lower().startswith("bearer "):
+            return None
+        try:
+            claims = read_access_token(auth[7:], settings=self.settings)
+        except UnauthenticatedError:
+            return None
+        return claims.user_id, claims.role
+
     def client_key(self, request: Request, limit: Limit) -> str:
-        ip = client_network(request.client.host if request.client else "unknown")
-        if limit.name not in IP_ONLY:
-            auth = request.headers.get("authorization", "")
-            if auth.lower().startswith("bearer "):
-                try:
-                    user_id, _ = decode_access_token(auth[7:], settings=self.settings)
-                    return f"{limit.name}:user:{user_id}"
-                except UnauthenticatedError:
-                    pass
-        return f"{limit.name}:ip:{ip}"
+        if limit.name not in IP_ONLY and (signed := self._signed_role(request)) is not None:
+            return f"{limit.name}:user:{signed[0]}"
+        return self.ip_key(request, limit)
+
+    def guest_write_key(self, request: Request, limit: Limit) -> str | None:
+        """The extra per-IP key for a demo guest's write, else None. The role is the one signed
+        into the token: it decides which counter is used, never what is allowed."""
+        if not self.settings.demo_mode or limit.name not in ("write", "runs"):
+            return None
+        signed = self._signed_role(request)
+        if signed is None or signed[1] != Role.GUEST:
+            return None
+        return self.ip_key(request, self.limits["demo_writes"])
 
     def check(self, key: str, limit: Limit) -> Decision:
         now = self.now()
@@ -200,6 +232,10 @@ def install_rate_limiting(app: FastAPI, limiter: RateLimiter) -> None:
         key = limiter.client_key(request, limit)
         try:
             decision = await run_in_threadpool(limiter.check, key, limit)
+            if decision.allowed and (guest_key := limiter.guest_write_key(request, limit)):
+                key = guest_key
+                decision = await run_in_threadpool(limiter.check, key,
+                                                   limiter.limits["demo_writes"])
         except (OperationalError, PoolTimeoutError):
             # The counters live in PostgreSQL. If it is down or every connection is busy, the
             # request could not succeed anyway: answer the typed 503 here (exception handlers do
@@ -209,7 +245,7 @@ def install_rate_limiting(app: FastAPI, limiter: RateLimiter) -> None:
                                detail="the server is busy or its database is unavailable; "
                                       "retry shortly")
         if not decision.allowed:
-            log.warning("rate_limited", limit=limit.name, key=key.split(":", 1)[1],
+            log.warning("rate_limited", limit=decision.limit.name, key=key.split(":", 1)[1],
                         path=request.url.path)
             return limit_reached(decision)
         return await call_next(request)

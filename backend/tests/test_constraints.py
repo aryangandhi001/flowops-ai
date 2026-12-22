@@ -63,6 +63,8 @@ CHECK_CASES: list[Case] = [
                                      count=0))),
     ("ck_users_system_has_no_password",
      lambda s: f.make_user(s, role=Role.SYSTEM, password_hash="scrypt$x")),
+    ("ck_users_guest_has_no_password",
+     lambda s: f.make_user(s, role=Role.GUEST, password_hash="scrypt$x")),
     ("ck_invoices_kind_matches_order",
      lambda s: f.make_invoice(s, kind="opening_balance")),      # an opening balance with an order
     ("ck_users_mfa_enabled_has_nonce",
