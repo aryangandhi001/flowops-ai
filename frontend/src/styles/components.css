@@ -186,7 +186,8 @@ select.select, .field select { appearance: none; padding-right: 34px; cursor: po
 .banner svg { width: 16px; height: 16px; }
 .banner.offline { background: #1e293b; color: #f1f5f9; }
 .banner.degraded { background: var(--warning-bg); color: var(--warning); border-bottom: 1px solid var(--warning-border); }
-.banner.demo { background: var(--info-bg); color: var(--info); border-bottom: 1px solid var(--info-border); font-weight: 500; }
+/* Block, not flex: the bold label and the sentence must wrap as one paragraph on a phone. */
+.banner.demo { display: block; text-align: center; background: var(--info-bg); color: var(--info); border-bottom: 1px solid var(--info-border); font-weight: 500; }
 .banner.demo strong { font-weight: 640; }
 .demo-entry { padding: var(--s4); border: 1px solid var(--info-border); background: var(--info-bg); border-radius: var(--r-md); margin-bottom: var(--s5); }
 .demo-entry h2 { font-size: 1rem; margin: 0 0 var(--s1); color: var(--text); }
