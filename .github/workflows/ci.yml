@@ -184,7 +184,19 @@ jobs:
           export FLOWOPS_ADMIN_PASSWORD="ci $(openssl rand -hex 12) passphrase"
           echo "FLOWOPS_ADMIN_PASSWORD=$FLOWOPS_ADMIN_PASSWORD" >> "$GITHUB_ENV"
           echo "::add-mask::$FLOWOPS_ADMIN_PASSWORD"
-          ./deploy/install.sh
+          # Since runner image ubuntu26/20261214.36, port 443 is sometimes taken on a fresh runner
+          # (cause unknown). Only that error is retried, once, after showing what holds the port;
+          # re-running the installer is safe by design. Any other failure fails the job at once.
+          set -o pipefail
+          if ! ./deploy/install.sh 2>&1 | tee install.log; then
+            grep -q 'address already in use' install.log || exit 1
+            echo "::warning::port 80 or 443 was already in use on the runner; retrying the install once"
+            sudo ss -Htuanp '( sport = :80 or sport = :443 )'
+            docker ps -a
+            sleep 20
+            sudo ss -Htuanp '( sport = :80 or sport = :443 )'
+            ./deploy/install.sh
+          fi
           test "$(stat -c %a deploy/.env)" = "600"
       - name: Only ports 80 and 443 are published
         run: |
