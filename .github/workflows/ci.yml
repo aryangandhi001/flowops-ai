@@ -179,6 +179,11 @@ jobs:
       FLOWOPS_ADMIN_NAME: CI Owner
     steps:
       - uses: actions/checkout@v7
+      - name: What holds ports 80 and 443 before the install
+        run: |
+          sudo ss -Hanp '( sport = :80 or sport = :443 )'
+          systemctl list-units --type=service --state=running --no-pager --plain | grep -iE 'nginx|apache|caddy|http' || true
+          docker ps -a
       - name: Install exactly as an operator would (deploy/install.sh, non-interactive)
         run: |
           export FLOWOPS_ADMIN_PASSWORD="ci $(openssl rand -hex 12) passphrase"
@@ -186,6 +191,12 @@ jobs:
           echo "::add-mask::$FLOWOPS_ADMIN_PASSWORD"
           ./deploy/install.sh
           test "$(stat -c %a deploy/.env)" = "600"
+      - name: What holds ports 80 and 443 (the install failed)
+        if: failure()
+        run: |
+          sudo ss -Hanp '( sport = :80 or sport = :443 )'
+          docker ps -a
+          sudo journalctl -u docker --since '-3min' --no-pager | tail -40
       - name: Only ports 80 and 443 are published
         run: |
           docker compose -f deploy/compose.yaml --env-file deploy/.env ps --format '{{.Service}} {{.Ports}}'
