@@ -24,7 +24,7 @@ dependencies = [
 
 [project.optional-dependencies]
 anthropic = [
-    "anthropic>=1,<2",          # optional paid-API comparison path (D3); not needed for local models
+    "anthropic>=1,<3",          # optional paid-API comparison path (D3); not needed for local models
 ]
 
 [dependency-groups]
